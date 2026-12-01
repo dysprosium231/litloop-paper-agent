@@ -471,6 +471,27 @@ export interface RouteBenchmarkResponse {
   sites: AcademicRouteSite[]
 }
 
+export type RouteBenchmarkEvent =
+  | { type: "start"; total: number; proxy_url: string; is_campus: boolean; configured_hosts: string[] }
+  | { type: "site"; done: number; total: number; site: AcademicRouteSite }
+  | { type: "done"; report: RouteBenchmarkResponse }
+
+export interface SchoolItem {
+  name: string
+  province: string
+  host: string
+  type: string
+}
+
+export interface SchoolStatus {
+  enabled: boolean
+  school: string
+  base_url: string
+  has_cookies: boolean
+  cookie_count: number
+  session_valid: boolean | null
+}
+
 export const settingsApi = {
   list: () => call<SettingGroup[]>("/api/settings"),
   save: (key: string, value: unknown) => call<SettingField>("/api/settings", { key, value }),
@@ -492,8 +513,70 @@ export const settingsApi = {
   applyBuiltinPreset: (preset: string) => call<SettingField[]>("/api/builtin-agent/preset", { preset }),
   benchmarkRoutes: (proxyUrl = "", isCampus?: boolean) =>
     call<RouteBenchmarkResponse>("/api/network/route-benchmark", { proxy_url: proxyUrl, is_campus: isCampus }),
+  benchmarkRoutesStream: async (
+    proxyUrl: string,
+    isCampus: boolean | undefined,
+    onEvent: (ev: RouteBenchmarkEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> => {
+    const { port, token } = await getBackend()
+    const res = await fetch(`http://127.0.0.1:${port}/api/network/route-benchmark/stream`, {
+      method: "POST",
+      headers: {
+        "X-LitLoop-Token": token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ proxy_url: proxyUrl, is_campus: isCampus }),
+      signal,
+    })
+    if (!res.ok) {
+      const text = await res.text()
+      let detail = text
+      try {
+        const d = JSON.parse(text).detail
+        if (typeof d === "string") detail = d
+      } catch { /* not JSON: keep the text */ }
+      throw new ApiError(res.status, detail || `HTTP ${res.status}`)
+    }
+    if (!res.body) return
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder("utf-8")
+    let buffer = ""
+    const emitBlock = (block: string) => {
+      const dataLines: string[] = []
+      for (const rawLine of block.split(/\r?\n/)) {
+        if (rawLine.startsWith("data:")) {
+          dataLines.push(rawLine.slice(5).trimStart())
+        }
+      }
+      if (!dataLines.length) return
+      const payload = dataLines.join("\n").trim()
+      if (!payload) return
+      try {
+        onEvent(JSON.parse(payload) as RouteBenchmarkEvent)
+      } catch { /* ignore malformed frame */ }
+    }
+    while (true) {
+      const { value, done } = await reader.read()
+      if (value) {
+        buffer += decoder.decode(value, { stream: !done })
+        const parts = buffer.split(/\r?\n\r?\n/)
+        buffer = parts.pop() ?? ""
+        for (const part of parts) emitBlock(part)
+      }
+      if (done) break
+    }
+    const tail = buffer + decoder.decode()
+    if (tail.trim()) emitBlock(tail)
+  },
   applyHostProxy: (proxyUrl: string, hosts: string[]) =>
     call<{ ok: boolean; proxy_url: string; hosts: string[] }>("/api/network/host-proxy", { proxy_url: proxyUrl, hosts }),
+  schools: (q = "") => call<{ total: number; schools: SchoolItem[] }>(`/api/schools?q=${encodeURIComponent(q)}`),
+  selectSchool: (school: string) =>
+    call<{ ok: boolean; school: string; province: string; host: string; fields: SettingField[] }>("/api/schools/select", { school }),
+  schoolStatus: (validate = false) =>
+    call<SchoolStatus>(`/api/schools/status${validate ? "?validate=true" : ""}`),
+  schoolLogin: () => call<{ ok: boolean; message: string }>("/api/schools/login", {}),
 }
 
 // ------------------------------------------------------------------ downloads

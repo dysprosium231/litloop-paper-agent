@@ -934,3 +934,59 @@ def test_block5_settings_presets_translation_and_route_grouping(client, config_h
     assert len(res) == 1 and res[0]["ok"] is True
     assert [ln["label"] for ln in res[0]["lines"]] == ["主对话模型", "检索方案模型", "批量评分模型"]
     assert all(ln["value"] == "deepseek-chat" for ln in res[0]["lines"])
+
+
+def test_block6_route_stream_schools_and_zotero_advanced(client, config_home, monkeypatch):
+    import json
+    from litloop import config
+    from litloop.institutional import proxy_check
+    from litloop.sources import vpnsci
+
+    # 1. Streaming route benchmark emits start -> site*N -> done
+    monkeypatch.setattr(proxy_check, "detect_local_proxy", lambda *a, **kw: "http://127.0.0.1:10808")
+    monkeypatch.setattr(
+        proxy_check,
+        "_probe_one_url",
+        lambda url, proxy_url=None, timeout=6.0: (
+            {"ok": False, "status": 0, "ms": 100, "error": "SSLError"}
+            if ("sagepub.com" in url and proxy_url is None)
+            else {"ok": True, "status": 200, "ms": 40, "error": ""}
+        ),
+    )
+    stream_res = client.post("/api/network/route-benchmark/stream", json={"is_campus": True})
+    assert stream_res.status_code == 200
+    events = [
+        json.loads(line[5:].strip())
+        for line in stream_res.text.splitlines()
+        if line.startswith("data:")
+    ]
+    assert events[0]["type"] == "start"
+    assert events[-1]["type"] == "done"
+    site_events = [ev for ev in events if ev["type"] == "site"]
+    assert len(site_events) == events[0]["total"]
+    assert "journals.sagepub.com" in events[-1]["report"]["recommended_hosts"]
+
+    # 2. Schools search, select, status & login
+    listed = client.get("/api/schools?q=清华大学")
+    assert listed.status_code == 200
+    assert any(s["name"] == "清华大学" for s in listed.json()["schools"])
+
+    assert client.post("/api/schools/login").status_code == 400
+    sel = client.post("/api/schools/select", json={"school": "清华大学"})
+    assert sel.status_code == 200
+    assert sel.json()["school"] == "清华大学"
+    cfg = config.load_config()
+    assert cfg["vpnsci_school"] == "清华大学"
+    assert cfg["vpnsci_enabled"] is True
+
+    st = client.get("/api/schools/status")
+    assert st.status_code == 200 and st.json()["school"] == "清华大学"
+
+    monkeypatch.setattr(vpnsci, "vpnsci_login", lambda c: True)
+    login_res = client.post("/api/schools/login")
+    assert login_res.status_code == 200 and login_res.json()["ok"] is True
+
+    # 3. zotero_mcp_python is marked advanced
+    groups = {g["id"]: g for g in client.get("/api/settings").json()}
+    zot_py = next(f for f in groups["zotero"]["fields"] if f["key"] == "zotero_mcp_python")
+    assert zot_py.get("advanced") is True

@@ -76,7 +76,9 @@ GROUPS: list[dict[str, Any]] = [
     {
         "id": "school", "title": "学校认证",
         "fields": [
-            {"key": "vpnsci_school", "label": "学校代号", "type": "text", "placeholder": "buaa"},
+            {"key": "vpnsci_school", "label": "学校名称 / 代号", "type": "text",
+             "placeholder": "例如：北京航空航天大学 或 buaa",
+             "help": "可在上方直接搜索选择高校；不在列表中时可手填代号"},
             {"key": "vpnsci_enabled", "label": "WebVPN", "type": "bool"},
             {"key": "carsi_enabled", "label": "CARSI", "type": "bool"},
             {"key": "ezproxy_enabled", "label": "EZProxy", "type": "bool"},
@@ -149,7 +151,9 @@ GROUPS: list[dict[str, Any]] = [
     {
         "id": "zotero", "title": "Zotero", "test": "zotero",
         "fields": [
-            {"key": "zotero_mcp_python", "label": "zotero-mcp 的 Python", "type": "path", "pick": "file", "placeholder": "留空自动查找"},
+            {"key": "zotero_mcp_python", "label": "zotero-mcp 的 Python", "type": "path", "pick": "file",
+             "placeholder": "留空自动查找", "advanced": True,
+             "help": "一般无需填写，留空自动使用一键安装的隔离环境或本机已装版本"},
             {"key": "zotero_auto_push", "label": "下载完自动推送", "type": "bool"},
             {"key": "zotero_collection_root", "label": "默认分类", "type": "text", "placeholder": "LitLoop",
              "help": "推送到「默认分类/检索问题」"},
@@ -166,11 +170,11 @@ STEPS = [
     {"group": "sources", "intro": "配置检索与补摘要接口（不填也可先试快速检索）。建议填写免费的 OpenAlex Key、Elsevier Key 与联系邮箱，填好后点击右上角「检测」验证可用性。"},
     {"group": "screening", "intro": "筛选时可自动将英文摘要翻译为中文。默认复用「内置 Agent」模型，也可切换为外部 Agent 或 DeepL；不需要可先跳过。"},
     {"group": "downloads", "intro": "设置 PDF 的保存位置和文件名。Sci-Hub、LibGen 等来源可能违反出版商条款或学校规定，默认不使用，是否开启由你决定。"},
-    {"group": "network", "intro": "开启代理软件时，学校认证与校园网直连出版商需要走直连，否则学校无法识别你的身份。可先点击「检测」查看本机网络，再用下方「学术站点分流测速」自动生成建议走代理的域名清单。"},
-    {"group": "school", "intro": "下载学校订阅的期刊需要学校认证。填写学校代号并选择认证方式；不在校园网时会弹出浏览器让你登录一次。"},
+    {"group": "network", "intro": "开启代理软件时，学校认证与校园网直连出版商需要走直连。先确认下方代理地址与「已连接校园网」开关，再点底部「学术站点分流测速」生成建议走代理的域名清单。"},
+    {"group": "school", "intro": "下载学校订阅的期刊需要学校认证。可在下方搜索选择你的高校并开启认证方式；不在校园网时可点击「立即弹窗登录」提前保存登录状态。"},
     {"group": "components", "intro": "下面这些组件不装也能检索和下载开放获取文献，缺了只影响列出的功能。"
                                      "装好后选择「检测」再看一次。"},
-    {"group": "zotero", "intro": "下载的文献可推送到 Zotero。需要 Zotero 7 以上和 zotero-mcp（未安装时可点「检测」后一键安装）；推荐授权本地写入，速度最快。"},
+    {"group": "zotero", "intro": "下载的文献可一键推送到 Zotero 7。先在下方完成 zotero-mcp 安装与本地写入授权（免 API Key），再用右上角「检测」验证连通性。"},
 ]
 _CONFIGURED = ("builtin_agent_model", "openalex_api_key", "elsevier_api_key", "springer_meta_api_key")
 

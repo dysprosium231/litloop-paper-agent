@@ -23,6 +23,7 @@ import re
 import secrets
 import socket
 import sys
+import threading
 import time
 from typing import Any
 
@@ -172,6 +173,10 @@ class DualReviewCompareRequest(BaseModel):
 class Watch(BaseModel):
     session: str
     query: str = ""
+
+
+class SchoolSelectRequest(BaseModel):
+    school: str
 
 
 class WatchMergeRequest(BaseModel):
@@ -819,6 +824,163 @@ def create_app(token: str) -> FastAPI:
             is_campus=req.is_campus,
             timeout=max(1.0, min(req.timeout, 15.0)),
         )
+
+    @app.post("/api/network/route-benchmark/stream")
+    def network_route_benchmark_stream(req: RouteBenchmarkRequest) -> StreamingResponse:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from .. import config as _config
+        from ..institutional import proxy_check
+
+        cfg = _config.load_config()
+        is_campus = bool(cfg.get("is_campus_network")) if req.is_campus is None else bool(req.is_campus)
+        configured_hosts = [str(h).strip().lower() for h in (cfg.get("host_proxy_hosts") or []) if str(h).strip()]
+        active_proxy = proxy_check.detect_local_proxy(req.proxy_url or str(cfg.get("host_proxy_url") or ""))
+        timeout = max(1.0, min(req.timeout, 15.0))
+        sites_def = list(proxy_check.ACADEMIC_PROBE_SITES)
+
+        def _probe_one(idx: int, site: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+            direct_res = proxy_check._probe_one_url(site["url"], proxy_url=None, timeout=timeout)
+            proxy_res = (
+                proxy_check._probe_one_url(site["url"], proxy_url=active_proxy, timeout=timeout)
+                if active_proxy
+                else None
+            )
+            rec = proxy_check.recommend_site_route(site, direct_res, proxy_res, is_campus=is_campus)
+            return idx, {
+                "name": site["name"],
+                "host": site["host"],
+                "campus_sensitive": bool(site["campus_sensitive"]),
+                "direct": direct_res,
+                "proxy": proxy_res,
+                "recommendation": rec["route"],
+                "reason": rec["reason"],
+                "currently_proxied": site["host"].lower() in configured_hosts,
+            }
+
+        def event_stream():
+            total = len(sites_def)
+            yield f"data: {json.dumps({'type': 'start', 'total': total, 'proxy_url': active_proxy or '', 'is_campus': is_campus, 'configured_hosts': configured_hosts}, ensure_ascii=False)}\n\n"
+            ordered: list[dict[str, Any] | None] = [None] * total
+            pool = ThreadPoolExecutor(max_workers=8)
+            try:
+                futs = [pool.submit(_probe_one, idx, site) for idx, site in enumerate(sites_def)]
+                done_count = 0
+                for fut in as_completed(futs):
+                    idx, site_res = fut.result()
+                    ordered[idx] = site_res
+                    done_count += 1
+                    yield f"data: {json.dumps({'type': 'site', 'done': done_count, 'total': total, 'site': site_res}, ensure_ascii=False)}\n\n"
+                final_sites = [s for s in ordered if s is not None]
+                recommended_hosts = [s["host"] for s in final_sites if s["recommendation"] == "proxy"]
+                report = {
+                    "proxy_url": active_proxy or "",
+                    "is_campus": is_campus,
+                    "configured_hosts": configured_hosts,
+                    "recommended_hosts": recommended_hosts,
+                    "sites": final_sites,
+                }
+                yield f"data: {json.dumps({'type': 'done', 'report': report}, ensure_ascii=False)}\n\n"
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/api/schools")
+    def schools_list(q: str = "") -> dict[str, Any]:
+        from ..institutional import schools
+
+        query = q.strip()
+        results = schools.search_schools(query) if query else schools.list_schools()
+        return {
+            "total": len(results),
+            "schools": [
+                {"name": s.name, "province": s.province, "host": s.host, "type": s.school_type}
+                for s in results[:60]
+            ],
+        }
+
+    @app.post("/api/schools/select")
+    def schools_select(req: SchoolSelectRequest) -> dict[str, Any]:
+        from .. import config as _config
+        from ..institutional import schools
+        from . import settings as app_settings
+
+        target = req.school.strip()
+        if not target:
+            raise HTTPException(400, "请选择学校")
+        try:
+            entry = schools.get_school(target)
+        except ValueError as exc:
+            raise HTTPException(404, f"未找到支持的高校：{target}") from exc
+
+        _config.update_config("vpnsci_school", entry.name)
+        _config.update_config("vpnsci_base_url", entry.host)
+        _config.update_config("vpnsci_enabled", "true")
+        school_group = next((g for g in app_settings.settings() if g["id"] == "school"), {"fields": []})
+        return {
+            "ok": True,
+            "school": entry.name,
+            "province": entry.province,
+            "host": entry.host,
+            "fields": school_group["fields"],
+        }
+
+    @app.get("/api/schools/status")
+    def schools_status(validate: bool = False) -> dict[str, Any]:
+        from .. import config as _config
+        from ..institutional.session_store import CookieStore
+        from ..sources import vpnsci
+
+        cfg = _config.load_config()
+        enabled = bool(cfg.get("vpnsci_enabled"))
+        school = str(cfg.get("vpnsci_school") or "").strip()
+        base_url = str(vpnsci._get_webvpn_base(cfg) or "").strip()
+        cookie_path = vpnsci.vpnsci_cookie_path(cfg)
+        cookies = CookieStore(cookie_path).load()
+        has_cookies = bool(cookies)
+        session_valid: bool | None = None
+        if validate and enabled and has_cookies and base_url:
+            try:
+                session_valid = bool(vpnsci._validate_session(cfg))
+            except Exception as exc:
+                from ..log import get_logger
+                get_logger().debug("validate school session failed: %s", exc)
+                session_valid = False
+        return {
+            "enabled": enabled,
+            "school": school,
+            "base_url": base_url,
+            "has_cookies": has_cookies,
+            "cookie_count": len(cookies),
+            "session_valid": session_valid,
+        }
+
+    _school_login_lock = threading.Lock()
+
+    @app.post("/api/schools/login")
+    def schools_login() -> dict[str, Any]:
+        from .. import config as _config
+        from ..sources import vpnsci
+
+        cfg = _config.load_config()
+        if not cfg.get("vpnsci_enabled"):
+            raise HTTPException(400, "请先开启 WebVPN 认证开关")
+        base_url = str(vpnsci._get_webvpn_base(cfg) or "").strip()
+        if not base_url:
+            raise HTTPException(400, "请先在上方选择高校或填写学校代号")
+        if not _school_login_lock.acquire(blocking=False):
+            raise HTTPException(409, "浏览器登录窗口已打开，请先完成当前登录")
+        try:
+            ok = bool(vpnsci.vpnsci_login(cfg))
+        finally:
+            _school_login_lock.release()
+        if ok:
+            return {"ok": True, "message": "登录成功，已保存登录状态"}
+        return {"ok": False, "message": "登录未完成或已超时，请确认已安装 Chrome 并重试"}
 
     @app.post("/api/network/host-proxy")
     def network_host_proxy_apply(req: HostProxyApplyRequest) -> dict[str, Any]:
