@@ -187,3 +187,43 @@ def test_merge_into_session_scores_and_dedupes(monkeypatch):
     # 全是已存在文献时返回 added=0
     res_dup = watches.merge_into_session(w["id"], [{"doi": "10.1/old", "title": "Existing paper"}], config={})
     assert res_dup["added"] == 0
+
+
+def test_watch_dedup_concurrent_multi_query_and_pending_persistence(monkeypatch):
+    from litloop.search import screening
+
+    sid = screening.save(
+        "MXene/Polymer EMI",
+        [{"doi": "10.1/seed", "title": "Seed", "relevance": "高", "reason": "r"}],
+        query="q1 | q2",
+        mode="quick",
+    )["session"]
+
+    w1 = watches.add("MXene/Polymer EMI", "q1 | q2", seen=[{"doi": "10.1/seed"}], session=sid)
+    w2 = watches.add("MXene/Polymer EMI", "q1  |  q2", seen=[], session=sid)
+    assert w2["id"] == w1["id"]
+    assert w2.get("already_exists") is True
+    assert len(watches.list_watches()) == 1
+
+    called: list[str] = []
+
+    def fake_search(query, **kwargs):
+        called.append(query)
+        assert watches.check_progress(w1["id"]) is not None
+        if query == "q1":
+            return [{"doi": "10.1/newA", "title": "New A", "year": 2026}]
+        return [{"doi": "10.1/newB", "title": "New B", "year": 2026}]
+
+    monkeypatch.setattr(quick, "search_papers_v2", fake_search)
+    checked = watches.check(w1["id"])
+    assert set(called) == {"q1", "q2"}
+    assert [p["doi"] for p in checked["new"]] == ["10.1/newA", "10.1/newB"]
+    assert watches.check_progress(w1["id"]) is None
+
+    # Pending new papers survive reload and clear after merge or dismiss.
+    listed = watches.list_watches()[0]
+    assert listed["pending_count"] == 2
+    assert [p["doi"] for p in listed["pending_new"]] == ["10.1/newA", "10.1/newB"]
+
+    assert watches.dismiss_pending(w1["id"]) is True
+    assert watches.list_watches()[0]["pending_count"] == 0

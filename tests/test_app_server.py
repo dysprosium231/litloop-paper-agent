@@ -874,3 +874,23 @@ def test_search_endpoints_validate_years(client):
     assert client.post("/api/searches", json={"question": "q", "year_from": 1800}).status_code == 400
     assert client.post("/api/searches", json={"question": "q", "year_from": 2025, "year_to": 2020}).status_code == 400
     assert client.post("/api/searches/plan", json={"question": "q", "year_to": 1899}).status_code == 400
+
+
+def test_watch_dedup_progress_and_dismiss_endpoints(client, session, monkeypatch):
+    from litloop.search import quick
+
+    monkeypatch.setattr(quick, "search_papers_v2", lambda q, **kw: [{"doi": "10.1/fresh", "title": "Fresh", "year": 2026}])
+    first = client.post("/api/watches", json={"session": session}).json()
+    second = client.post("/api/watches", json={"session": session}).json()
+    assert second["id"] == first["id"]
+    assert second.get("already_exists") is True
+
+    wid = first["id"]
+    assert client.get(f"/api/watches/{wid}/progress").json() is None
+    chk = client.post(f"/api/watches/{wid}/check").json()
+    assert len(chk["pending_new"]) == 1
+
+    dis = client.post(f"/api/watches/{wid}/dismiss")
+    assert dis.status_code == 200 and dis.json() == {"dismissed": True}
+    assert client.post("/api/watches/missing/dismiss").status_code == 404
+    assert client.get("/api/watches").json()[0]["pending_count"] == 0

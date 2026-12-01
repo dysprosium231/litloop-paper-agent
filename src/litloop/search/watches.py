@@ -8,9 +8,11 @@ from there. Nothing here knows about scheduling; the app decides when to ask.
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 import uuid
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -51,13 +53,49 @@ def get(wid: str) -> dict[str, Any] | None:
     return db.get_watch(wid)
 
 
+_HIT_FIELDS = (
+    "doi",
+    "title",
+    "year",
+    "journal",
+    "journal_rank",
+    "authors",
+    "cited_by_count",
+    "abstract",
+    "abstract_missing",
+    "retracted",
+    "concern",
+)
+
+
+def _lean_hit(paper: dict[str, Any]) -> dict[str, Any]:
+    return {k: paper[k] for k in _HIT_FIELDS if paper.get(k) not in (None, "", [])}
+
+
+def _find_duplicate_watch(session: str, query: str) -> dict[str, Any] | None:
+    norm_session = session.strip()
+    norm_query = " ".join(query.split()).lower()
+    for w in db.list_watches():
+        w_session = str(w.get("session") or "").strip()
+        w_query = " ".join(str(w.get("query") or "").split()).lower()
+        if norm_session:
+            if w_session == norm_session and w_query == norm_query:
+                return w
+        elif not w_session and w_query == norm_query:
+            return w
+    return None
+
+
 def add(question: str, query: str, core_terms: list[str] | None = None,
         seen: list[dict[str, Any]] | None = None, session: str = "") -> dict[str, Any]:
-    """Remember a search; papers passed in ``seen`` are not reported as new later."""
+    """Remember a search; deduplicates by session + normalized query."""
     _ensure_legacy_imported()
     query = " ".join(str(query or "").split())
     if not query:
         raise ValueError("无法保存追踪：检索式是空的")
+    existing = _find_duplicate_watch(str(session or ""), query)
+    if existing is not None:
+        return {**existing, "already_exists": True}
     keys = [key(p) for p in seen or []][:MAX_SEEN]
     return db.add_watch(
         wid=uuid.uuid4().hex[:8],
@@ -65,13 +103,47 @@ def add(question: str, query: str, core_terms: list[str] | None = None,
         query=query,
         core_terms=list(core_terms or []),
         seen_keys=keys,
-        session=session,
+        session=str(session or "").strip(),
     )
 
 
 def remove(wid: str) -> bool:
     _ensure_legacy_imported()
     return db.remove_watch(wid)
+
+
+def dismiss_pending(wid: str) -> bool:
+    """Clear persisted pending new papers for watch ``wid``."""
+    _ensure_legacy_imported()
+    return db.clear_watch_pending(wid)
+
+
+_CHECK_PROGRESS_LOCK = threading.Lock()
+_CHECK_PROGRESS: dict[str, dict[str, Any]] = {}
+
+
+def check_progress(wid: str) -> dict[str, Any] | None:
+    """Return live progress for an active ``check(wid)`` call, or ``None`` if idle."""
+    with _CHECK_PROGRESS_LOCK:
+        entry = _CHECK_PROGRESS.get(wid)
+        if not entry:
+            return None
+        elapsed = max(0.0, time.monotonic() - float(entry["started_at"]))
+        return {
+            "running": True,
+            "done": int(entry["done"]),
+            "total": int(entry["total"]),
+            "found": int(entry["found"]),
+            "elapsed_s": round(elapsed, 1),
+            "text": str(entry["text"]),
+        }
+
+
+def _set_progress(wid: str, *, done: int, total: int, found: int, text: str) -> None:
+    with _CHECK_PROGRESS_LOCK:
+        entry = _CHECK_PROGRESS.get(wid)
+        if entry is not None:
+            entry.update(done=done, total=total, found=found, text=text)
 
 
 def check(wid: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -81,14 +153,83 @@ def check(wid: str, config: dict[str, Any] | None = None) -> dict[str, Any]:
     watch = db.get_watch(wid)
     if not watch:
         raise ValueError("没有这个追踪")
-    hits = quick.search_papers_v2(watch["query"], limit=NEW_LIMIT, sort="date", use_cache=False) or []
+
+    queries = [q.strip() for q in str(watch["query"]).split("|") if q.strip()] or [str(watch["query"]).strip()]
+    total_q = len(queries)
+    with _CHECK_PROGRESS_LOCK:
+        _CHECK_PROGRESS[wid] = {
+            "started_at": time.monotonic(),
+            "done": 0,
+            "total": total_q,
+            "found": 0,
+            "text": f"正在检查文献（0/{total_q} 组检索词）…" if total_q > 1 else "正在检索最新文献…",
+        }
+
+    try:
+        if total_q == 1:
+            hits = quick.search_papers_v2(queries[0], limit=NEW_LIMIT, sort="date", use_cache=False) or []
+            _set_progress(wid, done=1, total=1, found=len(hits), text=f"已命中 {len(hits)} 篇，正在去重…")
+        else:
+            per_q = max(12, math.ceil(NEW_LIMIT * 1.4 / total_q))
+            runs: list[list[dict[str, Any]]] = [[] for _ in range(total_q)]
+            done_q = 0
+            found_sum = 0
+            with ThreadPoolExecutor(max_workers=min(3, total_q)) as pool:
+                fut_map = {
+                    pool.submit(quick.search_papers_v2, q, limit=per_q, sort="date", use_cache=False): idx
+                    for idx, q in enumerate(queries)
+                }
+                pending = list(fut_map.keys())
+                while pending:
+                    done_set, not_done = wait(pending, return_when=FIRST_COMPLETED)
+                    for fut in done_set:
+                        idx = fut_map[fut]
+                        res_hits = fut.result() or []
+                        runs[idx] = res_hits
+                        done_q += 1
+                        found_sum += len(res_hits)
+                        _set_progress(
+                            wid,
+                            done=done_q,
+                            total=total_q,
+                            found=found_sum,
+                            text=f"正在检查文献（已完成 {done_q}/{total_q} 组，命中 {found_sum} 篇）…",
+                        )
+                    pending = list(not_done)
+            hits = quick._take_in_turns(runs)[:NEW_LIMIT]
+    finally:
+        with _CHECK_PROGRESS_LOCK:
+            _CHECK_PROGRESS.pop(wid, None)
+
     seen = set(watch.get("seen") or [])
-    fresh = [p for p in hits if key(p) not in seen]
+    fresh = [_lean_hit(p) for p in hits if key(p) not in seen]
+
+    existing_pending = [
+        p for p in (watch.get("pending_new") or [])
+        if isinstance(p, dict) and (str(p.get("title") or "").strip() or str(p.get("doi") or "").strip())
+    ]
+    merged_pending: list[dict[str, Any]] = []
+    pending_keys: set[str] = set()
+    for p in [*fresh, *existing_pending]:
+        k = key(p)
+        if k in pending_keys:
+            continue
+        pending_keys.add(k)
+        merged_pending.append(p)
+        if len(merged_pending) >= NEW_LIMIT * 2:
+            break
+
     now = time.strftime("%Y-%m-%d %H:%M")
     keys = list(watch.get("seen") or []) + [key(x) for x in hits]
     merged_seen = list(dict.fromkeys(keys))[-MAX_SEEN:]
-    db.update_watch_check(wid, seen_keys=merged_seen, checked=now, last_new=len(fresh))
-    return {"id": wid, "checked": now, "found": len(hits), "new": fresh}
+    db.update_watch_check(
+        wid,
+        seen_keys=merged_seen,
+        checked=now,
+        last_new=len(fresh),
+        pending_new=merged_pending,
+    )
+    return {"id": wid, "checked": now, "found": len(hits), "new": fresh, "pending_new": merged_pending}
 
 
 _DUE_LOCK = threading.Lock()
@@ -150,8 +291,9 @@ def merge_into_session(
     if not watch:
         raise ValueError("没有这个追踪")
 
+    source_papers = papers if papers else list(watch.get("pending_new") or [])
     valid_papers = [
-        p for p in (papers or [])
+        p for p in source_papers
         if isinstance(p, dict) and (str(p.get("title") or "").strip() or str(p.get("doi") or "").strip())
     ]
     if not valid_papers:
@@ -190,6 +332,7 @@ def merge_into_session(
         fresh.append(p)
 
     if not fresh:
+        db.clear_watch_pending(wid)
         total_now = len(record.get("items") or []) if target_session else 0
         return {
             "session": target_session,
@@ -260,6 +403,7 @@ def merge_into_session(
         session=target_session or None,
         search_params={"source": "watch", "watch_id": wid, "sources": ["openalex", "crossref"]},
     )
+    db.clear_watch_pending(wid)
     return {
         "session": saved["session"],
         "added": saved["added"],

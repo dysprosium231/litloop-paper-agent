@@ -26,7 +26,7 @@ from .terms.text import paper_key
 
 logger = get_logger()
 
-DB_SCHEMA = 2
+DB_SCHEMA = 3
 
 
 def db_path() -> Path:
@@ -156,9 +156,16 @@ def _migrate_v2(conn: sqlite3.Connection) -> None:
         conn.execute(stmt)
 
 
+def _migrate_v3(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(watches)").fetchall()}
+    if "pending_new_json" not in cols:
+        conn.execute("ALTER TABLE watches ADD COLUMN pending_new_json TEXT NOT NULL DEFAULT '[]'")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "initial schema", _migrate_v1),
     (2, "agent messages and steering notes", _migrate_v2),
+    (3, "watch pending new papers", _migrate_v3),
 ]
 
 
@@ -268,6 +275,13 @@ def transaction(db_file: Path | str | None = None) -> Iterator[sqlite3.Connectio
 def _watch_row_to_dict(row: sqlite3.Row, *, include_seen: bool) -> dict[str, Any]:
     seen = json.loads(row["seen_json"] or "[]")
     core_terms = json.loads(row["core_terms_json"] or "[]")
+    try:
+        raw_pending = row["pending_new_json"]
+        pending_new = json.loads(raw_pending or "[]") if raw_pending else []
+        if not isinstance(pending_new, list):
+            pending_new = []
+    except (KeyError, IndexError, ValueError, TypeError):
+        pending_new = []
     out: dict[str, Any] = {
         "id": row["id"],
         "question": row["question"],
@@ -277,6 +291,8 @@ def _watch_row_to_dict(row: sqlite3.Row, *, include_seen: bool) -> dict[str, Any
         "created": row["created"],
         "checked": row["checked"],
         "last_new": row["last_new"],
+        "pending_new": pending_new,
+        "pending_count": len(pending_new),
     }
     if include_seen:
         out["seen"] = seen
@@ -346,6 +362,8 @@ def add_watch(
         "checked": checked,
         "last_new": int(last_new),
         "seen_count": len(seen_list),
+        "pending_new": [],
+        "pending_count": 0,
     }
 
 
@@ -362,18 +380,42 @@ def update_watch_check(
     seen_keys: list[str],
     checked: str,
     last_new: int,
+    pending_new: list[dict[str, Any]] | None = None,
     db_file: Path | str | None = None,
 ) -> bool:
-    """Update ``seen_json``, ``checked`` and ``last_new`` after a check run."""
+    """Update ``seen_json``, ``checked``, ``last_new`` (and optional ``pending_new_json``) after a check run."""
     with transaction(db_file) as conn:
-        cur = conn.execute(
-            """
-            UPDATE watches
-            SET seen_json = ?, checked = ?, last_new = ?
-            WHERE id = ?
-            """,
-            (json.dumps(list(seen_keys), ensure_ascii=False), checked, int(last_new), wid),
-        )
+        if pending_new is None:
+            cur = conn.execute(
+                """
+                UPDATE watches
+                SET seen_json = ?, checked = ?, last_new = ?
+                WHERE id = ?
+                """,
+                (json.dumps(list(seen_keys), ensure_ascii=False), checked, int(last_new), wid),
+            )
+        else:
+            cur = conn.execute(
+                """
+                UPDATE watches
+                SET seen_json = ?, checked = ?, last_new = ?, pending_new_json = ?
+                WHERE id = ?
+                """,
+                (
+                    json.dumps(list(seen_keys), ensure_ascii=False),
+                    checked,
+                    int(last_new),
+                    json.dumps(list(pending_new), ensure_ascii=False),
+                    wid,
+                ),
+            )
+        return cur.rowcount > 0
+
+
+def clear_watch_pending(wid: str, *, db_file: Path | str | None = None) -> bool:
+    """Clear persisted ``pending_new_json`` for watch ``wid``."""
+    with transaction(db_file) as conn:
+        cur = conn.execute("UPDATE watches SET pending_new_json = '[]' WHERE id = ?", (wid,))
         return cur.rowcount > 0
 
 

@@ -672,6 +672,18 @@ export interface Watch {
   checked: string
   last_new: number
   seen_count: number
+  already_exists?: boolean
+  pending_new?: SearchHit[]
+  pending_count?: number
+}
+
+export interface WatchProgress {
+  running: boolean
+  done: number
+  total: number
+  found: number
+  elapsed_s: number
+  text: string
 }
 
 /** Saved searches: check one to get only the papers it has not shown yet. */
@@ -684,7 +696,10 @@ export const watchesApi = {
     call<{ checked: { id: string; question: string; found?: number; new: number; error?: string }[]; new_total: number }>(
       "/api/watches/check-due", {}),
   check: (id: string) =>
-    call<{ id: string; checked: string; found: number; new: SearchHit[] }>(`/api/watches/${encodeURIComponent(id)}/check`, {}),
+    call<{ id: string; checked: string; found: number; new: SearchHit[]; pending_new?: SearchHit[] }>(
+      `/api/watches/${encodeURIComponent(id)}/check`, {}),
+  progress: (id: string) => call<WatchProgress | null>(`/api/watches/${encodeURIComponent(id)}/progress`),
+  dismiss: (id: string) => call<{ dismissed: boolean }>(`/api/watches/${encodeURIComponent(id)}/dismiss`, {}),
   merge: (id: string, papers: SearchHit[], score = true) =>
     call<WatchMergeResult>(`/api/watches/${encodeURIComponent(id)}/merge`, { papers, score }),
 }

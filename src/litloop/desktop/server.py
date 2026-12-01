@@ -513,6 +513,10 @@ def create_app(token: str) -> FastAPI:
         last = searches[-1] if searches else {}
         core = list((last.get("params") or {}).get("core_terms") or [])
         query = body.query or str(last.get("query") or "") or str(record.get("question") or "")
+        if not body.query:
+            existing = next((w for w in saved.list_watches() if w.get("session") == body.session), None)
+            if existing is not None:
+                return {**existing, "already_exists": True}
         try:
             return saved.add(record.get("question", ""), query,
                              core, record.get("items") or [], body.session)
@@ -525,6 +529,18 @@ def create_app(token: str) -> FastAPI:
         if not saved.remove(wid):
             raise HTTPException(404, "没有这个追踪")
         return {"removed": True}
+
+    @app.get("/api/watches/{wid}/progress")
+    def watch_progress(wid: str) -> dict[str, Any] | None:
+        from ..search import watches as saved
+        return saved.check_progress(wid)
+
+    @app.post("/api/watches/{wid}/dismiss")
+    def dismiss_watch_pending(wid: str) -> dict[str, Any]:
+        from ..search import watches as saved
+        if not saved.dismiss_pending(wid):
+            raise HTTPException(404, "没有这个追踪")
+        return {"dismissed": True}
 
     @app.post("/api/watches/check-due")
     def check_due_watches() -> dict[str, Any]:

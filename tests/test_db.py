@@ -47,6 +47,7 @@ def test_schema_wal_and_foreign_keys_cascade(tmp_path):
         assert [(r["version"], r["note"]) for r in m_rows] == [
             (1, "initial schema"),
             (2, "agent messages and steering notes"),
+            (3, "watch pending new papers"),
         ]
 
     # Verify ON DELETE CASCADE from sessions -> pool_items & decisions
@@ -538,7 +539,7 @@ def test_v1_to_v2_migration(tmp_path, monkeypatch):
             assert "steering_notes" not in tables_v1
 
     with db.connect(v1_db) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.DB_SCHEMA
         tables_v2 = {
             r[0]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
