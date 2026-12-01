@@ -264,11 +264,17 @@ def litloop_search(
     exclude_retracted: bool = False,
 ) -> str:
     """Search papers by English keywords/author; sort=cited|date; journal filters (max_cas_zone / max_cas_sub_zone / max_jcr_quartile) are off unless set. out_file queues."""
+    if year_from is not None and year_to is not None and year_from > year_to:
+        return json.dumps({"error": f"year_from ({year_from}) cannot be greater than year_to ({year_to})"}, ensure_ascii=False)
+    for field_name, val in (("max_cas_zone", max_cas_zone), ("max_cas_sub_zone", max_cas_sub_zone), ("max_jcr_quartile", max_jcr_quartile)):
+        if val is not None and not (1 <= val <= 4):
+            return json.dumps({"error": f"{field_name} must be between 1 and 4 (got {val})"}, ensure_ascii=False)
+    safe_limit = max(1, min(int(limit or 10), 50))
     stats: dict = {}
     expansions: list = []
     results = search_papers(
         query,
-        limit=min(limit, 50),
+        limit=safe_limit,
         year_from=year_from,
         year_to=year_to,
         sort=sort,
@@ -450,6 +456,8 @@ def litloop_deep_search(
     from .search import deep as deep_search
     try:
         if action == "start":
+            if year_from is not None and year_to is not None and year_from > year_to:
+                return json.dumps({"error": f"year_from ({year_from}) cannot be greater than year_to ({year_to})"}, ensure_ascii=False)
             from_zotero = None
             if seed_collection:
                 # The papers the user already keeps on the topic: seeds (and positives).

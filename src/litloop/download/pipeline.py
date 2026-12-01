@@ -735,6 +735,18 @@ def run_scihub_then_single(
                             results[i] = r
                         _progress.item_result(i, r)
                         _progress.advance(True, current=i)
+                    elif _sources._CANCEL_GEN[0] != gen0 or r.get("error_type") == "cancelled":
+                        cancelled_row = {
+                            "success": False,
+                            "doi": i,
+                            "identifier": i,
+                            "error": "cancelled by user",
+                            "error_type": "cancelled",
+                        }
+                        with results_lock:
+                            results[i] = cancelled_row
+                        _progress.item_result(i, cancelled_row)
+                        _progress.advance(False, current=i)
                     else:
                         # Hand misses to Round 2 immediately per paper instead of waiting for all of Sci-Hub.
                         _progress.item_stage(i, "等待中：Sci-Hub 上没有，接下来逐篇查找")
@@ -975,13 +987,22 @@ def _transient_retry(results: list[dict[str, Any]], entries: list[QueueEntry],
     retry_entries = [e for e in entries if e.identifier in failed_dois]
     if not retry_entries:
         return
+    from .. import sources as _sources
+    gen0 = _sources._CANCEL_GEN[0]
     logger.info(f"  瞬时失败冷却重试: {len(retry_entries)} 篇，等待 {wait_sec}s 后原车道重试")
     try:
         from . import progress as _progress
         _progress.update(phase="冷却重试")
-    except Exception:
-        pass
-    time.sleep(wait_sec)
+    except Exception as exc:
+        logger.debug("progress update skipped in transient retry: %s", exc)
+    deadline_sleep = time.monotonic() + wait_sec
+    while time.monotonic() < deadline_sleep:
+        if _sources._CANCEL_GEN[0] != gen0:
+            logger.info("  冷却重试已被用户取消")
+            return
+        time.sleep(min(0.5, max(0.0, deadline_sleep - time.monotonic())))
+    if _sources._CANCEL_GEN[0] != gen0:
+        return
     delay = max(1.0, float(config.get("fast_retry_delay_sec", 15)))
     retry_results = _run_fast_lane(retry_entries, out, config, workers=1, progress=None, delay=delay)
     recovered = 0
@@ -1119,14 +1140,20 @@ def _run_fast_lane(
                 return {"success": True, "doi": e.identifier, "file": str(path), "source": "elsevier_api"}
         return {"success": False, "doi": e.identifier, "error": "fast lane failed (no OA url / API miss)"}
 
+    from .. import sources as _sources
+    gen0 = _sources._CANCEL_GEN[0]
     if progress is not None:
         progress.update(phase="快车道")
     results: list[dict[str, Any]] = []
     import time as _time
 
     def _one_paced(e: QueueEntry) -> dict[str, Any]:
+        if _sources._CANCEL_GEN[0] != gen0:
+            return {"success": False, "doi": e.identifier, "error": "cancelled by user", "error_type": "cancelled"}
         if delay > 0:
             _time.sleep(delay)  # 节流：冷却重试期间按间隔逐篇取，绕开限流
+            if _sources._CANCEL_GEN[0] != gen0:
+                return {"success": False, "doi": e.identifier, "error": "cancelled by user", "error_type": "cancelled"}
         t0 = _time.time()
         r = one(e)
         # per paper: the round waits for its slowest one (2026-10-17: 110 s, cause unlogged)
@@ -1155,28 +1182,38 @@ def _download_url(
     headers: dict[str, str],
     proxies: dict[str, str] | None,
 ) -> Path | None:
-    """Stream a URL to disk, accepting only real PDFs (magic bytes, >=10KB)."""
+    """Stream a URL to disk atomically, accepting only real PDFs (magic bytes, >=10KB)."""
+    import os
     import requests
 
+    path = out / _safe_name(identifier)
+    tmp_path = out / f".{_safe_name(identifier)}.{threading.get_ident()}.part"
     try:
-        s = requests.Session()
-        s.trust_env = False
-        resp = s.get(url, headers=headers, proxies=proxies, timeout=30, stream=True, allow_redirects=True)
-        if resp.status_code != 200:
+        with requests.Session() as s:
+            s.trust_env = False
+            with s.get(url, headers=headers, proxies=proxies, timeout=30, stream=True, allow_redirects=True) as resp:
+                if resp.status_code != 200:
+                    return None
+                iterator = resp.iter_content(chunk_size=65536)
+                first = next(iterator, b"")
+                if not first.startswith(b"%PDF"):
+                    return None
+                with open(tmp_path, "wb") as f:
+                    f.write(first)
+                    for chunk in iterator:
+                        if chunk:
+                            f.write(chunk)
+        if tmp_path.stat().st_size < 10_000:
+            tmp_path.unlink(missing_ok=True)
             return None
-        first = next(resp.iter_content(chunk_size=8192), b"")
-        if not first.startswith(b"%PDF"):
-            return None
-        path = out / _safe_name(identifier)
-        with open(path, "wb") as f:
-            f.write(first)
-            for chunk in resp.iter_content(chunk_size=65536):
-                f.write(chunk)
-        if path.stat().st_size < 10_000:
-            path.unlink(missing_ok=True)
-            return None
+        os.replace(tmp_path, path)
         return path
-    except Exception:
+    except Exception as exc:
+        logger.debug("fast-lane download failed for %s: %s", identifier, exc)
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError as rm_exc:
+            logger.debug("failed to clean temp part %s: %s", tmp_path, rm_exc)
         return None
 
 

@@ -54,25 +54,25 @@ def try_crossref_page_scrape(doi: str, output_path: Path, config: dict[str, Any]
     try:
         # Step 1: Resolve DOI to publisher URL
         polite_delay(config)
-        s = requests.Session()
-        s.trust_env = False
-        s.headers.update({"User-Agent": USER_AGENT})
         from ..network import apply_host_proxy
-        apply_host_proxy(s, config)
-        doi_resp = s.head(f"https://doi.org/{doi}", allow_redirects=True,
-                          timeout=10)
-        if doi_resp.status_code >= 400:
-            return None
-        publisher_url = doi_resp.url
+        with requests.Session() as s:
+            s.trust_env = False
+            s.headers.update({"User-Agent": USER_AGENT})
+            apply_host_proxy(s, config)
+            doi_q = urllib.parse.quote(doi, safe="/")
+            doi_resp = s.head(f"https://doi.org/{doi_q}", allow_redirects=True, timeout=10)
+            if doi_resp.status_code >= 400:
+                return None
+            publisher_url = doi_resp.url
 
-        # Step 2: Fetch publisher page
-        polite_delay(config)
-        page_resp = s.get(publisher_url, timeout=15, allow_redirects=True)
-        if page_resp.status_code >= 400:
-            return None
+            # Step 2: Fetch publisher page
+            polite_delay(config)
+            page_resp = s.get(publisher_url, timeout=15, allow_redirects=True)
+            if page_resp.status_code >= 400:
+                return None
 
-        html = page_resp.text
-        base_url = page_resp.url
+            html = page_resp.text
+            base_url = page_resp.url
 
         # Step 3: Extract PDF URLs using multiple strategies
         pdf_candidates = _extract_pdf_urls(html, base_url)

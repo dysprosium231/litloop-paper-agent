@@ -8,16 +8,25 @@ from typing import Any
 
 import requests
 
+from ..log import get_logger
 from ..network import fetch_json, polite_delay, USER_AGENT, request_timeout, proxy_dict, select_proxy_for_url
 from ..download.pdf import download_pdf, is_plausible_pdf_url, is_pdf_file, success, _response_looks_pdf
+
+logger = get_logger()
 
 
 def try_openalex_oa(doi: str, output_path: Path, config: dict[str, Any]) -> dict[str, Any] | None:
     """Try OpenAlex best_oa_location for OA PDF link."""
     q = urllib.parse.quote(doi, safe="")
-    email = config.get("email", "")
-    mailto = f"?mailto={email}" if email else ""
-    url = f"https://api.openalex.org/works/doi:{q}{mailto}"
+    params: dict[str, str] = {}
+    email = str(config.get("email") or "").strip()
+    if email:
+        params["mailto"] = email
+    api_key = str(config.get("openalex_api_key") or "").strip()
+    if api_key:
+        params["api_key"] = api_key
+    qs = f"?{urllib.parse.urlencode(params)}" if params else ""
+    url = f"https://api.openalex.org/works/doi:{q}{qs}"
     try:
         payload = fetch_json(url, config)
         if not payload:
@@ -37,8 +46,8 @@ def try_openalex_oa(doi: str, output_path: Path, config: dict[str, Any]) -> dict
                 result["doi"] = doi
                 result["identifier"] = doi
                 return result
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("OpenAlex OA lookup failed for %s: %s", doi, exc)
     return None
 
 
@@ -49,12 +58,13 @@ def try_openalex_content_api(doi: str, output_path: Path, config: dict[str, Any]
     Cloudflare R2 URL containing the actual PDF.
     Requires a free API key from https://openalex.org/users (set openalex_api_key in config).
     """
-    api_key = config.get("openalex_api_key", "")
+    api_key = str(config.get("openalex_api_key") or "").strip()
     if not api_key:
         return None
 
     q = urllib.parse.quote(doi, safe="")
-    meta_url = f"https://api.openalex.org/works/doi:{q}?api_key={api_key}"  # was sent as mailto
+    qs = urllib.parse.urlencode({"api_key": api_key})
+    meta_url = f"https://api.openalex.org/works/doi:{q}?{qs}"  # was sent as mailto
     try:
         payload = fetch_json(meta_url, config)
         if not payload:
@@ -70,31 +80,27 @@ def try_openalex_content_api(doi: str, output_path: Path, config: dict[str, Any]
         if not oa.get("is_oa"):
             return None
 
-        content_url = f"https://content.openalex.org/works/{work_id}.pdf?api_key={api_key}"
+        content_url = f"https://content.openalex.org/works/{urllib.parse.quote(work_id, safe='')}.pdf?{qs}"
         polite_delay(config)
 
-        s = requests.Session()
-        s.trust_env = False
-        s.headers.update({"User-Agent": USER_AGENT})
-
-        resp = s.get(content_url, timeout=request_timeout(config),
-                     proxies=proxy_dict(select_proxy_for_url(content_url, config)),
-                     allow_redirects=True, stream=True)
-
-        if resp.status_code >= 400:
-            return None
-
-        iterator = resp.iter_content(chunk_size=8192)
-        first = next(iterator, b"")
-        if not _response_looks_pdf(resp, first):
-            return None
-
-        from .publishers import _write_pdf_atomic
-        if not _write_pdf_atomic(output_path, first, iterator):
-            return None
+        with requests.Session() as s:
+            s.trust_env = False
+            s.headers.update({"User-Agent": USER_AGENT})
+            with s.get(content_url, timeout=request_timeout(config),
+                       proxies=proxy_dict(select_proxy_for_url(content_url, config)),
+                       allow_redirects=True, stream=True) as resp:
+                if resp.status_code >= 400:
+                    return None
+                iterator = resp.iter_content(chunk_size=8192)
+                first = next(iterator, b"")
+                if not _response_looks_pdf(resp, first):
+                    return None
+                from .publishers import _write_pdf_atomic
+                if not _write_pdf_atomic(output_path, first, iterator):
+                    return None
 
         if is_pdf_file(output_path):
             return success(doi, output_path, "OpenAlexContent")
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("OpenAlex Content API failed for %s: %s", doi, exc)
     return None

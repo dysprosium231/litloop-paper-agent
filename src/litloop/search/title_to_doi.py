@@ -81,10 +81,17 @@ def resolve_title_to_doi(title: str, config: dict[str, Any]) -> str | None:
         return None
 
     try:
+        oa_params: dict[str, Any] = {"search": title, "per_page": 5}
+        oa_key = str((config or {}).get("openalex_api_key") or "").strip()
+        if oa_key:
+            oa_params["api_key"] = oa_key
+        oa_email = str((config or {}).get("email") or "").strip()
+        if oa_email and not oa_email.endswith(".invalid"):
+            oa_params["mailto"] = oa_email
         session = _get_session(config)
         resp = session.get(
             "https://api.openalex.org/works",
-            params={"search": title, "per_page": 5},
+            params=oa_params,
             timeout=request_timeout(config),
         )
         if resp.status_code != 200:

@@ -53,14 +53,20 @@ def fetch_fulltext_xml(doi: str, api_key: str,
     Returns (xml, status); status is one of
     ok / not_found / invalid_key / not_entitled / rate_limited / error.
     """
+    sess = None
     try:
-        resp = _session(config).get(
+        sess = _session(config)
+        resp = sess.get(
             SPRINGER_TDM_URL,
             params={"q": f'doi:"{doi}"', "p": 1, "s": 1, "api_key": api_key},
             timeout=(10, 45),
         )
     except Exception as e:
         return None, f"error:{type(e).__name__}"
+    finally:
+        close_fn = getattr(sess, "close", None)
+        if callable(close_fn):
+            close_fn()
 
     if resp.status_code == 401 and _is_oa_only_key(api_key, config):
         return None, "oa_only"
@@ -83,8 +89,10 @@ def fetch_fulltext_xml(doi: str, api_key: str,
 def _is_oa_only_key(api_key: str, config: dict[str, Any]) -> bool:
     """True when the OA API accepts a key that the TDM endpoint rejected."""
     if api_key not in _OA_ONLY_KEYS:
+        sess = None
         try:
-            resp = _session(config).get(
+            sess = _session(config)
+            resp = sess.get(
                 SPRINGER_OA_URL,
                 params={"q": f'doi:"{_ENTITLEMENT_PROBE_DOI}"', "p": 1, "s": 1,
                         "api_key": api_key},
@@ -92,7 +100,16 @@ def _is_oa_only_key(api_key: str, config: dict[str, Any]) -> bool:
             )
         except Exception:
             return False  # undecided: don't cache, fall back to invalid_key
-        _OA_ONLY_KEYS[api_key] = resp.status_code not in (401, 403)
+        finally:
+            close_fn = getattr(sess, "close", None)
+            if callable(close_fn):
+                close_fn()
+        if resp.status_code in (200, 404):
+            _OA_ONLY_KEYS[api_key] = True
+        elif resp.status_code in (401, 403):
+            _OA_ONLY_KEYS[api_key] = False
+        else:
+            return False  # transient 429/5xx must not poison the cache
     return _OA_ONLY_KEYS[api_key]
 
 

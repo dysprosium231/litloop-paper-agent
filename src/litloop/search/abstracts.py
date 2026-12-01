@@ -22,6 +22,7 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
@@ -90,10 +91,16 @@ def _semantic_scholar(dois: list[str], timeout: float) -> dict[str, str]:
     for i in range(0, len(dois), S2_BATCH):  # the batch endpoint takes at most 500 ids
         chunk = dois[i:i + S2_BATCH]
         try:
-            with quota.slot("semantic_scholar"):
-                r = _session().post("https://api.semanticscholar.org/graph/v1/paper/batch",
-                                    params={"fields": "abstract"}, json={"ids": [f"DOI:{d}" for d in chunk]},
-                                    headers=headers, timeout=timeout)
+            s = _session()
+            try:
+                with quota.slot("semantic_scholar"):
+                    r = s.post("https://api.semanticscholar.org/graph/v1/paper/batch",
+                               params={"fields": "abstract"}, json={"ids": [f"DOI:{d}" for d in chunk]},
+                               headers=headers, timeout=timeout)
+            finally:
+                close_fn = getattr(s, "close", None)
+                if callable(close_fn):
+                    close_fn()
             quota.record("semantic_scholar", r)
             if r.status_code != 200:
                 log.debug(f"abstracts: Semantic Scholar batch HTTP {r.status_code}")
@@ -125,13 +132,24 @@ class _Scopus:
             if self.exhausted:
                 return None
             try:
-                with quota.slot("scopus"):
-                    r = _session().get(f"https://api.elsevier.com/content/abstract/doi/{doi}",
-                                       headers={"X-ELS-APIKey": self.key, "Accept": "application/json"},
-                                       timeout=timeout)
+                doi_q = urllib.parse.quote(doi, safe="")
+                s = _session()
+                try:
+                    with quota.slot("scopus"):
+                        r = s.get(f"https://api.elsevier.com/content/abstract/doi/{doi_q}",
+                                  headers={"X-ELS-APIKey": self.key, "Accept": "application/json"},
+                                  timeout=timeout)
+                finally:
+                    close_fn = getattr(s, "close", None)
+                    if callable(close_fn):
+                        close_fn()
             except requests.RequestException:
                 return None
             quota.record("scopus", r)
+            if r.status_code == 401:
+                self.exhausted = True
+                log.warning("abstracts: Scopus API key rejected (HTTP 401); skipping remaining Scopus lookups")
+                return None
             if r.status_code == 429:
                 if "QUOTA_EXCEEDED" in str(r.headers.get("X-ELS-Status") or ""):
                     self.exhausted = True
@@ -156,9 +174,16 @@ def _crossref(doi: str, timeout: float, email: str = "") -> str | None:
     pool (3 parallel requests instead of 1)."""
     provider = "crossref_polite" if email else "crossref"
     try:
-        with quota.slot(provider):
-            r = _session().get(f"https://api.crossref.org/works/{doi}",
-                               params={"mailto": email} if email else None, timeout=timeout)
+        doi_q = urllib.parse.quote(doi, safe="")
+        s = _session()
+        try:
+            with quota.slot(provider):
+                r = s.get(f"https://api.crossref.org/works/{doi_q}",
+                          params={"mailto": email} if email else None, timeout=timeout)
+        finally:
+            close_fn = getattr(s, "close", None)
+            if callable(close_fn):
+                close_fn()
         quota.record("crossref", r)
         if r.status_code == 404:
             return ""
@@ -178,9 +203,15 @@ def _springer(doi: str, timeout: float, key: str, daily_limit: int) -> str | Non
     if quota.summary().get("springer", {}).get("requests_today", 0) >= daily_limit:
         return None  # the plan's daily allowance is used up
     try:
-        with quota.slot("springer"):
-            r = _session().get("https://api.springernature.com/meta/v2/json",
-                               params={"q": f"doi:{doi}", "api_key": key}, timeout=timeout)
+        s = _session()
+        try:
+            with quota.slot("springer"):
+                r = s.get("https://api.springernature.com/meta/v2/json",
+                          params={"q": f"doi:{doi}", "api_key": key}, timeout=timeout)
+        finally:
+            close_fn = getattr(s, "close", None)
+            if callable(close_fn):
+                close_fn()
         quota.record("springer", r)
         if r.status_code != 200:
             return None

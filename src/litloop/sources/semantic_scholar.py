@@ -11,7 +11,7 @@ from typing import Any
 
 import requests
 
-from ..network import fetch_json, polite_delay
+from ..network import USER_AGENT, fetch_json, polite_delay
 from ..download.pdf import download_pdf, is_plausible_pdf_url
 
 logger = logging.getLogger(__name__)
@@ -38,20 +38,26 @@ class SearchResult:
 
 
 def _s2_request(url: str, params: dict) -> dict | None:
-    """Make a GET request to Semantic Scholar with retry on 429."""
+    """Make a GET request to Semantic Scholar with retry on 429/5xx and fast-fail on 4xx."""
+    headers = {"User-Agent": USER_AGENT}
     for attempt in range(_MAX_RETRIES):
         try:
-            resp = requests.get(url, params=params, timeout=15)
-            if resp.status_code == 404:
-                return None
+            resp = requests.get(url, params=params, headers=headers, timeout=15)
             if resp.status_code == 429:
-                wait = 2 ** (attempt + 1)
-                logger.warning("Rate limited by Semantic Scholar, retrying in %ds...", wait)
+                raw_ra = str(resp.headers.get("Retry-After") or "").strip()
+                try:
+                    wait = min(30.0, max(1.0, float(raw_ra))) if raw_ra else float(2 ** (attempt + 1))
+                except ValueError:
+                    wait = float(2 ** (attempt + 1))
+                logger.warning("Rate limited by Semantic Scholar, retrying in %.1fs...", wait)
                 time.sleep(wait)
                 continue
+            if 400 <= resp.status_code < 500:
+                logger.debug("Semantic Scholar client error HTTP %d for %s", resp.status_code, url)
+                return None
             resp.raise_for_status()
             return resp.json()
-        except requests.RequestException as e:
+        except (requests.RequestException, ValueError) as e:
             logger.warning("Semantic Scholar request failed: %s", e)
             if attempt < _MAX_RETRIES - 1:
                 time.sleep(2)

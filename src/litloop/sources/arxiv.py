@@ -19,6 +19,7 @@ def try_arxiv(identifier: str, output_path: Path, config: dict[str, Any]) -> dic
 
 
 def download_arxiv_pdf(url: str, output_path: Path, config: dict[str, Any]) -> dict[str, Any] | None:
+    resp = None
     try:
         resp = fetch(url, config, stream=True)
         if resp.status_code >= 400:
@@ -35,11 +36,15 @@ def download_arxiv_pdf(url: str, output_path: Path, config: dict[str, Any]) -> d
 
         if is_pdf_file(output_path):
             return success(output_path.stem, output_path, "arXiv")
-        else:
-            try:
-                output_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+        try:
+            output_path.unlink(missing_ok=True)
+        except OSError:
+            return None
     except Exception:
         return None
+    finally:
+        if resp is not None:
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
     return None

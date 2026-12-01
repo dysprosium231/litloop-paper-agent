@@ -11,8 +11,13 @@ import re
 from typing import Any
 from urllib.parse import quote
 
-from ..network import fetch_json, polite_delay
+from pathlib import Path
+
+from ..log import get_logger
+from ..network import fetch_json, polite_delay, proxy_dict, select_proxy_for_url
 from ..download.pdf import download_pdf
+
+logger = get_logger()
 
 _WEBRESOURCE_RE = re.compile(r"<webresource>\s*<url>([^<]+)</url>", re.I)
 
@@ -59,55 +64,34 @@ def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[st
     """Race source: download an OA copy listed by the OpenAIRE aggregator."""
     # XML is the proven shape: webresource URLs nest under results. The
     # format=json variant does not expose url keys in a walkable way.
-    candidates = []
+    candidates: list[str] = []
+    xml_url = f"https://api.openaire.eu/search/publications?doi={quote(doi, safe='')}"
     try:
         import requests
 
         from ..network import USER_AGENT
 
-        sess = requests.Session()
-        sess.trust_env = False
-        proxy = (config or {}).get("network_proxy", "")
-        r = sess.get(
-            f"https://api.openaire.eu/search/publications?doi={quote(doi, safe='')}",
-            headers={"User-Agent": USER_AGENT},
-            proxies={"http": proxy, "https": proxy} if proxy else None,
-            timeout=20,
-        )
-        if r.status_code == 200:
-            candidates = _extract_from_xml(r.text)
-    except Exception:
-        pass
-
-    if not candidates:
-        # Last resort: the format=json response (structure varies) — walk it.
-        payload = fetch_json(
-            f"https://api.openaire.eu/search/publications?doi={quote(doi, safe='')}&format=json",
-            config,
-        )
-        if payload:
-            candidates = extract_openaire_fulltext_urls(payload)
-    if not candidates:
-        # The legacy endpoint sometimes answers JSON requests with XML —
-        # parse that too before giving up.
-        try:
-            import requests
-
-            from ..network import USER_AGENT
-
-            s = requests.Session()
-            s.trust_env = False
-            proxy = (config or {}).get("network_proxy", "")
-            r = s.get(
-                f"https://api.openaire.eu/search/publications?doi={quote(doi, safe='')}",
+        with requests.Session() as sess:
+            sess.trust_env = False
+            r = sess.get(
+                xml_url,
                 headers={"User-Agent": USER_AGENT},
-                proxies={"http": proxy, "https": proxy} if proxy else None,
+                proxies=proxy_dict(select_proxy_for_url(xml_url, config or {})),
                 timeout=20,
             )
             if r.status_code == 200:
                 candidates = _extract_from_xml(r.text)
-        except Exception:
-            pass
+    except Exception as exc:
+        logger.debug("OpenAIRE XML lookup failed for %s: %s", doi, exc)
+
+    if not candidates:
+        # Fallback: the format=json response (structure varies) — walk it.
+        payload = fetch_json(
+            f"{xml_url}&format=json",
+            config,
+        )
+        if payload:
+            candidates = extract_openaire_fulltext_urls(payload)
 
     for url in candidates[:5]:
         polite_delay(config)

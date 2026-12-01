@@ -7,6 +7,7 @@ import math
 import os
 import re
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
@@ -106,7 +107,7 @@ def _search_openalex(
             filters.append("title_and_abstract.search:" + query.replace(",", " "))
         if year_from or year_to:
             y_from = year_from or 1900
-            y_to = year_to or 2026
+            y_to = year_to or (time.localtime().tm_year + 1)
             filters.append(f"publication_year:{y_from}-{y_to}")
         if filters:
             params["filter"] = ",".join(filters)
@@ -172,12 +173,21 @@ def _lookup_author_id(name: str) -> tuple[str | None, str, int, int]:
     2. If none, pick by highest works_count
     """
     try:
+        author_params: dict[str, Any] = {"search": name, "per_page": 10}
+        oa_key = str(load_config().get("openalex_api_key") or "").strip()
+        if oa_key:
+            author_params["api_key"] = oa_key
         session = _plain_session()
-        resp = session.get(
-            "https://api.openalex.org/authors",
-            params={"search": name, "per_page": 10},
-            timeout=_SEARCH_TIMEOUT,
-        )
+        try:
+            resp = session.get(
+                "https://api.openalex.org/authors",
+                params=author_params,
+                timeout=_SEARCH_TIMEOUT,
+            )
+        finally:
+            close_fn = getattr(session, "close", None)
+            if callable(close_fn):
+                close_fn()
         if resp.status_code != 200:
             return None, "", 0, 0
         data = resp.json()
@@ -236,7 +246,7 @@ def _search_openalex_by_author(
         filters = [f"authorships.author.id:{author_id}"]
         if year_from or year_to:
             y_from = year_from or 1900
-            y_to = year_to or 2026
+            y_to = year_to or (time.localtime().tm_year + 1)
             filters.append(f"publication_year:{y_from}-{y_to}")
 
         params: dict[str, Any] = {

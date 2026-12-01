@@ -11,7 +11,10 @@ from typing import Any
 
 import requests
 
+from ..log import get_logger
 from ..network import polite_delay, USER_AGENT, request_timeout, proxy_dict, select_proxy_for_url
+
+logger = get_logger()
 from ..download.pdf import download_pdf, is_plausible_pdf_url
 
 
@@ -26,10 +29,15 @@ def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[st
     try:
         polite_delay(config)
         s = requests.Session()
-        s.trust_env = False
-        s.headers.update({"User-Agent": USER_AGENT})
-        resp = s.get(url, timeout=request_timeout(config),
-                     proxies=proxy_dict(select_proxy_for_url(url, config)))
+        try:
+            s.trust_env = False
+            s.headers.update({"User-Agent": USER_AGENT})
+            resp = s.get(url, timeout=request_timeout(config),
+                         proxies=proxy_dict(select_proxy_for_url(url, config)))
+        finally:
+            close_fn = getattr(s, "close", None)
+            if callable(close_fn):
+                close_fn()
         if resp.status_code >= 400:
             return None
 
@@ -86,8 +94,8 @@ def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[st
                             result["doi"] = doi
                             result["identifier"] = doi
                             return result
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("OpenAIRE discovery failed for %s: %s", doi, exc)
     return None
 
 
@@ -97,14 +105,20 @@ def try_doaj(doi: str, output_path: Path, config: dict[str, Any]) -> dict[str, A
     DOAJ indexes 20,000+ OA journals.
     API: https://doaj.org/api/v2/search/articles/doi:{doi}
     """
-    url = f"https://doaj.org/api/v2/search/articles/doi:{doi}"
+    q = urllib.parse.quote(doi, safe="")
+    url = f"https://doaj.org/api/v2/search/articles/doi:{q}"
     try:
         polite_delay(config)
         s = requests.Session()
-        s.trust_env = False
-        s.headers.update({"User-Agent": USER_AGENT})
-        resp = s.get(url, timeout=request_timeout(config),
-                     proxies=proxy_dict(select_proxy_for_url(url, config)))
+        try:
+            s.trust_env = False
+            s.headers.update({"User-Agent": USER_AGENT})
+            resp = s.get(url, timeout=request_timeout(config),
+                         proxies=proxy_dict(select_proxy_for_url(url, config)))
+        finally:
+            close_fn = getattr(s, "close", None)
+            if callable(close_fn):
+                close_fn()
         if resp.status_code >= 400:
             return None
 
@@ -130,6 +144,6 @@ def try_doaj(doi: str, output_path: Path, config: dict[str, Any]) -> dict[str, A
                             dl_result["doi"] = doi
                             dl_result["identifier"] = doi
                             return dl_result
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("DOAJ lookup failed for %s: %s", doi, exc)
     return None
