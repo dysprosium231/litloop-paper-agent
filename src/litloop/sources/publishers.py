@@ -190,7 +190,9 @@ def _format_pdf_url(template: str, doi: str, url: str) -> str | None:
 
 def resolve_doi(doi: str, config: dict[str, Any]) -> str | None:
     """Resolve DOI to publisher URL via doi.org redirect."""
+    import urllib.parse
     from ..network import USER_AGENT
+    s = None
     try:
         s = requests.Session()
         s.trust_env = False
@@ -198,7 +200,8 @@ def resolve_doi(doi: str, config: dict[str, Any]) -> str | None:
         # to the publisher (6+ s on the slow route to Nature's CDN) adds nothing.
         from ..network import apply_host_proxy
         apply_host_proxy(s, config)  # doi.org may be on the proxy exception list
-        resp = s.head(f"https://doi.org/{doi}", allow_redirects=False,
+        doi_q = urllib.parse.quote(doi, safe="/")
+        resp = s.head(f"https://doi.org/{doi_q}", allow_redirects=False,
                       timeout=10, headers={"User-Agent": USER_AGENT})
         url = resp.headers.get("location", "") if resp.is_redirect else resp.url
         known_patterns = []
@@ -206,8 +209,12 @@ def resolve_doi(doi: str, config: dict[str, Any]) -> str | None:
             known_patterns.extend(pub[2])
         if url and any(p.lower() in url.lower() for p in known_patterns):
             return url.replace("http://", "https://", 1)
-    except Exception:
-        pass
+    except Exception as exc:
+        log.debug("resolve_doi failed for %s: %s", doi, exc)
+    finally:
+        close_fn = getattr(s, "close", None)
+        if callable(close_fn):
+            close_fn()
     return None
 
 
@@ -238,6 +245,8 @@ def try_publisher_direct(doi: str, output_path: Path, config: dict[str, Any]) ->
         log.info(f"   [Publisher] {name}: {pdf_url[:80]}...")
         polite_delay(config)
 
+        s = None
+        resp = None
         try:
             s = requests.Session()
             s.trust_env = False
@@ -263,6 +272,11 @@ def try_publisher_direct(doi: str, output_path: Path, config: dict[str, Any]) ->
 
         except Exception as e:
             log.info(f"   [Publisher] {name}: {e}")
+        finally:
+            for obj in (resp, s):
+                close_fn = getattr(obj, "close", None)
+                if callable(close_fn):
+                    close_fn()
 
     # Phase 2: Browser-based download via camofox (handles anti-bot)
     publisher = get_publisher(doi)
@@ -300,6 +314,7 @@ def try_mdpi_direct(doi: str, output_path: Path, config: dict[str, Any]) -> dict
         f"https://www.mdpi.com/{article_id}/pdf",
     ]
 
+    session = None
     try:
         session = requests.Session()
         session.trust_env = False
@@ -318,10 +333,11 @@ def try_mdpi_direct(doi: str, output_path: Path, config: dict[str, Any]) -> dict
                     if pdf_url.startswith("/"):
                         pdf_url = f"https://www.mdpi.com{pdf_url}"
                     urls.insert(0, pdf_url)
-        except Exception:
-            pass
+        except Exception as exc:
+            log.debug("MDPI landing probe failed for %s: %s", doi, exc)
 
         for pdf_url in urls:
+            resp2 = None
             try:
                 resp2 = session.get(pdf_url, timeout=15, stream=True,
                                     headers={"Accept": "application/pdf,*/*"})
@@ -337,10 +353,19 @@ def try_mdpi_direct(doi: str, output_path: Path, config: dict[str, Any]) -> dict
                     continue
                 if is_pdf_file(output_path):
                     return success(doi, output_path, "MDPIDirect")
-            except Exception:
+            except Exception as exc:
+                log.debug("MDPI direct PDF failed for %s (%s): %s", doi, pdf_url, exc)
                 continue
-    except Exception:
-        pass
+            finally:
+                close_fn = getattr(resp2, "close", None)
+                if callable(close_fn):
+                    close_fn()
+    except Exception as exc:
+        log.debug("MDPI direct download failed for %s: %s", doi, exc)
+    finally:
+        close_fn = getattr(session, "close", None)
+        if callable(close_fn):
+            close_fn()
     return None
 
 

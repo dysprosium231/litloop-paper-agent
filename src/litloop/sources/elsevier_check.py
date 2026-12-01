@@ -12,6 +12,7 @@ ENTITLED / NOT_ENTITLED / NOT_FOUND / QUOTA / NO_KEY / NETWORK
 from __future__ import annotations
 
 import time
+import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Any
 
@@ -66,8 +67,9 @@ def _head_probe(doi: str, key: str, proxies: dict | None, *, http_accept: bool =
         if key:
             headers["X-ELS-APIKey"] = key
         params = {"httpAccept": "application/pdf"} if http_accept else None
+        doi_q = urllib.parse.quote(doi, safe="")
         r = requests.head(
-            f"https://api.elsevier.com/content/article/doi/{doi}",
+            f"https://api.elsevier.com/content/article/doi/{doi_q}",
             params=params,
             headers=headers, timeout=(8, 12), proxies=proxies, allow_redirects=True,
         )
@@ -105,8 +107,9 @@ def _error_status_text_probe(doi: str, key: str, proxies: dict | None) -> str:
         headers: dict[str, str] = {"Accept": "application/xml", **UA_HEADERS}
         if key:
             headers["X-ELS-APIKey"] = key
+        doi_q = urllib.parse.quote(doi, safe="")
         r = requests.get(
-            f"https://api.elsevier.com/content/article/doi/{doi}",
+            f"https://api.elsevier.com/content/article/doi/{doi_q}",
             params={"view": "META"},
             headers=headers, timeout=(8, 12), proxies=proxies,
         )

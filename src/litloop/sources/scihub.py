@@ -717,40 +717,45 @@ def _http_altcha_download(landing_url: str, domain: str, doi: str, output_path: 
     from . import altcha
 
     session = requests.Session()
-    session.trust_env = False
-    session.headers.update({"User-Agent": CHROME_UA,
-                            "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
-    session.proxies = proxy_dict(select_proxy_for_url(landing_url, config)) or {}
-    timeout = (10, 25)
     try:
-        resp = session.get(landing_url, timeout=timeout)
-    except Exception as exc:
-        log.info(f"   [altcha-http] {domain}: {type(exc).__name__}")
-        return None
-    if resp.status_code != 200:
-        return None
-    html = resp.text
-    gated = altcha.is_altcha_page(html)
-    if gated:
-        # The article page behind the gate still embeds an ALTCHA widget (for
-        # its own buttons), so judge success by the PDF link, not by "altcha".
-        html = altcha.pass_gate(session, html, landing_url, timeout) or ""
-        if not html:
+        session.trust_env = False
+        session.headers.update({"User-Agent": CHROME_UA,
+                                "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"})
+        session.proxies = proxy_dict(select_proxy_for_url(landing_url, config)) or {}
+        timeout = (10, 25)
+        try:
+            resp = session.get(landing_url, timeout=timeout)
+        except Exception as exc:
+            log.info(f"   [altcha-http] {domain}: {type(exc).__name__}")
             return None
-    elif _classify_mirror_page(html) == "turnstile":
-        return None  # needs a real browser: leave it to the browser-first path
-    pdf_url = extract_pdf_url_from_html(html, landing_url)
-    if not pdf_url:
-        return ABSENT if gated else None
-    log.info(f"   [altcha-http] {domain}: PDF {pdf_url[:80]}")
-    from ..download import progress as progress_reporter
-    progress_reporter.item_stage(doi, "Sci-Hub 有下载链接，正在核对")
-    result = download_pdf_from_scihub(pdf_url, output_path, config, f"Sci-Hub({domain})",
-                                      cookies=session.cookies, referer=landing_url)
-    if result:
-        result["doi"] = doi
-        result["identifier"] = doi
-    return result
+        if resp.status_code != 200:
+            return None
+        html = resp.text
+        gated = altcha.is_altcha_page(html)
+        if gated:
+            # The article page behind the gate still embeds an ALTCHA widget (for
+            # its own buttons), so judge success by the PDF link, not by "altcha".
+            html = altcha.pass_gate(session, html, landing_url, timeout) or ""
+            if not html:
+                return None
+        elif _classify_mirror_page(html) == "turnstile":
+            return None  # needs a real browser: leave it to the browser-first path
+        pdf_url = extract_pdf_url_from_html(html, landing_url)
+        if not pdf_url:
+            return ABSENT if gated else None
+        log.info(f"   [altcha-http] {domain}: PDF {pdf_url[:80]}")
+        from ..download import progress as progress_reporter
+        progress_reporter.item_stage(doi, "Sci-Hub 有下载链接，正在核对")
+        result = download_pdf_from_scihub(pdf_url, output_path, config, f"Sci-Hub({domain})",
+                                          cookies=session.cookies, referer=landing_url)
+        if result:
+            result["doi"] = doi
+            result["identifier"] = doi
+        return result
+    finally:
+        close_fn = getattr(session, "close", None)
+        if callable(close_fn):
+            close_fn()
 
 
 def try_scihub_domain(

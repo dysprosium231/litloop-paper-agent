@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -49,33 +50,40 @@ def verify_publisher_access(
     key = _profile_key(publisher)
     entry = catalog["publishers"][key]
     doi = entry["verification"]["sample_doi"]
+    owns_session = session is None
     http = session or requests.Session()
+    try:
+        doi_q = urllib.parse.quote(doi, safe="/")
+        landing = _get(
+            http,
+            f"https://doi.org/{doi_q}",
+            timeout=timeout,
+            headers=DEFAULT_HEADERS,
+            allow_redirects=True,
+        )
+        landing_url = getattr(landing, "url", "")
+        history_urls = [getattr(item, "url", "") for item in getattr(landing, "history", [])]
+        chain = [url for url in [*history_urls, landing_url] if url]
+        landing_status = int(getattr(landing, "status_code", 0) or 0)
+        landing_text = _response_text(landing)
 
-    landing = _get(
-        http,
-        f"https://doi.org/{doi}",
-        timeout=timeout,
-        headers=DEFAULT_HEADERS,
-        allow_redirects=True,
-    )
-    landing_url = getattr(landing, "url", "")
-    history_urls = [getattr(item, "url", "") for item in getattr(landing, "history", [])]
-    chain = [url for url in [*history_urls, landing_url] if url]
-    landing_status = int(getattr(landing, "status_code", 0) or 0)
-    landing_text = _response_text(landing)
+        discovered = discover_pdf_candidates_from_html(landing_text, landing_url) if landing_text else []
+        candidates = build_pdf_candidates(
+            profile,
+            doi,
+            source_url=landing_url,
+            discovered_urls=discovered,
+        )
 
-    discovered = discover_pdf_candidates_from_html(landing_text, landing_url) if landing_text else []
-    candidates = build_pdf_candidates(
-        profile,
-        doi,
-        source_url=landing_url,
-        discovered_urls=discovered,
-    )
-
-    candidate_probes: list[dict[str, Any]] = []
-    if probe_pdf:
-        for url in candidates[:max(0, max_candidates)]:
-            candidate_probes.append(_probe_candidate(http, url, timeout=timeout))
+        candidate_probes: list[dict[str, Any]] = []
+        if probe_pdf:
+            for url in candidates[:max(0, max_candidates)]:
+                candidate_probes.append(_probe_candidate(http, url, timeout=timeout))
+    finally:
+        if owns_session:
+            close_fn = getattr(http, "close", None)
+            if callable(close_fn):
+                close_fn()
 
     expected_domains = [domain.lower() for domain in entry["verification"].get("expected_domains", [])]
     chain_haystack = " ".join(chain).lower()
@@ -107,16 +115,21 @@ def verify_publishers(
 ) -> list[dict[str, Any]]:
     keys = publishers or list_publisher_profiles()
     session = requests.Session()
-    return [
-        verify_publisher_access(
-            key,
-            session=session,
-            probe_pdf=probe_pdf,
-            max_candidates=max_candidates,
-            timeout=timeout,
-        )
-        for key in keys
-    ]
+    try:
+        return [
+            verify_publisher_access(
+                key,
+                session=session,
+                probe_pdf=probe_pdf,
+                max_candidates=max_candidates,
+                timeout=timeout,
+            )
+            for key in keys
+        ]
+    finally:
+        close_fn = getattr(session, "close", None)
+        if callable(close_fn):
+            close_fn()
 
 
 def _profile_key(publisher: str) -> str:
@@ -137,6 +150,7 @@ def _probe_candidate(session: requests.Session, url: str, *, timeout: int) -> di
         "Accept": "application/pdf,text/html;q=0.8,*/*;q=0.5",
         "Range": "bytes=0-4095",
     }
+    response = None
     try:
         response = _get(
             session,
@@ -146,17 +160,13 @@ def _probe_candidate(session: requests.Session, url: str, *, timeout: int) -> di
             allow_redirects=True,
             stream=True,
         )
-        result = {
+        return {
             "url": url,
             "final_url": getattr(response, "url", url),
             "status": int(getattr(response, "status_code", 0) or 0),
             "content_type": _header(response, "content-type"),
             "classification": _classify_response(response),
         }
-        close = getattr(response, "close", None)
-        if close:
-            close()
-        return result
     except requests.RequestException as exc:
         return {
             "url": url,
@@ -166,6 +176,10 @@ def _probe_candidate(session: requests.Session, url: str, *, timeout: int) -> di
             "classification": "network_error",
             "error": str(exc),
         }
+    finally:
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
 
 
 def _classify_response(response) -> str:
@@ -184,6 +198,8 @@ def _classify_response(response) -> str:
         if any(marker in final_url or marker in text for marker in challenge_markers):
             return "challenge_or_bot_check"
         return "identity_required"
+    if status == 429:
+        return "rate_limited"
     if status == 404:
         return "not_found"
     if status >= 500:

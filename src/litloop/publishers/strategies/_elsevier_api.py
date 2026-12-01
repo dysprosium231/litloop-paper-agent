@@ -443,7 +443,8 @@ def _try_elsevier_api(
 
     from ...network import USER_AGENT, proxy_dict, select_proxy_for_url
 
-    url = f"https://api.elsevier.com/content/article/doi/{doi}"
+    import urllib.parse
+    url = f"https://api.elsevier.com/content/article/doi/{urllib.parse.quote(doi, safe='')}"
 
     headers: dict[str, str] = {
         "User-Agent": USER_AGENT,
@@ -463,56 +464,61 @@ def _try_elsevier_api(
 
     for route_name, proxies in route_options:
         session = requests.Session()
-        session.trust_env = False
-        if proxies:
-            session.proxies = proxies
-
-        # Step 1: direct article PDF — entitlement follows the API key, so no
-        # campus IP is needed. Reject non-200 and 1-page preview responses.
-        pdf_headers = dict(headers)
-        pdf_headers["Accept"] = "application/pdf"
-        pdf_resp = None
         try:
-            log.info(f"   [ElsevierAPI] trying {route_name} route")
-            pdf_resp = session.get(
-                url,
-                headers=pdf_headers,
-                timeout=30,
-                allow_redirects=True,
-            )
-        except Exception as e:
-            log.info(f"   [ElsevierAPI] {route_name} direct PDF request failed: {e}")
+            session.trust_env = False
+            if proxies:
+                session.proxies = proxies
 
-        if pdf_resp is not None and pdf_resp.status_code == 200 and _elsevier_response_is_pdf(pdf_resp):
-            result = _save_elsevier_pdf_content(
-                doi,
-                output_path,
-                pdf_resp.content,
-                config,
-                "ElsevierAPI",
-                reject_single_page=True,
-            )
-            if result:
-                return result
-        elif pdf_resp is not None and pdf_resp.status_code != 200:
-            log.info(
-                f"   [ElsevierAPI] {route_name} direct PDF HTTP "
-                f"{pdf_resp.status_code} for {doi}, trying FULL XML route"
-            )
+            # Step 1: direct article PDF — entitlement follows the API key, so no
+            # campus IP is needed. Reject non-200 and 1-page preview responses.
+            pdf_headers = dict(headers)
+            pdf_headers["Accept"] = "application/pdf"
+            pdf_resp = None
+            try:
+                log.info(f"   [ElsevierAPI] trying {route_name} route")
+                pdf_resp = session.get(
+                    url,
+                    headers=pdf_headers,
+                    timeout=30,
+                    allow_redirects=True,
+                )
+            except Exception as e:
+                log.info(f"   [ElsevierAPI] {route_name} direct PDF request failed: {e}")
 
-        try:
-            xml_headers = dict(headers)
-            xml_headers["Accept"] = "application/xml"
-            resp = session.get(
-                url,
-                headers=xml_headers,
-                params={"view": "FULL"},
-                timeout=30,
-                allow_redirects=True,
-            )
-        except Exception as e:
-            log.info(f"   [ElsevierAPI] {route_name} FULL XML request failed: {e}")
-            continue
+            if pdf_resp is not None and pdf_resp.status_code == 200 and _elsevier_response_is_pdf(pdf_resp):
+                result = _save_elsevier_pdf_content(
+                    doi,
+                    output_path,
+                    pdf_resp.content,
+                    config,
+                    "ElsevierAPI",
+                    reject_single_page=True,
+                )
+                if result:
+                    return result
+            elif pdf_resp is not None and pdf_resp.status_code != 200:
+                log.info(
+                    f"   [ElsevierAPI] {route_name} direct PDF HTTP "
+                    f"{pdf_resp.status_code} for {doi}, trying FULL XML route"
+                )
+
+            try:
+                xml_headers = dict(headers)
+                xml_headers["Accept"] = "application/xml"
+                resp = session.get(
+                    url,
+                    headers=xml_headers,
+                    params={"view": "FULL"},
+                    timeout=30,
+                    allow_redirects=True,
+                )
+            except Exception as e:
+                log.info(f"   [ElsevierAPI] {route_name} FULL XML request failed: {e}")
+                continue
+        finally:
+            close_fn = getattr(session, "close", None)
+            if callable(close_fn):
+                close_fn()
 
         if resp is not None and resp.status_code != 200:
             if resp.status_code in (403, 429):

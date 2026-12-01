@@ -135,6 +135,9 @@ def _fetch_page(article_url: str, config: dict, timeout: int):
                 return None, None
         return html, plain_fetch
 
+    close_fn = getattr(session, "close", None)
+    if callable(close_fn):
+        close_fn()
     fetched = _browser_page(article_url, config, timeout)
     if fetched:
         return fetched

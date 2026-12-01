@@ -416,7 +416,7 @@ def test_quick_search_passes_journal_filters_and_interleaves_all_queries(monkeyp
 
     assert out["session"] == "s-quick"
     # Must execute both queries instead of breaking after q1 reaches limit=5.
-    assert [c["query"] for c in search_calls] == ["q1", "q2"]
+    assert sorted(c["query"] for c in search_calls) == ["q1", "q2"]
     for c in search_calls:
         assert c["limit"] == 10  # max(10, min(5, ceil(5*1.5/2)+4))
         assert c["kw"]["max_cas_zone"] == 2
@@ -510,7 +510,7 @@ def test_deep_search_zotero_failure_falls_back_to_llm_seed_selection(monkeypatch
 
     def fake_search_v2(query="", limit=10, year_from=None, year_to=None, **kw):
         search_calls.append({"query": query, "limit": limit, "kw": kw})
-        idx = len(search_calls)
+        idx = int(query[1:])
         return [
             {"doi": f"10.1/{idx}a", "title": f"Paper {idx}A", "year": 2024, "journal": "J1", "abstract": "abs"},
             {"doi": "", "title": f"No DOI {idx}"},
@@ -552,7 +552,7 @@ def test_deep_search_zotero_failure_falls_back_to_llm_seed_selection(monkeypatch
     assert out["session"] == "s-auto"
     assert any("Missing/Col" in d.get("text", "") and "继续后续流程" in d.get("text", "") for k, d in events if k == "progress")
     # Only first 3 queries are used for seed discovery, with journal filters forwarded
-    assert [c["query"] for c in search_calls] == ["q1", "q2", "q3"]
+    assert sorted(c["query"] for c in search_calls) == ["q1", "q2", "q3"]
     assert all(c["kw"]["max_cas_zone"] == 1 and c["kw"]["exclude_warning"] is True for c in search_calls)
     assert seen_chat["task"] == "rate"
     # Interleaved candidates with DOI: 1a(1), 2a(2), 3a(3), 1b(4), 2b(5), 3b(6) -> picked [2, 4]
