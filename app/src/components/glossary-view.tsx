@@ -24,10 +24,8 @@ export function GlossaryPage({ onBack }: { onBack: () => void }) {
   React.useEffect(load, [load])
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="术语表" active={tab} onTab={setTab}
-        tabs={[{ id: "mine", label: "我的术语", count: data?.suggested.length }, { id: "builtin", label: "内置" }]}>
-        <Button size="sm" variant="outline" onClick={onBack}>返回筛选</Button>
-      </PageHeader>
+      <PageHeader title="术语表" active={tab} onTab={setTab} onBack={onBack}
+        tabs={[{ id: "mine", label: "我的术语", count: data?.suggested.length }, { id: "builtin", label: "内置" }]} />
       {tab === "builtin" ? <BuiltinTab /> : (
       <PageBody>
         {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}

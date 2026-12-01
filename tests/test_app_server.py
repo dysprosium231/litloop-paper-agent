@@ -868,3 +868,9 @@ def test_agent_chat_model_info_stream_overrides_and_truncate(client, config_home
     assert res_trunc.status_code == 200 and res_trunc.json()["deleted"] == 2
     assert [m["id"] for m in db.list_agent_messages("__draft__")] == [m1["id"]]
     assert m3["id"] not in [m["id"] for m in db.list_agent_messages("__draft__")]
+
+
+def test_search_endpoints_validate_years(client):
+    assert client.post("/api/searches", json={"question": "q", "year_from": 1800}).status_code == 400
+    assert client.post("/api/searches", json={"question": "q", "year_from": 2025, "year_to": 2020}).status_code == 400
+    assert client.post("/api/searches/plan", json={"question": "q", "year_to": 1899}).status_code == 400

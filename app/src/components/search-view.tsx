@@ -1,5 +1,5 @@
 import * as React from "react"
-import { LoaderIcon } from "lucide-react"
+import { ArrowRightIcon, LoaderIcon } from "lucide-react"
 
 import { CollectionPicker } from "@/components/collection-picker"
 import { Card, Empty, PageBody, PageHeader, SectionTitle } from "@/components/page"
@@ -21,7 +21,27 @@ const EMPTY: SearchForm = {
 const STATE: Record<SearchRun["state"], string> = {
   running: "进行中", done: "已完成", failed: "失败", cancelled: "已取消", interrupted: "已中断",
 }
-const textarea = "w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+const textarea = "w-full resize-y overscroll-contain rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+
+function validateYears(fromText: string, toText: string): { from: number | null; to: number | null; error: string | null } {
+  const maxYear = new Date().getFullYear() + 1
+  const parse = (raw: string, label: string): { val: number | null; err: string | null } => {
+    const s = raw.trim()
+    if (!s) return { val: null, err: null }
+    if (!/^\d{4}$/.test(s)) return { val: null, err: `${label}请填写 4 位数字年份（如 2020）` }
+    const n = Number(s)
+    if (n < 1900 || n > maxYear) return { val: null, err: `${label}应在 1900–${maxYear} 之间` }
+    return { val: n, err: null }
+  }
+  const f = parse(fromText, "起始年份")
+  if (f.err) return { from: null, to: null, error: f.err }
+  const t = parse(toText, "结束年份")
+  if (t.err) return { from: f.val, to: null, error: t.err }
+  if (f.val !== null && t.val !== null && f.val > t.val) {
+    return { from: f.val, to: t.val, error: "起始年份不能大于结束年份" }
+  }
+  return { from: f.val, to: t.val, error: null }
+}
 
 /**
  * A new search from the app: the form is sent to the agent as a message, the way
@@ -38,7 +58,10 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
   const [plan, setPlan] = React.useState<SearchPlan | null>(null)
   const [planQueries, setPlanQueries] = React.useState("")
   const [planCoreTerms, setPlanCoreTerms] = React.useState("")
+  const [yearFromText, setYearFromText] = React.useState("")
+  const [yearToText, setYearToText] = React.useState("")
   const set = <K extends keyof SearchForm>(k: K, v: SearchForm[K]) => setForm((f) => ({ ...f, [k]: v }))
+  const yearState = React.useMemo(() => validateYears(yearFromText, yearToText), [yearFromText, yearToText])
 
   const refresh = React.useCallback(() => searchApi.list().then(setRuns).catch((e) => setError(errorMessage(e))), [])
   React.useEffect(() => { refresh() }, [refresh])
@@ -61,14 +84,19 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
   }, [form.mode, collections])
 
   const start = (usePlan = false) => {
+    if (yearState.error) {
+      setError(yearState.error)
+      return
+    }
     setError(null)
+    const withYears: SearchForm = { ...form, year_from: yearState.from, year_to: yearState.to }
     const payload: SearchForm = usePlan && plan
       ? {
-          ...form,
+          ...withYears,
           planned_queries: planQueries.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
           planned_core_terms: planCoreTerms.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
         }
-      : form
+      : withYears
     searchApi.start(payload).then((r) => {
       if (r.state === "failed") setError(r.error)
       else if (usePlan) setPlan(null)
@@ -76,9 +104,13 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
     }).catch((e) => setError(errorMessage(e)))
   }
   const previewPlan = () => {
+    if (yearState.error) {
+      setError(yearState.error)
+      return
+    }
     setError(null)
     setPlanning(true)
-    searchApi.plan(form).then((p) => {
+    searchApi.plan({ ...form, year_from: yearState.from, year_to: yearState.to }).then((p) => {
       setPlan(p)
       setPlanQueries(p.queries.join("\n"))
       setPlanCoreTerms(p.core_terms.join("\n"))
@@ -94,13 +126,15 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
       refresh()
     }).catch((e) => setError(errorMessage(e)))
   }
-  const year = (v: string) => (v.trim() ? Number(v) : null)
+  const onYearInput = (setter: React.Dispatch<React.SetStateAction<string>>, field: "year_from" | "year_to", raw: string) => {
+    const cleaned = raw.replace(/\D/g, "").slice(0, 4)
+    setter(cleaned)
+    set(field, cleaned.length === 4 ? Number(cleaned) : null)
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="新建检索">
-        <Button size="sm" variant="outline" onClick={onBack}>返回筛选</Button>
-      </PageHeader>
+      <PageHeader title="新建检索" onBack={onBack} />
       <PageBody>
         <Card className="space-y-5 p-5">
           <Field label="检索问题" htmlFor="q">
@@ -108,7 +142,14 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
               placeholder="例如：SiC 颗粒增强铝基复合材料的界面反应与力学性能" />
           </Field>
           <Field label="纳入标准" htmlFor="c" note="每行一条；留空时由 Agent 拟定">
-            <textarea id="c" rows={3} className={textarea} value={form.criteria} onChange={(e) => set("criteria", e.target.value)} />
+            <textarea
+              id="c"
+              rows={3}
+              className={textarea}
+              value={form.criteria}
+              onChange={(e) => set("criteria", e.target.value)}
+              placeholder={"例如（每行一条）：\n研究体系包含 MXene 与聚合物复合\n包含电磁屏蔽效能（EMI SE）实测数据\n排除纯综述与仅理论模拟文章"}
+            />
           </Field>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="方式">
@@ -136,10 +177,27 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="年份">
               <div className="flex items-center gap-2">
-                <Input className="w-24" inputMode="numeric" placeholder="不限" value={form.year_from ?? ""} onChange={(e) => set("year_from", year(e.target.value))} />
+                <Input
+                  className="w-24 tabular-nums"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="不限"
+                  aria-invalid={Boolean(yearState.error)}
+                  value={yearFromText}
+                  onChange={(e) => onYearInput(setYearFromText, "year_from", e.target.value)}
+                />
                 <span className="text-muted-foreground">–</span>
-                <Input className="w-24" inputMode="numeric" placeholder="至今" value={form.year_to ?? ""} onChange={(e) => set("year_to", year(e.target.value))} />
+                <Input
+                  className="w-24 tabular-nums"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="至今"
+                  aria-invalid={Boolean(yearState.error)}
+                  value={yearToText}
+                  onChange={(e) => onYearInput(setYearToText, "year_to", e.target.value)}
+                />
               </div>
+              {yearState.error && <p className="mt-1 text-xs text-destructive">{yearState.error}</p>}
             </Field>
             <Field label="期刊">
               <div className="flex flex-wrap items-center gap-2">
@@ -173,10 +231,10 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
           )}
           {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="outline" onClick={previewPlan} disabled={!form.question.trim() || Boolean(running) || planning}>
+            <Button type="button" variant="outline" onClick={previewPlan} disabled={!form.question.trim() || Boolean(running) || planning || Boolean(yearState.error)}>
               {planning ? <><LoaderIcon className="animate-spin" />正在生成方案…</> : "预览检索方案"}
             </Button>
-            <Button onClick={() => start(false)} disabled={!form.question.trim() || Boolean(running)}>开始检索</Button>
+            <Button onClick={() => start(false)} disabled={!form.question.trim() || Boolean(running) || Boolean(yearState.error)}>开始检索</Button>
             <span className="text-xs text-muted-foreground">
               {running ? "已有检索在进行，完成后再开始新的检索" : "可先预览检索词和预计积分，再确认开始"}
             </span>
@@ -202,13 +260,25 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
               <Button size="sm" variant="ghost" onClick={() => setPlan(null)}>收起方案</Button>
             </div>
             <Field label="检索词" htmlFor="pq" note="每行一条英文检索式，可直接修改">
-              <textarea id="pq" rows={4} className={textarea} value={planQueries} onChange={(e) => setPlanQueries(e.target.value)} />
+              <textarea
+                id="pq"
+                rows={Math.max(5, Math.min(12, planQueries.split(/\r?\n/).length + 1))}
+                className={textarea}
+                value={planQueries}
+                onChange={(e) => setPlanQueries(e.target.value)}
+              />
             </Field>
             <Field label="核心词" htmlFor="pc" note="每行一条核心概念词，同义词可用 | 分隔">
-              <textarea id="pc" rows={2} className={textarea} value={planCoreTerms} onChange={(e) => setPlanCoreTerms(e.target.value)} />
+              <textarea
+                id="pc"
+                rows={Math.max(4, Math.min(10, planCoreTerms.split(/\r?\n/).length + 1))}
+                className={textarea}
+                value={planCoreTerms}
+                onChange={(e) => setPlanCoreTerms(e.target.value)}
+              />
             </Field>
             <div className="flex items-center gap-3">
-              <Button onClick={() => start(true)} disabled={Boolean(running) || !planQueries.trim()}>按此方案开始检索</Button>
+              <Button onClick={() => start(true)} disabled={Boolean(running) || !planQueries.trim() || Boolean(yearState.error)}>按此方案开始检索</Button>
               <span className="text-xs text-muted-foreground">检索词与上面的纳入标准会一起发给 Agent</span>
             </div>
           </Card>
@@ -248,36 +318,53 @@ function RunRow({ run: r, busy, onOpen, onResume, onCancel }: {
   }
 
   return (
-    <li className="space-y-1.5 px-5 py-3">
-      <div className="flex items-center gap-3">
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.question}</span>
-        {r.harness_label && (
-          <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
-            {r.harness_label}{r.resumed_chat ? " · 续接" : ""}
-          </span>
-        )}
-        <span className="shrink-0 rounded border px-1.5 text-xs text-muted-foreground">{r.mode === "deep" ? "深度检索" : "快速检索"}</span>
-        <span className={cn("shrink-0 text-xs", r.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{STATE[r.state]}</span>
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{r.started.slice(5, 16).replace("T", " ")}</span>
-        {r.state !== "running" && r.usage && (
+    <li className="space-y-2 px-5 py-3.5">
+      <div className="line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">{r.question}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {r.harness_label && (
+            <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">
+              {r.harness_label}{r.resumed_chat ? " · 续接" : ""}
+            </span>
+          )}
+          <span className="rounded border px-1.5 py-0.5">{r.mode === "deep" ? "深度检索" : "快速检索"}</span>
           <span
-            className="shrink-0 text-xs tabular-nums text-muted-foreground"
-            title={`输入 ${r.usage.input_tokens.toLocaleString()} / 输出 ${r.usage.output_tokens.toLocaleString()}`}
+            className={cn(
+              "rounded px-1.5 py-0.5 font-medium",
+              r.state === "done" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+              r.state === "running" && "bg-primary/10 text-primary",
+              r.state === "failed" && "bg-destructive/10 text-destructive",
+            )}
           >
-            Token {r.usage.total_tokens.toLocaleString()}{r.usage.cost_text ? ` (${r.usage.cost_text})` : ""}
+            {STATE[r.state]}
           </span>
-        )}
-        {hasDetail && (
-          <Button size="sm" variant="ghost" onClick={() => setShowDetail((v) => !v)}>
-            {showDetail ? "收起对话详情" : "查看对话详情"}
-          </Button>
-        )}
-        {r.state === "running" && <Button size="sm" variant="ghost" onClick={onCancel}>取消检索</Button>}
-        {r.mode === "deep" && r.session && r.state !== "running" && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={onResume}
-            title={busy ? "已有检索在进行，完成后再继续" : "从上次停下的地方继续深度检索"}>继续检索</Button>
-        )}
-        {r.session && r.state !== "running" && <Button size="sm" variant="outline" onClick={() => onOpen(r.session!)}>查看结果</Button>}
+          <span className="tabular-nums">{r.started.slice(5, 16).replace("T", " ")}</span>
+          {r.state !== "running" && r.usage && (
+            <span
+              className="tabular-nums"
+              title={`输入 ${r.usage.input_tokens.toLocaleString()} / 输出 ${r.usage.output_tokens.toLocaleString()}`}
+            >
+              Token {r.usage.total_tokens.toLocaleString()}{r.usage.cost_text ? ` (${r.usage.cost_text})` : ""}
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {hasDetail && (
+            <Button size="sm" variant="ghost" onClick={() => setShowDetail((v) => !v)}>
+              {showDetail ? "收起对话详情" : "查看对话详情"}
+            </Button>
+          )}
+          {r.state === "running" && <Button size="sm" variant="ghost" onClick={onCancel}>取消检索</Button>}
+          {r.mode === "deep" && r.session && r.state !== "running" && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={onResume}
+              title={busy ? "已有检索在进行，完成后再继续" : "从上次停下的地方继续深度检索"}>继续检索</Button>
+          )}
+          {r.session && r.state !== "running" && (
+            <Button size="sm" onClick={() => onOpen(r.session!)}>
+              前往筛选结果<ArrowRightIcon className="size-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
       {r.state === "running" && (
         <div className="flex items-center gap-1.5 text-xs text-primary">

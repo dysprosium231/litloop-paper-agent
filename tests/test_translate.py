@@ -118,3 +118,40 @@ def test_screening_tool_translate_action(cfg, session):
     # a later re-rating keeps the translation
     screening.save("", [{"doi": "10.1/b", "title": "B", "relevance": "中", "reason": "r"}], session=session)
     assert next(it for it in screening.load(session)["items"] if it["doi"] == "10.1/b")["abstract_zh"] == "译文"
+
+
+def test_long_abstract_not_truncated_at_1200_and_pretranslate_session(tmp_path, monkeypatch):
+    from litloop import db
+    from litloop.search import screening
+
+    monkeypatch.setattr(screening._config, "DATA_DIR", tmp_path)
+    long_en = "A" * 1600
+    long_zh = "中" * 1500
+    sid = screening.save(
+        "long",
+        [
+            {"doi": "10.1/h1", "title": "H1", "relevance": "高", "reason": "r", "abstract": long_en},
+            {"doi": "10.1/h2", "title": "H2", "relevance": "高", "reason": "r", "abstract": "already", "abstract_zh": "已有"},
+            {"doi": "10.1/m1", "title": "M1", "relevance": "中", "reason": "r", "abstract": "medium"},
+        ],
+    )["session"]
+
+    loaded_h1 = next(it for it in db.load_screening(sid)["items"] if it["doi"] == "10.1/h1")
+    assert len(loaded_h1["abstract"]) == 1600
+
+    seen: list[str] = []
+
+    def fake_translate(text, cfg=None):
+        seen.append(text)
+        return long_zh
+
+    monkeypatch.setattr(translate, "translate_text", fake_translate)
+    cfg = {"translation_provider": "builtin", "abstract_translation": "高", "builtin_agent_model": "m"}
+    count = translate.pretranslate_session(sid, cfg, max_workers=1)
+    assert count == 1
+    assert seen == [long_en]
+
+    items = {it["doi"]: it for it in db.load_screening(sid)["items"]}
+    assert items["10.1/h1"]["abstract_zh"] == long_zh
+    assert items["10.1/h2"]["abstract_zh"] == "已有"
+    assert "abstract_zh" not in items["10.1/m1"]

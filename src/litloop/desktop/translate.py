@@ -15,6 +15,8 @@ Errors raise ``TranslationError`` with text the app shows as is.
 
 from __future__ import annotations
 
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+import threading
 from typing import Any
 
 import requests
@@ -153,7 +155,7 @@ def _builtin(text: str, config: dict[str, Any]) -> str:
             tools=None,
             config=config,
             system=PROMPT,
-            max_tokens=1600,
+            max_tokens=2400,
             timeout=60,
             task="rate",
         )
@@ -184,3 +186,118 @@ def translate_text(text: str, config: dict[str, Any] | None = None) -> str:
     if not out:
         raise TranslationError("翻译服务返回了空结果")
     return out
+
+
+_PRETRANSLATE_LOCK = threading.Lock()
+_PRETRANSLATE_ACTIVE: set[str] = set()
+_STOP_ERRORS = ("Key 无效", "余额不足", "额度已用完", "尚未", "请先在")
+
+
+def pretranslate_session(
+    session: str,
+    config: dict[str, Any] | None = None,
+    *,
+    max_workers: int | None = None,
+) -> int:
+    """Silently pre-translate abstracts matching ``abstract_translation`` scope for ``session``."""
+    from .. import db
+    from ..agents import client as aclient
+    from ..log import get_logger
+    from ..search import screening
+
+    cfg = config or load_config()
+    wanted = screening.translate_wanted(cfg)
+    if not wanted or not is_ready(cfg) or not db.session_exists(session):
+        return 0
+
+    record = db.load_screening(session)
+    pending = [
+        it
+        for it in (record.get("items") or [])
+        if screening._rating(it) in wanted
+        and str(it.get("abstract") or "").strip()
+        and not it.get("abstract_zh")
+    ]
+    if not pending:
+        return 0
+
+    workers = max(1, int(max_workers or min(2, aclient.recommended_concurrency(cfg, task="rate"))))
+    log = get_logger()
+    translated = 0
+    stop_early = threading.Event()
+
+    def _one(it: dict[str, Any]) -> bool:
+        if stop_early.is_set():
+            return False
+        try:
+            zh = translate_text(str(it["abstract"]), cfg)
+        except TranslationError as exc:
+            msg = str(exc)
+            log.debug("pretranslate skipped (%s): %s", it.get("doi") or it.get("title"), msg)
+            if any(k in msg for k in _STOP_ERRORS):
+                stop_early.set()
+            return False
+        except Exception as exc:
+            log.debug("pretranslate error (%s): %s", it.get("doi") or it.get("title"), exc)
+            return False
+        if zh:
+            db.set_item_abstract_zh(session, it.get("doi"), it.get("title"), zh)
+            return True
+        return False
+
+    if workers == 1 or len(pending) == 1:
+        for it in pending:
+            if _one(it):
+                translated += 1
+            if stop_early.is_set():
+                break
+        return translated
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_one, it) for it in pending]
+        while futures:
+            done_set, not_done = wait(futures, return_when=FIRST_COMPLETED)
+            for fut in done_set:
+                try:
+                    if fut.result():
+                        translated += 1
+                except Exception as exc:
+                    log.debug("pretranslate future error: %s", exc)
+            if stop_early.is_set():
+                for fut in not_done:
+                    fut.cancel()
+                break
+            futures = list(not_done)
+    return translated
+
+
+def start_pretranslate_background(
+    session: str,
+    config: dict[str, Any] | None = None,
+) -> threading.Thread | None:
+    """Spawn a background daemon thread to pre-translate matching abstracts once per session."""
+    from .. import db
+    from ..search import screening
+
+    sid = str(session or "").strip()
+    if not sid:
+        return None
+    cfg = config or load_config()
+    if not screening.translate_wanted(cfg) or not is_ready(cfg) or not db.session_exists(sid):
+        return None
+
+    with _PRETRANSLATE_LOCK:
+        if sid in _PRETRANSLATE_ACTIVE:
+            return None
+        _PRETRANSLATE_ACTIVE.add(sid)
+
+    def _run() -> None:
+        try:
+            pretranslate_session(sid, cfg)
+        finally:
+            with _PRETRANSLATE_LOCK:
+                _PRETRANSLATE_ACTIVE.discard(sid)
+
+    t = threading.Thread(target=_run, daemon=True, name=f"pretranslate-{sid[:20]}")
+    t.start()
+    return t

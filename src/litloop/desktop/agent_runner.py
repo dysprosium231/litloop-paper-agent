@@ -877,10 +877,14 @@ def _run_builtin(run: str, data: dict[str, Any], prompt: str) -> None:
             text = str(ev.get("text") or "")
             data["doing"] = text
             now = time.time()
-            if text and (text != last_progress_text[0] or now - last_progress[0] >= 2.0):
+            changed = bool(text and text != last_progress_text[0])
+            if text and (changed or now - last_progress[0] >= 2.0):
                 _event(data, text)
                 last_progress[0] = now
                 last_progress_text[0] = text
+            if changed:
+                _write(run, data)
+                last[0] = now
         elif kind == "error":
             _event(data, f"{ev.get('name')} 出错：{str(ev.get('detail') or '')[:200]}")
         elif kind == "text":
@@ -931,6 +935,13 @@ def _run_builtin(run: str, data: dict[str, Any], prompt: str) -> None:
         with _LOCK:
             _DONE.add(run)
         _write(run, data)
+        if data.get("state") == "done" and data.get("session"):
+            try:
+                from . import translate as _translate
+                _translate.start_pretranslate_background(str(data["session"]), _config.load_config())
+            except Exception as exc:
+                from ..log import get_logger
+                get_logger().debug("pretranslate start failed: %s", exc)
         with _LOCK:
             _BUILTIN.pop(run, None)
             _STOP.pop(run, None)

@@ -605,3 +605,44 @@ def test_plan_search_strips_thinking_tags_before_parsing_json(monkeypatch):
     assert plan["queries"] == ["SiC Al wetting", "pressureless infiltration SiC"]
     assert plan["core_terms"] == ["SiC", "Al|aluminum"]
     assert plan["criteria"] == ["研究润湿性"]
+
+
+def test_quick_search_concurrent_fetch_emits_progress_and_keeps_order(monkeypatch):
+    from litloop.agents import runner
+    from litloop.search import quick, screening
+
+    def fake_search_v2(query="", **kw):
+        if query == "q1":
+            time.sleep(0.03)
+            return [{"doi": "10.1/q1a", "title": "Q1A"}, {"doi": "10.1/q1b", "title": "Q1B"}]
+        if query == "q2":
+            return [{"doi": "10.1/q2a", "title": "Q2A"}]
+        return [{"doi": "10.1/q3a", "title": "Q3A"}]
+
+    scored_order: list[str] = []
+
+    def fake_score(question, criteria, papers, *, config=None, steering_notes=None, stop_event=None, on_chunk_done=None):
+        scored_order.extend(p["doi"] for p in papers)
+        ratings = [{"n": p["n"], "relevance": "高", "reason": "ok"} for p in papers]
+        on_chunk_done(ratings, len(papers), len(papers), {})
+        return {"ratings": ratings, "usage": {"by_model": {}, "total_tokens": 0}, "cancelled": False}
+
+    monkeypatch.setattr(quick, "search_papers_v2", fake_search_v2)
+    monkeypatch.setattr(runner, "score_papers", fake_score)
+    monkeypatch.setattr(
+        screening,
+        "save",
+        lambda q, items, **kw: {"session": "s-qprog", "total": len(items), "by_relevance": {"高": len(items)}},
+    )
+
+    progress_texts: list[str] = []
+    runner.run_builtin_search(
+        {"question": "MXene", "mode": "quick", "planned_queries": ["q1", "q2", "q3"], "limit": 4},
+        on_event=lambda k, d: progress_texts.append(d["text"]) if k == "progress" else None,
+    )
+
+    assert any("已完成 1/3 组" in t for t in progress_texts)
+    assert any("已完成 3/3 组" in t for t in progress_texts)
+    assert any("正在并发评分" in t for t in progress_texts)
+    # Deterministic interleaving order [q1a, q2a, q3a, q1b] even though q1 finished slowest.
+    assert scored_order == ["10.1/q1a", "10.1/q2a", "10.1/q3a", "10.1/q1b"]

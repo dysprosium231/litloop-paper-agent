@@ -709,7 +709,7 @@ def import_legacy_data(data_dir: Path | str | None = None) -> dict[str, int]:
 # --------------------------------------------------------------------------- screening sessions & decisions
 
 RELEVANCE = ("高", "中", "低", "不相关")
-ABSTRACT_CHARS = 1200
+ABSTRACT_CHARS = 4000
 _RANK = {r: i for i, r in enumerate(RELEVANCE)}
 _EN_RELEVANCE = {"high": "高", "medium": "中", "low": "低", "irrelevant": "不相关", "none": "不相关"}
 _SAFE_SESSION_RE = re.compile(r"^[\w\-. \u4e00-\u9fff]+$")

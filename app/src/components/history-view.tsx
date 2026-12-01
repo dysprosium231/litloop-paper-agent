@@ -29,9 +29,7 @@ export function HistoryPage({ onBack, onOpen, onDownloaded }: {
   }, [entries])
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="筛选历史">
-        <Button size="sm" variant="outline" onClick={onBack}>返回筛选</Button>
-      </PageHeader>
+      <PageHeader title="筛选历史" onBack={onBack} />
       <PageBody wide>
         {error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
         <WatchesCard onOpen={onOpen} onMerged={loadHistory} />

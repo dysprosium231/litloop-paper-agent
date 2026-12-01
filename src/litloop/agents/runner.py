@@ -382,6 +382,64 @@ def _format_summary(prefix: str, total_rated: int, by_rel: dict[str, int] | None
     return f"{prefix}{status}，累计评分 {total_rated} 篇{detail}。"
 
 
+def _fetch_queries_concurrently(
+    queries: list[str],
+    fetch_fn: Callable[[str], list[dict[str, Any]]],
+    *,
+    stop_event: threading.Event | None = None,
+    on_done: Callable[[int, int, int], None] | None = None,
+    max_workers: int = 3,
+) -> tuple[list[list[dict[str, Any]]], bool]:
+    """Run multiple search queries concurrently while keeping results in original query order."""
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    total = len(queries)
+    if total == 0:
+        return [], False
+    if total == 1 or max_workers <= 1:
+        runs: list[list[dict[str, Any]]] = []
+        hits_sum = 0
+        for idx, q in enumerate(queries, 1):
+            if stop_event and stop_event.is_set():
+                return runs, True
+            hits = fetch_fn(q) or []
+            runs.append(hits)
+            hits_sum += len(hits)
+            if on_done:
+                on_done(idx, total, hits_sum)
+        return runs, False
+
+    runs = [[] for _ in range(total)]
+    done_count = 0
+    hits_sum = 0
+    workers = min(max_workers, total)
+
+    def _run_one(q: str) -> list[dict[str, Any]]:
+        if stop_event and stop_event.is_set():
+            return []
+        return fetch_fn(q) or []
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        future_to_idx = {pool.submit(_run_one, q): idx for idx, q in enumerate(queries)}
+        pending = list(future_to_idx.keys())
+        while pending:
+            done_set, not_done = wait(pending, return_when=FIRST_COMPLETED)
+            for fut in done_set:
+                idx = future_to_idx[fut]
+                hits = fut.result() or []
+                runs[idx] = hits
+                done_count += 1
+                hits_sum += len(hits)
+                if on_done:
+                    on_done(done_count, total, hits_sum)
+            if stop_event and stop_event.is_set():
+                for fut in not_done:
+                    fut.cancel()
+                return runs, True
+            pending = list(not_done)
+    return runs, False
+
+
 def run_builtin_search(
     form: dict[str, Any],
     *,
@@ -426,16 +484,10 @@ def run_builtin_search(
     if mode != "deep":
         limit = max(1, int(form.get("limit") or 20))
         per_query = max(10, min(limit, math.ceil(limit * 1.5 / max(1, len(queries))) + 4))
-        runs: list[list[dict[str, Any]]] = []
-        for q in queries:
-            if stop_event and stop_event.is_set():
-                return {
-                    "text": "快速查找已取消。",
-                    "session": "",
-                    "usage": estimate_cost(usage_by_model),
-                    "cancelled": True,
-                }
-            hits = quick.search_papers_v2(
+        emit("progress", {"text": f"正在检索 {len(queries)} 组检索词…"})
+
+        def _quick_fetch(q: str) -> list[dict[str, Any]]:
+            return quick.search_papers_v2(
                 q,
                 limit=per_query,
                 year_from=year_from,
@@ -445,7 +497,23 @@ def run_builtin_search(
                 max_jcr_quartile=max_jcr_quartile,
                 exclude_warning=exclude_warning,
             )
-            runs.append(hits)
+
+        runs, fetch_cancelled = _fetch_queries_concurrently(
+            queries,
+            _quick_fetch,
+            stop_event=stop_event,
+            on_done=lambda done, total, hits_sum: emit(
+                "progress",
+                {"text": f"正在检索文献（已完成 {done}/{total} 组，命中 {hits_sum} 篇）…"},
+            ),
+        )
+        if fetch_cancelled:
+            return {
+                "text": "快速查找已取消。",
+                "session": "",
+                "usage": estimate_cost(usage_by_model),
+                "cancelled": True,
+            }
         papers = quick._take_in_turns(runs)[:limit]
 
         if not papers:
@@ -455,6 +523,8 @@ def run_builtin_search(
                 "usage": estimate_cost(usage_by_model),
                 "cancelled": bool(stop_event and stop_event.is_set()),
             }
+
+        emit("progress", {"text": f"检索命中 {len(papers)} 篇，正在并发评分 0/{len(papers)} 篇…"})
 
         indexed_papers = [{**p, "n": idx} for idx, p in enumerate(papers, 1)]
         paper_by_n = {p["n"]: p for p in indexed_papers}
@@ -565,26 +635,30 @@ def run_builtin_search(
 
     if not seeds:
         emit("progress", {"text": "正在快速检索种子文献…"})
-        seed_runs: list[list[dict[str, Any]]] = []
-        for q in queries[:3]:
-            if stop_event and stop_event.is_set():
-                return {
-                    "text": "深度检索已取消。",
-                    "session": "",
-                    "usage": estimate_cost(usage_by_model),
-                    "cancelled": True,
-                }
-            seed_runs.append(
-                quick.search_papers_v2(
-                    q,
-                    limit=10,
-                    year_from=year_from,
-                    year_to=year_to,
-                    max_cas_zone=max_cas_zone,
-                    max_jcr_quartile=max_jcr_quartile,
-                    exclude_warning=exclude_warning,
-                )
-            )
+        seed_runs, seed_cancelled = _fetch_queries_concurrently(
+            queries[:3],
+            lambda q: quick.search_papers_v2(
+                q,
+                limit=10,
+                year_from=year_from,
+                year_to=year_to,
+                max_cas_zone=max_cas_zone,
+                max_jcr_quartile=max_jcr_quartile,
+                exclude_warning=exclude_warning,
+            ),
+            stop_event=stop_event,
+            on_done=lambda done, total, _hits: emit(
+                "progress",
+                {"text": f"正在快速检索种子文献（已完成 {done}/{total} 组）…"},
+            ),
+        )
+        if seed_cancelled:
+            return {
+                "text": "深度检索已取消。",
+                "session": "",
+                "usage": estimate_cost(usage_by_model),
+                "cancelled": True,
+            }
         seed_candidates = [
             p for p in quick._take_in_turns(seed_runs) if str(p.get("doi") or "").strip()
         ][:15]

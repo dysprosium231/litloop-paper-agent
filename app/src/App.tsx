@@ -815,7 +815,12 @@ export default function App() {
                   <Undo2Icon />撤销
                 </Button>
               )}
-              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setNewSearch(true)}>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-3 text-primary hover:bg-primary/15"
+                onClick={() => setNewSearch(true)}
+              >
                 <PlusIcon />新建检索
               </Button>
               <Button

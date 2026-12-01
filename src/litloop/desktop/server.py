@@ -1136,10 +1136,22 @@ def create_app(token: str) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    def _validate_search_years(year_from: int | None, year_to: int | None) -> None:
+        from datetime import datetime
+        max_year = datetime.now().year + 1
+        for label, val in (("起始年份", year_from), ("结束年份", year_to)):
+            if val is None:
+                continue
+            if val < 1900 or val > max_year:
+                raise HTTPException(400, f"{label}应在 1900–{max_year} 之间")
+        if year_from is not None and year_to is not None and year_from > year_to:
+            raise HTTPException(400, "起始年份不能大于结束年份")
+
     @app.post("/api/searches/plan")
     def search_plan(body: NewSearch) -> dict[str, Any]:
         from ..agents.runner import plan_search
         from ..config import load_config
+        _validate_search_years(body.year_from, body.year_to)
         try:
             return plan_search(body.model_dump(), config=load_config())
         except ValueError as exc:
@@ -1150,6 +1162,7 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/searches")
     def search_start(body: NewSearch) -> dict[str, Any]:
         from . import agent_runner
+        _validate_search_years(body.year_from, body.year_to)
         try:
             return agent_runner.start(body.model_dump())
         except ValueError as exc:

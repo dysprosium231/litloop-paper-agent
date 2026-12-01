@@ -1,4 +1,5 @@
 import * as React from "react"
+import { ArrowLeftIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
@@ -9,16 +10,31 @@ import { cn } from "@/lib/utils"
  * 15px semibold, body 14px, notes 12px; card padding 20px, gaps 24px.
  */
 
-export function PageHeader({ title, tabs, active, onTab, children }: {
+export function PageHeader({ title, tabs, active, onTab, onBack, backLabel = "返回筛选", children }: {
   title: React.ReactNode
   tabs?: { id: string; label: string; count?: number }[]
   active?: string
   onTab?: (id: string) => void
+  onBack?: () => void
+  backLabel?: string
   children?: React.ReactNode
 }) {
   return (
     <header className="flex h-15 shrink-0 items-stretch gap-6 border-b bg-background px-8">
-      <h1 className="flex min-w-0 items-center text-xl font-semibold">{title}</h1>
+      <div className="flex min-w-0 items-center gap-2.5">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            title={backLabel}
+            aria-label={backLabel}
+            className="-ml-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <ArrowLeftIcon className="size-4" />
+          </button>
+        )}
+        <h1 className="flex min-w-0 items-center text-xl font-semibold">{title}</h1>
+      </div>
       {tabs && (
         <>
           <div className="my-5 w-px bg-border" />
