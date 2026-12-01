@@ -297,7 +297,7 @@ export const api = {
 
 /** Who translates abstracts, which ratings without asking, and whether the app can (a key is set). */
 export interface TranslationInfo {
-  provider: "deepseek" | "deepl" | "agent"
+  provider: "builtin" | "deepseek" | "deepl" | "agent"
   auto: Relevance[]
   ready: boolean
 }
@@ -363,6 +363,7 @@ export interface SettingField {
   placeholder?: string
   link?: string
   warn?: boolean
+  advanced?: boolean
   options?: [string, string][]
 }
 
@@ -380,6 +381,7 @@ export interface TestResult {
   ok: boolean | null // null: not configured, nothing to test
   detail: string
   cost?: string
+  lines?: { label: string; value: string; note?: string }[]
   guides?: Guide[]
   /** Something to install or fix from here (e.g. the layout model). */
   action?: { key: string; label: string }

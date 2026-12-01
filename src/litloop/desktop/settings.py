@@ -31,11 +31,14 @@ GROUPS: list[dict[str, Any]] = [
              "link": "https://help.openalex.org/how-to-use-the-api/rate-limits-and-authentication"},
             {"key": "elsevier_api_key", "label": "Elsevier Key", "type": "secret", "link": "https://dev.elsevier.com"},
             {"key": "elsevier_api_fulltext", "label": "用 Elsevier Key 下载全文", "type": "bool",
-             "help": "Key 没有全文权限时关闭；补摘要和 Scopus 检索不受影响"},
+             "help": "仅在 Key 开通全文权限时开启；关闭不影响补摘要与 Scopus 检索"},
             {"key": "springer_meta_api_key", "label": "Springer Nature Key", "type": "secret",
              "help": "Meta API 的 Key", "link": "https://dev.springernature.com"},
-            {"key": "email", "label": "联系邮箱", "type": "email"},
-            {"key": "core_api_key", "label": "CORE Key", "type": "secret", "link": "https://core.ac.uk/services/api"},
+            {"key": "email", "label": "联系邮箱", "type": "email",
+             "help": "用于 Crossref、OpenAlex、Unpaywall 的礼貌请求通道"},
+            {"key": "core_api_key", "label": "CORE Key", "type": "secret", "advanced": True,
+             "help": "可选，仅用于机构知识库开放获取兜底（申请时需填写约 150 字符英文用途说明）",
+             "link": "https://core.ac.uk/services/api"},
         ],
     },
     {
@@ -49,12 +52,9 @@ GROUPS: list[dict[str, Any]] = [
                          ["scihub_first", "Sci-Hub 优先"], ["scihub_only", "只用 Sci-Hub"], ["grey_only", "只用 Sci-Hub、LibGen 等"]]},
             {"key": "scihub_enabled", "label": "允许 Sci-Hub、LibGen 等来源", "type": "bool",
              "help": "可能违反出版商条款或学校规定，自行判断是否开启", "warn": True},
-            {"key": "scihub_skip_from_year", "label": "较新的文献不查 Sci-Hub", "type": "select",
+            {"key": "scihub_skip_from_year", "label": "跳过近年新文献（不查 Sci-Hub）", "type": "select",
              "options": [["0", "不限"], ["2022", "2022 年起"], ["2023", "2023 年起"], ["2024", "2024 年起"], ["2025", "2025 年起"]],
-             "help": "Sci-Hub 很少收录新文献；不知道年份的文献仍会查"},
-            {"key": "scihub_route", "label": "Sci-Hub、LibGen 线路", "type": "select",
-             "options": [["direct", "直连"], ["proxy", "经代理"], ["auto", "下载前测速选择"]],
-             "help": "代理是「网络」中的代理软件地址；选「经代理」时不从校园网直连"},
+             "help": "Sci-Hub 几乎不收录 2022 年后的新论文，跳过可避免无效等待；缺少年份的文献仍会尝试"},
         ],
     },
     {
@@ -66,6 +66,9 @@ GROUPS: list[dict[str, Any]] = [
              "help": "只填学校提供的代理地址，个人代理软件的端口会导致学校认证失败"},
             {"key": "host_proxy_url", "label": "代理软件地址", "type": "text", "placeholder": "http://127.0.0.1:10808",
              "help": "只有指定的网站（如 Sci-Hub）经它访问，其余直连"},
+            {"key": "scihub_route", "label": "Sci-Hub、LibGen 线路", "type": "select",
+             "options": [["direct", "直连"], ["proxy", "经代理"], ["auto", "下载前测速选择"]],
+             "help": "走代理时使用上方的「代理软件地址」；选「经代理」时不从校园网直连"},
             {"key": "is_campus_network", "label": "已连接校园网", "type": "bool",
              "help": "打开后直接按学校 IP 下载，不再登录 WebVPN 或 CARSI"},
         ],
@@ -86,12 +89,10 @@ GROUPS: list[dict[str, Any]] = [
              "options": [["高", "评为高的文献"], ["高中", "评为高、中的文献"], ["all", "全部文献"], ["off", "不自动翻译"]],
              "help": "打开范围内的文献时自动翻译并保存，其他文献可在详情页翻译"},
             {"key": "translation_provider", "label": "翻译服务", "type": "select",
-             "options": [["builtin", "内置 Agent（直接用已配模型）"], ["deepseek", "DeepSeek"], ["deepl", "DeepL"], ["agent", "Agent（评分时翻译）"]],
-             "help": "DeepSeek 翻译专业术语较好；默认「Agent」在已配置内置 Agent 时也会直接调用内置模型按需翻译"},
-            {"key": "deepseek_api_key", "label": "DeepSeek Key", "type": "secret",
-             "link": "https://platform.deepseek.com/api_keys"},
+             "options": [["builtin", "内置 Agent（使用已配模型）"], ["agent", "外部 Agent（评分时翻译）"], ["deepl", "DeepL"]],
+             "help": "推荐默认「内置 Agent」直接复用已配模型；选 DeepL 时需填写下方 Key"},
             {"key": "deepl_api_key", "label": "DeepL Key", "type": "secret",
-             "link": "https://www.deepl.com/your-account/keys", "help": "免费版 Key 以 :fx 结尾"},
+             "link": "https://www.deepl.com/your-account/keys", "help": "仅翻译服务选择 DeepL 时需要；免费版 Key 以 :fx 结尾"},
         ],
     },
     {
@@ -100,7 +101,7 @@ GROUPS: list[dict[str, Any]] = [
         "intro": "不装 Agent 命令，让 app 自己调模型接口。模型必须支持工具调用，点「测试」会当场验证。",
         "fields": [
             {"key": "builtin_agent_provider", "label": "接口", "type": "select",
-             "options": [["openai", "OpenAI 兼容（DeepSeek、通义千问、Kimi、智谱 GLM、OpenRouter、Ollama、vLLM）"],
+             "options": [["openai", "OpenAI 兼容（DeepSeek、通义、Kimi、Ollama 等）"],
                          ["anthropic", "Anthropic (Claude)"]],
              "help": "OpenAI 兼容接口只要填对地址，本地模型也走这一项"},
             {"key": "builtin_agent_base_url", "label": "地址", "type": "text",
@@ -162,12 +163,8 @@ _FIELDS = {f["key"]: f for g in GROUPS for f in g["fields"]}
 # with why it matters. Every step can be checked on the spot or skipped.
 STEPS = [
     {"group": "builtin_agent", "intro": "配置一个模型接口即可在 app 内独立完成检索与评分。选择常见服务商预设可自动填好接口地址和推荐模型；也可以先跳过，稍后再设。"},
-    {"group": "sources", "intro": "检索和补摘要靠这些接口。什么都不填也能先试一次快速检索（退回 Crossref）；"
-                                  "要长期用，OpenAlex Key 免费，在 help.openalex.org 申请；不填时用的是同一个网络出口共享的匿名额度，"
-                                  "别人用完了就会被限流。"
-                                  "Elsevier Key 用于 ScienceDirect 全文和 Scopus 摘要，对深度检索影响很大。"
-                                  "联系邮箱只发给 Crossref、OpenAlex、Unpaywall，它们要求填写。"},
-    {"group": "screening", "intro": "筛选时可把摘要翻译成中文。填 DeepSeek 或 DeepL 的 Key 后由 app 翻译，不占用对话额度；也可以以后再设置。"},
+    {"group": "sources", "intro": "配置检索与补摘要接口（不填也可先试快速检索）。建议填写免费的 OpenAlex Key、Elsevier Key 与联系邮箱，填好后点击右上角「检测」验证可用性。"},
+    {"group": "screening", "intro": "筛选时可自动将英文摘要翻译为中文。默认复用「内置 Agent」模型，也可切换为外部 Agent 或 DeepL；不需要可先跳过。"},
     {"group": "downloads", "intro": "设置 PDF 的保存位置和文件名。Sci-Hub、LibGen 等来源可能违反出版商条款或学校规定，默认不使用，是否开启由你决定。"},
     {"group": "network", "intro": "开启代理软件时，学校认证与校园网直连出版商需要走直连，否则学校无法识别你的身份。可先点击「检测」查看本机网络，再用下方「学术站点分流测速」自动生成建议走代理的域名清单。"},
     {"group": "school", "intro": "下载学校订阅的期刊需要学校认证。填写学校代号并选择认证方式；不在校园网时会弹出浏览器让你登录一次。"},
@@ -226,6 +223,8 @@ def settings() -> list[dict[str, Any]]:
         fields = []
         for f in g["fields"]:
             value = _rename_format(cfg) if f["key"] == "rename_format" else cfg.get(f["key"])
+            if f["key"] == "translation_provider" and value == "deepseek":
+                value = "builtin"
             if f["key"] == "email" and str(value).endswith(".invalid"):
                 value = ""  # the shipped placeholder is not an address
             shown = {**f, "set": bool(value), "source": _source(f["key"], cfg)}
@@ -602,11 +601,17 @@ def test_builtin_agent() -> list[dict[str, Any]]:
     detail = str(reply.get("detail") or "")
     ok: bool | None = True if reply.get("ok") else (None if detail.startswith("还没有") else False)
     if ok:
-        plan_m = str(cfg.get("builtin_agent_plan_model") or "").strip()
-        rate_m = str(cfg.get("builtin_agent_rate_model") or "").strip()
-        if plan_m or rate_m:
-            main_m = str(cfg.get("builtin_agent_model") or "").strip()
-            detail += f"；方案：{plan_m or main_m} · 评分：{rate_m or main_m}"
+        main_m = str(cfg.get("builtin_agent_model") or "").strip()
+        plan_m = str(cfg.get("builtin_agent_plan_model") or "").strip() or main_m
+        rate_m = str(cfg.get("builtin_agent_rate_model") or "").strip() or main_m
+        lines = [
+            {"label": "主对话模型", "value": main_m, "note": detail},
+            {"label": "检索方案模型", "value": plan_m},
+            {"label": "批量评分模型", "value": rate_m},
+        ]
+        if plan_m != main_m or rate_m != main_m:
+            detail += f"；方案：{plan_m} · 评分：{rate_m}"
+        return [_result("模型", ok, detail, lines=lines)]
     return [_result("模型", ok, detail)]
 
 

@@ -43,6 +43,7 @@ def chat_model_info(config: dict[str, Any] | None = None) -> dict[str, Any]:
                 str(matched_preset.get("model") or ""),
                 str(matched_preset.get("plan_model") or ""),
                 str(matched_preset.get("rate_model") or ""),
+                *(str(x) for x in (matched_preset.get("extra_models") or [])),
             ]
         )
     suggestions: list[str] = []

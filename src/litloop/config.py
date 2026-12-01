@@ -218,7 +218,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "builtin_agent_plan_model": "",
     "builtin_agent_rate_model": "",
     "builtin_agent_reasoning_effort": "off",
-    "translation_provider": "deepseek",
+    "translation_provider": "builtin",
     "deepseek_api_key": "",
     "deepl_api_key": "",
     # zotero-mcp (github.com/54yyyu/zotero-mcp), the only route to Zotero: the

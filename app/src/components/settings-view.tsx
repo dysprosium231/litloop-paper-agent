@@ -3,6 +3,7 @@ import {
   BookMarkedIcon,
   BotIcon,
   CheckCircle2Icon,
+  CheckIcon,
   CircleDashedIcon,
   DatabaseIcon,
   DownloadIcon,
@@ -50,7 +51,7 @@ const SECTIONS: { title: string; ids: string[] }[] = [
 
 // One line under each page title.
 const ABOUT: Record<string, string> = {
-  sources: "检索接口的 API Key 和联系邮箱。",
+  sources: "配置检索接口的 API Key 与联系邮箱，填写后可点击右上角「检测」验证。",
   downloads: "PDF 的保存位置、文件名和下载方式。",
   network: "代理和校园网的访问方式。",
   school: "通过学校认证下载订阅期刊。",
@@ -124,7 +125,6 @@ function Row({ title, note, children, wide }: { title: React.ReactNode; note?: R
 
 /** One setting. Switches and choices save at once; text saves on Enter or the save button. */
 function Field({ field, onSaved }: { field: SettingField; onSaved: (f: SettingField) => void }) {
-  const [editing, setEditing] = React.useState(false)
   const [draft, setDraft] = React.useState(field.type === "secret" ? "" : String(field.value ?? ""))
   const [state, setState] = React.useState<"idle" | "saving" | "saved" | string>("idle")
   React.useEffect(() => { if (field.type !== "secret") setDraft(String(field.value ?? "")) }, [field])
@@ -133,15 +133,15 @@ function Field({ field, onSaved }: { field: SettingField; onSaved: (f: SettingFi
     setState("saving")
     try {
       onSaved(await settingsApi.save(field.key, value))
+      if (field.type === "secret") setDraft("")
       setState("saved")
-      setEditing(false)
       setTimeout(() => setState("idle"), 1500)
     } catch (e) {
       setState(errorMessage(e))
     }
   }
   const id = `setting-${field.key}`
-  const dirty = field.type !== "secret" && draft !== String(field.value ?? "")
+  const dirty = field.type === "secret" ? draft.trim().length > 0 : draft !== String(field.value ?? "")
 
   let control: React.ReactNode
   let wide = false
@@ -150,28 +150,32 @@ function Field({ field, onSaved }: { field: SettingField; onSaved: (f: SettingFi
   } else if (field.type === "select") {
     control = (
       <Select value={String(field.value ?? "")} onValueChange={(v) => save(v)}>
-        <SelectTrigger id={id} aria-label={field.label} className="w-56"><SelectValue /></SelectTrigger>
+        <SelectTrigger id={id} aria-label={field.label} className="w-80 max-w-full"><SelectValue /></SelectTrigger>
         <SelectContent>
           {field.options?.map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
         </SelectContent>
       </Select>
     )
-  } else if (field.type === "secret" && !editing) {
-    control = (
-      <div className="flex items-center gap-2">
-        <span className="font-mono text-sm text-muted-foreground">{field.set ? field.value : "未填写"}</span>
-        <Button variant="outline" size="sm" onClick={() => setEditing(true)}>{field.set ? "更换" : "填写"}</Button>
-        {field.set && field.source === "file" && <Button variant="ghost" size="sm" onClick={() => save("")}>清除</Button>}
-      </div>
-    )
   } else {
     wide = field.type === "path"
+    const isSecret = field.type === "secret"
+    const secretPlaceholder = field.set
+      ? `已保存（${String(field.value || "")}），输入新值可替换`
+      : (field.placeholder ?? "粘贴 Key")
     control = (
-      <form className={cn("flex gap-2", wide ? "w-full" : "w-80 max-w-full")} onSubmit={(e) => { e.preventDefault(); save(draft) }}>
-        <Input id={id} aria-label={field.label} type={field.type === "secret" ? "password" : field.type === "email" ? "email" : "text"}
+      <form className={cn("flex items-center gap-2", wide ? "w-full" : "w-96 max-w-full")} onSubmit={(e) => { e.preventDefault(); save(draft) }}>
+        {isSecret && field.set && (
+          <span
+            className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500"
+            title={`已保存（${String(field.value || "")}）`}
+            aria-label="已保存"
+          >
+            <CheckIcon className="size-3 stroke-[2.5]" />
+          </span>
+        )}
+        <Input id={id} aria-label={field.label} type={isSecret ? "password" : field.type === "email" ? "email" : "text"}
           autoComplete="off" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)}
-          placeholder={field.placeholder ?? (field.type === "secret" ? "粘贴新的 Key" : field.type === "email" ? "name@example.edu" : "")}
-          autoFocus={field.type === "secret"} />
+          placeholder={isSecret ? secretPlaceholder : (field.placeholder ?? (field.type === "email" ? "name@example.edu" : ""))} />
         {field.pick && inApp && (
           <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={field.pick === "dir" ? "选择文件夹" : "选择文件"}
             title={field.pick === "dir" ? "选择文件夹" : "选择文件"}
@@ -186,8 +190,10 @@ function Field({ field, onSaved }: { field: SettingField; onSaved: (f: SettingFi
             <FolderOpenIcon />
           </Button>
         )}
-        {(field.type === "secret" || dirty) && <Button type="submit" size="sm" className="h-9">保存</Button>}
-        {field.type === "secret" && <Button type="button" variant="ghost" size="sm" className="h-9" onClick={() => setEditing(false)}>取消</Button>}
+        {dirty && <Button type="submit" size="sm" className="h-9 shrink-0">保存</Button>}
+        {isSecret && field.set && field.source === "file" && !dirty && (
+          <Button type="button" variant="ghost" size="sm" className="h-9 shrink-0" onClick={() => save("")}>清除</Button>
+        )}
       </form>
     )
   }
@@ -229,7 +235,7 @@ function Page({ id, title, intro, action, children }: {
   id: string; title: string; intro?: string; action?: React.ReactNode; children: React.ReactNode
 }) {
   return (
-    <PageBody>
+    <PageBody wide>
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <h2 className="text-xl font-semibold">{title}</h2>
@@ -526,7 +532,7 @@ function BuiltinPresetCard({ fields, onFieldUpdated }: {
   }, [])
 
   const currentBaseUrl = String(fields.find((f) => f.key === "builtin_agent_base_url")?.value ?? "")
-  const currentProtocol = String(fields.find((f) => f.key === "builtin_agent_protocol")?.value ?? "")
+  const currentProtocol = String(fields.find((f) => f.key === "builtin_agent_provider")?.value ?? "")
 
   const applyPreset = async (p: ProviderPreset) => {
     setBusyId(p.id)
@@ -537,8 +543,8 @@ function BuiltinPresetCard({ fields, onFieldUpdated }: {
       setFeedback({
         ok: true,
         text: p.needs_key
-          ? `已填入 ${p.label} 接口与推荐模型，填写 Key 后点右上角「检测」即可`
-          : `已填入 ${p.label} 接口与推荐模型，点右上角「检测」即可`,
+          ? `已填入 ${p.label}，填写 Key 后点右上角「检测」即可`
+          : `已填入 ${p.label}，点右上角「检测」即可`,
         link: p.link || undefined,
         note: p.note || undefined,
       })
@@ -616,7 +622,7 @@ export function GroupPane({ group, intro, onSaved }: { group: SettingGroup; intr
   const [installStatus, setInstallStatus] = React.useState<{ key: string; status: ComponentStatus } | null>(null)
   const [installLog, setInstallLog] = React.useState<{ key: string; text: string } | null>(null)
   const [harnesses, setHarnesses] = React.useState<HarnessInfo[] | null>(null)
-  const [showCustomCli, setShowCustomCli] = React.useState(false)
+  const [showAdvancedFields, setShowAdvancedFields] = React.useState(false)
 
   const loadHarnesses = React.useCallback((next?: HarnessInfo[]) => {
     if (next) {
@@ -707,7 +713,19 @@ export function GroupPane({ group, intro, onSaved }: { group: SettingGroup; intr
               <div className="flex items-start gap-2 text-sm">
                 <ResultIcon ok={r.ok} />
                 <span className="w-32 shrink-0">{r.name}</span>
-                <span className="min-w-0 flex-1 text-muted-foreground">{r.detail}{r.cost && <span className="ml-1 text-xs">（{r.cost}）</span>}</span>
+                {r.lines && r.lines.length > 0 ? (
+                  <div className="min-w-0 flex-1 space-y-1">
+                    {r.lines.map((ln) => (
+                      <div key={ln.label} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-muted-foreground">{ln.label}：</span>
+                        <strong className="font-semibold text-foreground">{ln.value || "未填写"}</strong>
+                        {ln.note && <span className="text-xs text-muted-foreground">（{ln.note}）</span>}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="min-w-0 flex-1 text-muted-foreground">{r.detail}{r.cost && <span className="ml-1 text-xs">（{r.cost}）</span>}</span>
+                )}
                 {r.action && (
                   <Button variant="outline" size="sm" disabled={installing === r.action.key} onClick={() => install(r.action!.key)}>
                     {installing === r.action.key && <LoaderIcon className="animate-spin" />}{r.action.label}
@@ -787,8 +805,11 @@ export function GroupPane({ group, intro, onSaved }: { group: SettingGroup; intr
         const harnessVal = String(group.fields.find((f) => f.key === "agent_harness")?.value ?? "")
         const isCustom = harnessVal === "custom" || harnesses?.find((h) => h.selected)?.id === "custom"
         const isAdvCli = (f: SettingField) => group.id === "agent" && (f.key === "agent_command" || f.key === "agent_args")
-        const mainFields = group.id === "agent" && !isCustom ? group.fields.filter((f) => !isAdvCli(f)) : group.fields
-        const advFields = group.id === "agent" && !isCustom ? group.fields.filter(isAdvCli) : []
+        const isAdvField = (f: SettingField) => Boolean(f.advanced)
+        const mainFields = group.fields.filter((f) => !(group.id === "agent" && !isCustom && isAdvCli(f)) && !isAdvField(f))
+        const advFields = group.fields.filter((f) => (group.id === "agent" && !isCustom && isAdvCli(f)) || isAdvField(f))
+        const advLabel = group.id === "sources" ? "可选下载源 Key（高级）" : "高级：自定义命令与参数"
+        const advSetCount = advFields.filter((f) => f.set).length
         return (
           <Card>
             {mainFields.map((f) => <Field key={f.key} field={f} onSaved={handleFieldSaved} />)}
@@ -796,13 +817,20 @@ export function GroupPane({ group, intro, onSaved }: { group: SettingGroup; intr
               <div className="border-t">
                 <button
                   type="button"
-                  onClick={() => setShowCustomCli((v) => !v)}
+                  onClick={() => setShowAdvancedFields((v) => !v)}
                   className="flex w-full items-center justify-between px-5 py-3 text-left text-xs font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground"
                 >
-                  <span>高级：自定义命令与参数</span>
-                  <span>{showCustomCli ? "收起" : "展开"}</span>
+                  <span className="flex items-center gap-2">
+                    <span>{advLabel}</span>
+                    {advSetCount > 0 && (
+                      <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+                        已填写
+                      </span>
+                    )}
+                  </span>
+                  <span>{showAdvancedFields ? "收起" : "展开"}</span>
                 </button>
-                {showCustomCli && (
+                {showAdvancedFields && (
                   <div className="border-t">
                     {advFields.map((f) => <Field key={f.key} field={f} onSaved={handleFieldSaved} />)}
                   </div>

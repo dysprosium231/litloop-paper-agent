@@ -146,7 +146,7 @@ def _deepl(text: str, config: dict[str, Any]) -> str:
 
 def _builtin(text: str, config: dict[str, Any]) -> str:
     if not _builtin_ready(config):
-        raise TranslationError("请先在「设置 → 内置 Agent」中配置模型，或在「筛选」里填写 DeepSeek/DeepL Key")
+        raise TranslationError("请先在「设置 → 内置 Agent」中配置模型，或在「设置 → 筛选」切换为 DeepL 并填写 Key")
     from ..agents import client as aclient
 
     try:

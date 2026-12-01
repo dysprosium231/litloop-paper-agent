@@ -894,3 +894,43 @@ def test_watch_dedup_progress_and_dismiss_endpoints(client, session, monkeypatch
     assert dis.status_code == 200 and dis.json() == {"dismissed": True}
     assert client.post("/api/watches/missing/dismiss").status_code == 404
     assert client.get("/api/watches").json()[0]["pending_count"] == 0
+
+
+def test_block5_settings_presets_translation_and_route_grouping(client, config_home, monkeypatch):
+    from litloop import config
+    from litloop.agents import client as aclient
+    from litloop.desktop import settings as app_settings
+
+    ds = next(p for p in aclient.PROVIDER_PRESETS if p["id"] == "deepseek")
+    assert ds["model"] == "deepseek-chat"
+    assert ds["plan_model"] == "deepseek-chat"
+    assert ds["rate_model"] == "deepseek-chat"
+
+    config.update_config("translation_provider", "deepseek")
+    groups = {g["id"]: g for g in client.get("/api/settings").json()}
+
+    source_keys = [f["key"] for f in groups["sources"]["fields"]]
+    assert source_keys.index("email") < source_keys.index("core_api_key")
+    core_field = next(f for f in groups["sources"]["fields"] if f["key"] == "core_api_key")
+    assert core_field.get("advanced") is True
+
+    screening_fields = {f["key"]: f for f in groups["screening"]["fields"]}
+    assert "deepseek_api_key" not in screening_fields
+    tp = screening_fields["translation_provider"]
+    assert [opt[0] for opt in tp["options"]] == ["builtin", "agent", "deepl"]
+    assert tp["value"] == "builtin"
+
+    download_keys = [f["key"] for f in groups["downloads"]["fields"]]
+    network_keys = [f["key"] for f in groups["network"]["fields"]]
+    assert "scihub_route" not in download_keys
+    assert "scihub_route" in network_keys
+
+    config.update_config("builtin_agent_model", "deepseek-chat")
+    monkeypatch.setattr(
+        "litloop.agents.test_model",
+        lambda cfg: {"ok": True, "detail": "openai · deepseek-chat 支持工具调用（1.2 秒）"},
+    )
+    res = app_settings.test_builtin_agent()
+    assert len(res) == 1 and res[0]["ok"] is True
+    assert [ln["label"] for ln in res[0]["lines"]] == ["主对话模型", "检索方案模型", "批量评分模型"]
+    assert all(ln["value"] == "deepseek-chat" for ln in res[0]["lines"])

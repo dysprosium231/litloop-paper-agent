@@ -95,7 +95,7 @@ export function DetailPane({
               translation?.ready ? (
                 <Button size="sm" variant="outline" onClick={run}><LanguagesIcon />{failed ? "重新翻译" : "翻译摘要"}</Button>
               ) : (
-                <p className="text-xs text-muted-foreground">在「设置 → 筛选」中填写翻译服务的 Key 后可翻译摘要</p>
+                <p className="text-xs text-muted-foreground">在「设置 → 内置 Agent」配置模型，或在「设置 → 筛选」填写 DeepL Key 后可翻译摘要</p>
               )
             )}
           </section>

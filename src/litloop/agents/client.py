@@ -40,10 +40,11 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "protocol": "openai",
         "base_url": "https://api.deepseek.com/v1",
         "model": "deepseek-chat",
-        "plan_model": "deepseek-reasoner",
+        "plan_model": "deepseek-chat",
         "rate_model": "deepseek-chat",
+        "extra_models": ["deepseek-reasoner"],
         "needs_key": True,
-        "note": "性价比高，国内直连稳定；规划用 reasoner、评分用 chat",
+        "note": "国内直连稳定，性价比高；需深度推理时可在下方开启思考等级",
         "link": "https://platform.deepseek.com/api_keys",
     },
     {
