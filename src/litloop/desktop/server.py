@@ -992,7 +992,8 @@ def create_app(token: str) -> FastAPI:
     def downloads_pending() -> list[dict[str, Any]]:
         """Papers picked 选中下载 in screening that no job has downloaded yet (or holds in a queue), by session."""
         from . import download_jobs
-        got = {k for d in download_jobs.downloaded_dois() | download_jobs.queued_dois()
+        dl_set, q_set = download_jobs.downloaded_and_queued_dois()
+        got = {k for d in dl_set | q_set
                for k in download_jobs.same_paper(d)}
         out = []
         for s in db.pending_selected_by_session():  # newest first: a paper picked twice shows in the newest
@@ -1237,8 +1238,14 @@ def create_app(token: str) -> FastAPI:
             cfg["builtin_agent_reasoning_effort"] = body.reasoning_effort.strip().lower()
 
         def event_stream():
-            for ev in chat_agent.stream_chat_turn(sid, text, view=body.view, config=cfg):
-                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+            gen = chat_agent.stream_chat_turn(sid, text, view=body.view, config=cfg)
+            try:
+                for ev in gen:
+                    yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+            finally:
+                close = getattr(gen, "close", None)
+                if callable(close):
+                    close()
 
         return StreamingResponse(
             event_stream(),
@@ -1279,8 +1286,14 @@ def create_app(token: str) -> FastAPI:
 
     @app.post("/api/agent/actions/cancel")
     def agent_action_cancel(body: ActionCancelRequest) -> dict[str, Any]:
-        _chat_session_id(body.session_id)
-        updated = db.update_agent_action(body.message_id, body.action_id, "cancelled")
+        sid = _chat_session_id(body.session_id)
+        updated = db.update_agent_action(
+            body.message_id,
+            body.action_id,
+            "cancelled",
+            session_id=sid,
+            expected_status="pending",
+        )
         if updated is None:
             raise HTTPException(404, "未找到对应的待确认操作")
         return {"action": updated}
@@ -1353,18 +1366,43 @@ def create_app(token: str) -> FastAPI:
         from . import download_jobs
         from ..config import load_config
         target = Path(body.path).resolve()
-        allowed = set()
-        if load_config().get("output_dir"):
-            allowed.add(Path(load_config()["output_dir"]).expanduser().resolve())
-            allowed.add((Path(load_config()["output_dir"]).expanduser() / "exports").resolve())
-        for j in download_jobs.list_jobs(200):
-            d = download_jobs.get(j["job"])
-            if d.get("output_dir"):
-                allowed.add(Path(d["output_dir"]).resolve())
-            allowed |= {Path(i["file"]).resolve() for i in d["items"] if i.get("file")}
-        ok_file = target in allowed and target.suffix.lower() == ".pdf" and target.is_file()
-        ok_dir = target.is_dir() and (target in allowed or any(target == a.parent for a in allowed if a.suffix))
-        if not (ok_file or ok_dir):
+        cfg = load_config()
+        allowed: set[Path] = set()
+        out_dir_raw = cfg.get("output_dir")
+        if out_dir_raw:
+            out_root = Path(str(out_dir_raw)).expanduser().resolve()
+            allowed.add(out_root)
+            allowed.add((out_root / "exports").resolve())
+
+        # Fast path: check configured output_dir / exports and .doi_index.json before scanning job files.
+        is_pdf = target.suffix.lower() == ".pdf" and target.is_file()
+        is_dir = target.is_dir()
+        ok = False
+        if is_dir and target in allowed:
+            ok = True
+        elif is_pdf:
+            indexed_files = {Path(f).resolve() for f in download_jobs.local_files().values()}
+            if target in indexed_files:
+                ok = True
+        if not ok and (is_pdf or is_dir):
+            for j in download_jobs.list_jobs(200):
+                d = download_jobs.get(j["job"])
+                if d.get("output_dir"):
+                    out_p = Path(d["output_dir"]).resolve()
+                    if is_dir and target == out_p:
+                        ok = True
+                        break
+                for item in d["items"]:
+                    f_raw = item.get("file")
+                    if not f_raw:
+                        continue
+                    fp = Path(f_raw).resolve()
+                    if (is_pdf and target == fp) or (is_dir and target == fp.parent):
+                        ok = True
+                        break
+                if ok:
+                    break
+        if not ok:
             raise HTTPException(403, "无法打开：只能打开 LitLoop 下载的 PDF 和它们的文件夹")
         _open_with_system(target)
         return {"opened": str(target)}
@@ -1387,6 +1425,48 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def _pid_alive(pid: int) -> bool:
+    import os
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        import ctypes
+        SYNCHRONIZE = 0x00100000
+        WAIT_TIMEOUT = 0x00000102
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, int(pid))
+        if not handle:
+            return False
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == WAIT_TIMEOUT
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _start_parent_watchdog(parent_pid: int) -> None:
+    import os
+    import threading
+    if parent_pid <= 0:
+        return
+
+    def _watch() -> None:
+        while True:
+            time.sleep(2.0)
+            if not _pid_alive(parent_pid):
+                os._exit(0)
+
+    threading.Thread(target=_watch, name="parent-watchdog", daemon=True).start()
+
+
 def main(argv: list[str] | None = None) -> None:
     import os
     import platform
@@ -1395,9 +1475,15 @@ def main(argv: list[str] | None = None) -> None:
     from ..log import enable_file_logging, get_logger
 
     ap = argparse.ArgumentParser(description="LitLoop desktop app backend (127.0.0.1 only)")
-    ap.add_argument("--token", required=True, help="random token every request must carry")
+    ap.add_argument("--token", default="", help="random token every request must carry (or LITLOOP_TOKEN env)")
     ap.add_argument("--port", type=int, default=0, help="0 = pick a free port")
+    ap.add_argument("--parent-pid", type=int, default=0, help="optional parent PID to exit if it dies")
     args = ap.parse_args(argv)
+    token = (args.token or os.environ.get("LITLOOP_TOKEN") or "").strip()
+    if not token:
+        ap.error("--token or LITLOOP_TOKEN is required")
+    if args.parent_pid > 0:
+        _start_parent_watchdog(args.parent_pid)
     log_path = enable_file_logging()
     port = args.port or _free_port()
     get_logger().info(
@@ -1410,7 +1496,7 @@ def main(argv: list[str] | None = None) -> None:
         log_path or "(memory-only)",
     )
     print(json.dumps({"litloop_app_server": 1, "port": port}), flush=True)
-    uvicorn.run(create_app(args.token), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_app(token), host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":

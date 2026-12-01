@@ -299,18 +299,43 @@ export default function App() {
   }, [sid])
   React.useEffect(reload, [reload])
 
-  // Poll the running round; when it finishes, the next batch is ready: reload.
+  // Poll the running round; adaptive interval (1.5s active, 10s idle) and paused when hidden.
   React.useEffect(() => {
     if (!sid) return
+    let alive = true
+    let timer: ReturnType<typeof setTimeout> | null = null
     let last: Progress["state"] | undefined
-    const tick = () => api.progress(sid).then((p) => {
-      setProgress(p)
-      if (last === "running" && p?.state !== "running") reload()
-      last = p?.state
-    }).catch(() => {})
+    const schedule = (ms: number) => {
+      if (!alive) return
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(tick, ms)
+    }
+    const tick = () => {
+      if (!alive) return
+      if (document.hidden) {
+        schedule(10000)
+        return
+      }
+      api.progress(sid).then((p) => {
+        if (!alive) return
+        setProgress(p)
+        if (last === "running" && p?.state !== "running") reload()
+        last = p?.state
+        schedule(p?.state === "running" ? 1500 : 10000)
+      }).catch(() => {
+        schedule(10000)
+      })
+    }
+    const onVisibility = () => {
+      if (!document.hidden) tick()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
     tick()
-    const t = setInterval(tick, 1500)
-    return () => clearInterval(t)
+    return () => {
+      alive = false
+      if (timer !== null) clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [sid, reload])
 
   const [filters, setFilters] = React.useState<ScreeningFilters>(EMPTY_FILTERS)

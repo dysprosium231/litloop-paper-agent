@@ -27,6 +27,29 @@ _SYSTEM_PROMPT = (
 )
 
 _JSON_OBJ_RE = re.compile(r"\{.*\}", re.DOTALL)
+_FATAL_HTTP_RE = re.compile(r"\bHTTP\s+(400|401|403|404)\b", re.IGNORECASE)
+
+
+def _is_fatal_error(exc: Exception) -> bool:
+    """Errors that will fail identically on every chunk (bad key, wrong model, bad request)."""
+    if isinstance(exc, ValueError):
+        return True
+    msg = str(exc or "")
+    if _FATAL_HTTP_RE.search(msg):
+        return True
+    low = msg.lower()
+    return any(
+        tok in low
+        for tok in (
+            "invalid api key",
+            "incorrect api key",
+            "authentication",
+            "unauthorized",
+            "model not found",
+            "does not exist",
+            "还没有填",
+        )
+    )
 
 
 def collect_user_feedback(session: str, limit: int = 8) -> list[dict[str, Any]]:
@@ -183,6 +206,7 @@ def score_papers(
             "missing": [],
             "usage": estimate_cost({}),
             "cancelled": bool(stop_event and stop_event.is_set()),
+            "error": None,
         }
 
     indexed: list[tuple[int, dict[str, Any]]] = []
@@ -202,6 +226,24 @@ def score_papers(
     total_usage: dict[str, dict[str, int]] = {}
     cancelled = bool(stop_event and stop_event.is_set())
     rate_limited_until = 0.0
+    fatal_stop = threading.Event()
+    fatal_error: str | None = None
+    last_error: str | None = None
+
+    def _should_stop() -> bool:
+        return bool((stop_event and stop_event.is_set()) or fatal_stop.is_set())
+
+    def _record_error(exc: Exception) -> bool:
+        nonlocal fatal_error, last_error
+        msg = str(exc or "").strip() or type(exc).__name__
+        with lock:
+            last_error = msg
+            if _is_fatal_error(exc):
+                if fatal_error is None:
+                    fatal_error = msg
+                fatal_stop.set()
+                return True
+        return False
 
     def _note_backoff(exc: Exception | None = None) -> None:
         nonlocal rate_limited_until
@@ -235,9 +277,10 @@ def score_papers(
 
     def _process_chunk(chunk: list[tuple[int, dict[str, Any]]]) -> None:
         nonlocal cancelled
-        if stop_event and stop_event.is_set():
-            with lock:
-                cancelled = True
+        if _should_stop():
+            if stop_event and stop_event.is_set():
+                with lock:
+                    cancelled = True
             return
 
         _wait_if_backed_off()
@@ -245,18 +288,22 @@ def score_papers(
         try:
             parsed, u1 = _call_chunk(chunk)
         except Exception as exc:
+            if _record_error(exc):
+                return
             _note_backoff(exc)
             parsed, u1 = {}, {}
         for m, u in u1.items():
             _merge_usage(chunk_usage, m, u)
 
         missing_items = [(n, p) for n, p in chunk if n not in parsed]
-        if missing_items and not (stop_event and stop_event.is_set()):
+        if missing_items and not _should_stop():
             _wait_if_backed_off()
             try:
                 retried, u2 = _call_chunk(missing_items)
                 parsed.update(retried)
             except Exception as exc:
+                if _record_error(exc):
+                    return
                 _note_backoff(exc)
                 u2 = {}
             for m, u in u2.items():
@@ -280,18 +327,20 @@ def score_papers(
         with ThreadPoolExecutor(max_workers=workers) as pool:
             pending: set[Future[None]] = set()
             for chunk in chunks:
-                if stop_event and stop_event.is_set():
-                    cancelled = True
+                if _should_stop():
+                    if stop_event and stop_event.is_set():
+                        cancelled = True
                     break
                 pending.add(pool.submit(_process_chunk, chunk))
                 while len(pending) >= workers:
                     done_set, pending = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
-                    if stop_event and stop_event.is_set():
-                        cancelled = True
+                    if _should_stop():
+                        if stop_event and stop_event.is_set():
+                            cancelled = True
                         break
                     for fut in done_set:
                         fut.result()
-                if cancelled:
+                if cancelled or fatal_stop.is_set():
                     break
             for fut in pending:
                 fut.result()
@@ -306,4 +355,5 @@ def score_papers(
         "missing": missing,
         "usage": estimate_cost(total_usage),
         "cancelled": cancelled,
+        "error": fatal_error or (last_error if not ratings and missing else None),
     }

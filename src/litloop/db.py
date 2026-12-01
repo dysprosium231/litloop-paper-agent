@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -27,6 +28,24 @@ from .terms.text import paper_key
 logger = get_logger()
 
 DB_SCHEMA = 3
+_MIGRATED_LOCK = threading.Lock()
+_MIGRATED_FILES: set[tuple[str, int, int, int]] = set()
+
+
+def clear_migration_cache() -> None:
+    """Clear cached migrated SQLite file signatures."""
+    with _MIGRATED_LOCK:
+        _MIGRATED_FILES.clear()
+
+
+def _file_sig(target: Path) -> tuple[str, int, int, int] | None:
+    try:
+        st = target.stat()
+    except OSError:
+        return None
+    if st.st_size <= 0:
+        return None
+    return (str(target.resolve()), st.st_dev, st.st_ino, DB_SCHEMA)
 
 
 def db_path() -> Path:
@@ -230,10 +249,25 @@ def _run_migrations(conn: sqlite3.Connection) -> None:
 def _open_connection(db_file: Path | str | None = None) -> sqlite3.Connection:
     target = Path(db_file) if db_file is not None else db_path()
     target.parent.mkdir(parents=True, exist_ok=True)
+    sig = _file_sig(target)
+    already_migrated = False
+    if sig is not None:
+        with _MIGRATED_LOCK:
+            already_migrated = sig in _MIGRATED_FILES
     conn = sqlite3.connect(str(target), timeout=30.0, isolation_level=None)
     try:
-        _apply_pragmas(conn)
-        _run_migrations(conn)
+        if already_migrated:
+            conn.execute("PRAGMA busy_timeout = 30000")
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA synchronous = NORMAL")
+            conn.row_factory = sqlite3.Row
+        else:
+            _apply_pragmas(conn)
+            _run_migrations(conn)
+            new_sig = _file_sig(target)
+            if new_sig is not None:
+                with _MIGRATED_LOCK:
+                    _MIGRATED_FILES.add(new_sig)
     except BaseException:
         try:
             conn.close()
@@ -2085,15 +2119,19 @@ def update_agent_action(
     status: str,
     result: dict[str, Any] | None = None,
     *,
+    session_id: str | None = None,
+    expected_status: str | None = None,
     db_file: Path | str | None = None,
 ) -> dict[str, Any] | None:
     """Update status (and optional result) of an action card inside ``agent_messages``."""
     with transaction(db_file) as conn:
         row = conn.execute(
-            "SELECT actions_json FROM agent_messages WHERE id = ?",
+            "SELECT session_id, actions_json FROM agent_messages WHERE id = ?",
             (int(message_id),),
         ).fetchone()
         if row is None:
+            return None
+        if session_id is not None and row["session_id"] != session_id:
             return None
         try:
             actions = json.loads(row["actions_json"] or "[]")
@@ -2104,6 +2142,8 @@ def update_agent_action(
         updated: dict[str, Any] | None = None
         for item in actions:
             if isinstance(item, dict) and item.get("id") == action_id:
+                if expected_status is not None and item.get("status") != expected_status:
+                    return None
                 item["status"] = status
                 if result is not None:
                     item["result"] = result

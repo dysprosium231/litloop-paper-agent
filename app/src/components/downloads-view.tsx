@@ -436,15 +436,50 @@ export function JobPane({ id, live, busy, onChanged, onStarted, onBack, onErrorA
 }) {
   const [job, setJob] = React.useState<DownloadJob | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  const [pollEpoch, setPollEpoch] = React.useState(0)
+  const wake = React.useCallback(() => setPollEpoch((n) => n + 1), [])
   const running = job?.state === "running"
   React.useEffect(() => {
     let alive = true
-    const load = () => downloadsApi.job(id).then((j) => { if (alive) { setJob(j); setError(null) } }).catch((e) => alive && setError(errorMessage(e)))
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const isActiveJob = (j: DownloadJob | null) =>
+      !j || j.state === "running" || j.state === "queued" || j.zotero?.state === "running"
+    const schedule = (ms: number) => {
+      if (!alive) return
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(load, ms)
+    }
+    const load = () => {
+      if (!alive) return
+      if (document.hidden) {
+        schedule(5000)
+        return
+      }
+      downloadsApi.job(id).then((j) => {
+        if (!alive) return
+        setJob(j)
+        setError(null)
+        if (isActiveJob(j)) {
+          schedule(j.state === "running" || j.zotero?.state === "running" ? 1500 : 5000)
+        }
+      }).catch((e) => {
+        if (!alive) return
+        setError(errorMessage(e))
+        schedule(5000)
+      })
+    }
+    const onVisibility = () => {
+      if (!document.hidden) load()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
     load()
-    const t = setInterval(load, 1500)
-    return () => { alive = false; clearInterval(t) }
-  }, [id])
-  const act = (f: () => Promise<unknown>) => f().then(onChanged).catch((e) => setError(errorMessage(e)))
+    return () => {
+      alive = false
+      if (timer !== null) clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [id, pollEpoch, live !== null])
+  const act = (f: () => Promise<unknown>) => f().then(() => { wake(); onChanged() }).catch((e) => setError(errorMessage(e)))
   // Skips and the cancel take a few seconds to land (the sources wind down): say so at once.
   const [skipping, setSkipping] = React.useState<Set<string>>(() => new Set())
   const [cancelling, setCancelling] = React.useState(false)
@@ -530,7 +565,7 @@ export function JobPane({ id, live, busy, onChanged, onStarted, onBack, onErrorA
         )}
         {job.state === "interrupted" && <p className="text-sm text-muted-foreground">下载任务未完成时应用已退出，可重试未完成项。</p>}
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {done > 0 && <ZoteroPanel job={job} onPushed={onChanged} onErrorAction={onErrorAction} />}
+        {done > 0 && <ZoteroPanel job={job} onPushed={() => { wake(); onChanged() }} onErrorAction={onErrorAction} />}
       </Card>
       {job.queues && job.queues.length > 0 && (
         <Card className="space-y-3 p-5">

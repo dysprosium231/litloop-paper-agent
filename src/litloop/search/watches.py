@@ -361,6 +361,8 @@ def merge_into_session(
             if isinstance(r, dict) and r.get("n") is not None
         }
         scored = bool(ratings_by_n)
+        if not scored and res.get("error"):
+            note = f"自动评分失败（{res['error']}），已以「中」并入筛选列表"
     elif score:
         note = "未配置内置 Agent 模型，已以「中」并入筛选列表"
     else:

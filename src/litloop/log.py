@@ -22,7 +22,7 @@ _recent: collections.deque[str] = collections.deque(maxlen=1000)
 _REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]{8,}", re.I), r"\1***"),
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "sk-***"),
-    (re.compile(r"((?:api_key|token|secret|password)\s*[=:]\s*)([^\s,;\"']{4,})", re.I), r"\1***"),
+    (re.compile(r"((?:x-api-key|api[_-]key|token|secret|password)\s*[=:]\s*)([^\s,;\"']{4,})", re.I), r"\1***"),
     (re.compile(r"(X-LitLoop-Token\s*:\s*)([^\s,;\"']+)", re.I), r"\1***"),
 )
 
@@ -32,6 +32,13 @@ def _redact_line(text: str) -> str:
     for pattern, repl in _REDACT_PATTERNS:
         out = pattern.sub(repl, out)
     return out
+
+
+class _RedactingFormatter(logging.Formatter):
+    """Formatter that redacts credentials across both messages and exception tracebacks."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return _redact_line(super().format(record))
 
 
 class _RedactFilter(logging.Filter):
@@ -118,7 +125,7 @@ def enable_file_logging(
             )
             handler.setLevel(logging.INFO)
             handler.setFormatter(
-                logging.Formatter(
+                _RedactingFormatter(
                     "%(asctime)s [%(levelname)s] [%(threadName)s] %(name)s: %(message)s",
                     "%Y-%m-%d %H:%M:%S",
                 )
@@ -140,9 +147,9 @@ def tail_file(limit: int = 500, path: Path | None = None) -> list[str]:
     try:
         if target.is_file():
             with target.open("r", encoding="utf-8", errors="replace") as fh:
-                lines = [ln.rstrip("\r\n") for ln in fh]
-            if lines:
-                return [_redact_line(ln) for ln in lines[-limit:]]
+                tail = collections.deque((ln.rstrip("\r\n") for ln in fh), maxlen=limit)
+            if tail:
+                return [_redact_line(ln) for ln in tail]
     except OSError:
         pass
     return recent(limit)
@@ -154,7 +161,7 @@ def get_logger() -> logging.Logger:
         _logger = logging.getLogger("litloop")
         if not _logger.handlers:
             handler = logging.StreamHandler(sys.stderr)
-            handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%H:%M:%S"))
+            handler.setFormatter(_RedactingFormatter("%(asctime)s [%(levelname)s] %(message)s", "%H:%M:%S"))
             handler.addFilter(_RedactFilter())
             _logger.addHandler(handler)
             _logger.setLevel(logging.INFO)
@@ -164,7 +171,7 @@ def get_logger() -> logging.Logger:
         if not any(isinstance(h, _RingHandler) for h in _logger.handlers):
             ring = _RingHandler()
             ring.setLevel(logging.INFO)
-            ring.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"))
+            ring.setFormatter(_RedactingFormatter("%(asctime)s [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S"))
             ring.addFilter(_RedactFilter())
             _logger.addHandler(ring)
     return _logger

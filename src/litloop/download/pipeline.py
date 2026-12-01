@@ -132,18 +132,17 @@ def _fetch_oa_pdf(doi: str, config: dict[str, Any]) -> str:
             candidate = str(loc.get("pdf_url") or "") or str(oa.get("oa_url") or "")
             if _looks_like_pdf_url(candidate):
                 pdf = candidate
-        elif resp.status_code not in _RETRYABLE_STATUS:
-            lookup_ok = True  # definitive negative (e.g. 404): cacheable
+        elif resp.status_code == 404:
+            lookup_ok = True  # definitive negative (404): cacheable
     except Exception:
         pass
 
-    if not lookup_ok:
+    if not lookup_ok and config.get("email"):
         # OpenAlex failed (timeout / 429 / 5xx) — Unpaywall mirrors the same
         # OA data on a different host; a transient hiccup must not lose the
-        # enrichment.
+        # enrichment. Unpaywall requires `email` (not OpenAlex's `mailto`).
         try:
-            unpay_params = dict(params)
-            unpay_params.pop("api_key", None)
+            unpay_params = {"email": str(config["email"])}
             resp2 = requests.get(
                 f"https://api.unpaywall.org/v2/{doi}",
                 params=unpay_params, timeout=(15, 20), proxies=proxies,
@@ -155,7 +154,7 @@ def _fetch_oa_pdf(doi: str, config: dict[str, Any]) -> str:
                 candidate = str(loc.get("url_for_pdf") or "")
                 if _looks_like_pdf_url(candidate):
                     pdf = candidate
-            elif resp2.status_code not in _RETRYABLE_STATUS:
+            elif resp2.status_code == 404:
                 lookup_ok = True
         except Exception:
             pass

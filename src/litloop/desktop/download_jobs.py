@@ -168,27 +168,33 @@ def local_files(dois: list[str] | set[str] | None = None) -> dict[str, str]:
     return {canonical_doi(d): found[k] for d in dois for k in same_paper(d) if k in found}
 
 
+def downloaded_and_queued_dois() -> tuple[set[str], set[str]]:
+    """Return ``(downloaded, queued)`` DOIs in a single scan of ``downloads/*.json``."""
+    downloaded = {k for d in local_files() for k in same_paper(d)}
+    queued: set[str] = set()
+    for p in jobs_dir().glob("*.json"):
+        try:
+            items = store.read_json(p).get("items", [])
+        except (OSError, ValueError):
+            continue
+        for i in items:
+            st = i.get("status")
+            if st == "done" and i.get("doi"):
+                downloaded.add(i["doi"])
+            elif st == "queued" and i.get("doi"):
+                queued.add(i["doi"])
+    return downloaded, queued
+
+
 def downloaded_dois() -> set[str]:
     """DOIs some job has already got, or whose PDF is already in the save folder:
     they are not offered again."""
-    got = {k for d in local_files() for k in same_paper(d)}
-    for p in jobs_dir().glob("*.json"):
-        try:
-            got |= {i["doi"] for i in store.read_json(p).get("items", []) if i.get("status") == "done"}
-        except (OSError, ValueError):
-            continue
-    return got
+    return downloaded_and_queued_dois()[0]
 
 
 def queued_dois() -> set[str]:
     """DOIs waiting in a long list's publisher queue: not offered again either."""
-    out: set[str] = set()
-    for p in jobs_dir().glob("*.json"):
-        try:
-            out |= {i["doi"] for i in store.read_json(p).get("items", []) if i.get("status") == "queued"}
-        except (OSError, ValueError):
-            continue
-    return out
+    return downloaded_and_queued_dois()[1]
 
 
 def start(papers: list[dict[str, Any]], title: str, session: str | None = None,
@@ -209,7 +215,9 @@ def start(papers: list[dict[str, Any]], title: str, session: str | None = None,
     if not items:
         raise ValueError("无法下载：没有带 DOI 的文献")
     # Already in the save folder: done at once, the engine is not asked again.
-    for it, f in ((it, local_files([it["doi"]]).get(it["doi"])) for it in items):
+    existing = local_files([it["doi"] for it in items])
+    for it in items:
+        f = existing.get(it["doi"])
         if f:
             it.update(status="done", source=LOCAL, file=f)
     if not _RUN_LOCK.acquire(blocking=False):

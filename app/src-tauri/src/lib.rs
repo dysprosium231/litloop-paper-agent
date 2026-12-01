@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -74,8 +75,10 @@ fn start_backend(
     }
     let python = resolve_python();
     let token = uuid::Uuid::new_v4().simple().to_string();
+    let parent_pid = std::process::id().to_string();
     let mut cmd = Command::new(&python);
-    cmd.args(["-m", "litloop.desktop.server", "--token", &token])
+    cmd.args(["-m", "litloop.desktop.server", "--parent-pid", &parent_pid])
+        .env("LITLOOP_TOKEN", &token)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
@@ -97,21 +100,57 @@ fn start_backend(
         }
         *guard = Some(child);
     }
-    let mut lines = BufReader::new(stdout).lines();
-    let first = lines.next();
-    // Keep reading (and dropping) whatever else it prints, so its stdout never fills up or breaks.
-    std::thread::spawn(move || for _ in lines {});
-    if stopping.load(Ordering::Acquire) {
-        if let Some(mut c) = child_slot.lock().unwrap().take() {
-            let _ = c.kill();
+    // Scan stdout lines for the JSON startup banner (ignoring any stray warning lines
+    // printed by third-party libraries) and keep draining stdout afterwards.
+    let (tx, rx) = mpsc::channel::<Option<u16>>();
+    std::thread::spawn(move || {
+        let mut sent = false;
+        for line in BufReader::new(stdout).lines() {
+            let Ok(text) = line else { break };
+            if !sent {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {
+                    let is_banner = v
+                        .get("litloop_app_server")
+                        .and_then(|x| x.as_u64())
+                        .is_some();
+                    if let Some(p) = v.get("port").and_then(|p| p.as_u64()).and_then(|p| u16::try_from(p).ok()) {
+                        if is_banner {
+                            let _ = tx.send(Some(p));
+                            sent = true;
+                        }
+                    }
+                }
+            }
         }
-        return Err("LitLoop 正在退出".into());
+        if !sent {
+            let _ = tx.send(None);
+        }
+    });
+
+    let mut port: Option<u16> = None;
+    let boot_deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        if stopping.load(Ordering::Acquire) {
+            if let Some(mut c) = child_slot.lock().unwrap().take() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            return Err("LitLoop 正在退出".into());
+        }
+        let now = Instant::now();
+        if now >= boot_deadline {
+            break;
+        }
+        let step = (boot_deadline - now).min(Duration::from_millis(100));
+        match rx.recv_timeout(step) {
+            Ok(found) => {
+                port = found;
+                break;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
     }
-    let port = first
-        .and_then(|l| l.ok())
-        .and_then(|l| serde_json::from_str::<serde_json::Value>(&l).ok())
-        .and_then(|v| v.get("port").and_then(|p| p.as_u64()))
-        .and_then(|p| u16::try_from(p).ok());
     match port {
         Some(port) => {
             // Confirm uvicorn is actually listening on 127.0.0.1:port before waking the UI.
@@ -138,6 +177,7 @@ fn start_backend(
         None => {
             if let Some(mut c) = child_slot.lock().unwrap().take() {
                 let _ = c.kill();
+                let _ = c.wait();
             }
             Err(format!(
                 "LitLoop 后台（{python}）没有报告端口；请确认已安装 LitLoop，或用 LITLOOP_PYTHON 指定 Python"
@@ -194,6 +234,7 @@ pub fn run() {
             backend.stopping.store(true, Ordering::Release);
             if let Some(mut child) = backend.child.lock().unwrap().take() {
                 let _ = child.kill();
+                let _ = child.wait();
             }
         }
     });

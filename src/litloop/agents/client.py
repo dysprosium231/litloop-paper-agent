@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -153,12 +154,19 @@ _MODEL_PRICING: dict[str, tuple[str, float, float]] = {
     "qwen-plus": ("CNY", 0.8, 2.0),
     "qwen-turbo": ("CNY", 0.3, 0.6),
     "qwen-max": ("CNY", 2.4, 9.6),
+    "moonshot-v1-8k": ("CNY", 2.0, 10.0),
+    "moonshot-v1-32k": ("CNY", 5.0, 20.0),
     "glm-4-flash": ("CNY", 0.0, 0.0),
     "glm-4-plus": ("CNY", 5.0, 5.0),
+    "deepseek-ai/DeepSeek-V3": ("CNY", 2.0, 8.0),
+    "deepseek-ai/DeepSeek-R1": ("CNY", 4.0, 16.0),
     "gpt-4.1": ("USD", 2.0, 8.0),
     "gpt-4.1-mini": ("USD", 0.4, 1.6),
     "claude-sonnet-4-5": ("USD", 3.0, 15.0),
     "claude-haiku-4-5": ("USD", 0.8, 4.0),
+    "deepseek/deepseek-chat-v3-0324": ("USD", 0.27, 1.1),
+    "anthropic/claude-sonnet-4": ("USD", 3.0, 15.0),
+    "openai/gpt-4.1-mini": ("USD", 0.4, 1.6),
 }
 
 
@@ -336,7 +344,8 @@ def _payload(cfg: dict[str, str], messages: list[dict[str, Any]], tools: list[di
                                        "parameters": t.get("parameters") or {"type": "object", "properties": {}}}}
                          for t in tools]
     if effort in ("low", "medium", "high"):
-        is_deepseek = "deepseek.com" in cfg["base_url"].lower() or cfg["model"].lower().startswith("deepseek-")
+        host = (urlparse(cfg["base_url"]).hostname or "").lower()
+        is_deepseek = host == "deepseek.com" or host.endswith(".deepseek.com")
         if is_deepseek:
             body["thinking"] = {"type": "enabled"}
         else:
@@ -728,6 +737,23 @@ def _curl_http_status(header_path: Path) -> int:
     return status
 
 
+class StreamCancelled(RuntimeError):
+    """Raised when a streaming model request is cancelled by the caller."""
+
+
+def _cancellable_lines(
+    lines: Iterable[str],
+    cancel_event: threading.Event | None,
+    on_cancel: Callable[[], None] | None = None,
+) -> Iterable[str]:
+    for line in lines:
+        if cancel_event is not None and cancel_event.is_set():
+            if on_cancel is not None:
+                on_cancel()
+            raise StreamCancelled("stream cancelled")
+        yield line
+
+
 def _post_stream_curl(
     cfg: dict[str, str],
     url: str,
@@ -737,6 +763,7 @@ def _post_stream_curl(
     timeout: float,
     on_delta: Callable[[str], None] | None,
     on_reasoning: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     curl = _curl_bin()
     if not curl:
@@ -778,8 +805,24 @@ def _post_stream_curl(
         proc.stdin.write("\n".join(cfg_lines))
         proc.stdin.close()
 
+        def _kill_proc() -> None:
+            try:
+                proc.terminate()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=1.0)
+            except Exception:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+
         first_non_empty = ""
         for line in proc.stdout:
+            if cancel_event is not None and cancel_event.is_set():
+                _kill_proc()
+                raise StreamCancelled("stream cancelled")
             if line.strip():
                 first_non_empty = line
                 break
@@ -807,7 +850,11 @@ def _post_stream_curl(
                 on_delta(res["text"])
             return res
 
-        lines = itertools.chain([first_non_empty] if first_non_empty else [], proc.stdout)
+        lines = _cancellable_lines(
+            itertools.chain([first_non_empty] if first_non_empty else [], proc.stdout),
+            cancel_event,
+            on_cancel=_kill_proc,
+        )
         res = _parse_sse_lines(cfg, lines, on_delta, on_reasoning=on_reasoning)
         stderr_out = proc.stderr.read()
         rc = proc.wait()
@@ -833,9 +880,15 @@ def _post_stream_once(
     timeout: float,
     on_delta: Callable[[str], None] | None,
     on_reasoning: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
+    if cancel_event is not None and cancel_event.is_set():
+        raise StreamCancelled("stream cancelled")
     if host and host in _CURL_HOSTS and _curl_bin():
-        return _post_stream_curl(cfg, url, req_headers, body, proxy_url, timeout, on_delta, on_reasoning=on_reasoning)
+        return _post_stream_curl(
+            cfg, url, req_headers, body, proxy_url, timeout, on_delta,
+            on_reasoning=on_reasoning, cancel_event=cancel_event,
+        )
     conn_timeout = min(6.0, float(timeout)) if timeout else 6.0
     try:
         resp = requests.post(
@@ -847,12 +900,19 @@ def _post_stream_once(
             stream=True,
         )
     except (requests.Timeout, requests.ConnectionError):
+        if cancel_event is not None and cancel_event.is_set():
+            raise StreamCancelled("stream cancelled")
         if host and host not in _LOCAL_HOSTS and _curl_bin():
-            res = _post_stream_curl(cfg, url, req_headers, body, proxy_url, timeout, on_delta, on_reasoning=on_reasoning)
+            res = _post_stream_curl(
+                cfg, url, req_headers, body, proxy_url, timeout, on_delta,
+                on_reasoning=on_reasoning, cancel_event=cancel_event,
+            )
             _CURL_HOSTS.add(host)
             return res
         raise
     with resp:
+        if cancel_event is not None and cancel_event.is_set():
+            raise StreamCancelled("stream cancelled")
         if resp.status_code >= 400:
             detail = (resp.text or "").strip().replace("\n", " ")[:300] or str(resp.reason or "")
             if resp.status_code in _RETRY_STATUS_CODES:
@@ -868,7 +928,12 @@ def _post_stream_once(
                 on_delta(res["text"])
             return res
         resp.encoding = resp.encoding or "utf-8"
-        return _parse_sse_lines(cfg, resp.iter_lines(decode_unicode=True), on_delta, on_reasoning=on_reasoning)
+        lines = _cancellable_lines(
+            resp.iter_lines(decode_unicode=True),
+            cancel_event,
+            on_cancel=getattr(resp, "close", None),
+        )
+        return _parse_sse_lines(cfg, lines, on_delta, on_reasoning=on_reasoning)
 
 
 def _post_stream(
@@ -880,18 +945,22 @@ def _post_stream(
     timeout: float,
     on_delta: Callable[[str], None] | None,
     on_reasoning: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     host = (urlparse(url).hostname or "").lower()
     proxy_url = "" if host in _LOCAL_HOSTS else select_proxy_for_url(url, config)
     proxies = {} if host in _LOCAL_HOSTS else proxy_dict(proxy_url)
     req_headers = {**headers, "User-Agent": user_agent()}
     for attempt in range(_MAX_RETRIES + 1):
+        if cancel_event is not None and cancel_event.is_set():
+            raise StreamCancelled("stream cancelled")
         try:
             return _post_stream_once(
-                cfg, url, req_headers, body, proxy_url, proxies, host, timeout, on_delta, on_reasoning=on_reasoning
+                cfg, url, req_headers, body, proxy_url, proxies, host, timeout, on_delta,
+                on_reasoning=on_reasoning, cancel_event=cancel_event,
             )
         except _RetryableHTTPError as exc:
-            if attempt >= _MAX_RETRIES:
+            if attempt >= _MAX_RETRIES or (cancel_event is not None and cancel_event.is_set()):
                 raise RuntimeError(str(exc)) from exc
             _sleep(_retry_delay(attempt, exc.retry_after))
     raise RuntimeError("unreachable")
@@ -909,6 +978,7 @@ def chat_stream(
     reasoning_effort: str | None = None,
     on_delta: Callable[[str], None] | None = None,
     on_reasoning: Callable[[str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Streaming round trip over OpenAI or Anthropic SSE, returning the same shape as ``chat()``."""
     cfg = model_config(config, task=task)
@@ -926,7 +996,10 @@ def chat_stream(
     body["stream"] = True
     if cfg["protocol"] == "openai":
         body["stream_options"] = {"include_usage": True}
-    return _post_stream(cfg, _endpoint(cfg), _headers(cfg), body, config or {}, timeout, on_delta, on_reasoning=on_reasoning)
+    return _post_stream(
+        cfg, _endpoint(cfg), _headers(cfg), body, config or {}, timeout, on_delta,
+        on_reasoning=on_reasoning, cancel_event=cancel_event,
+    )
 
 
 _PING_TOOL = {

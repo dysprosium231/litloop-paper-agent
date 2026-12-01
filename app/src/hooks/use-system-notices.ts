@@ -81,12 +81,23 @@ export function useSystemNotices() {
       const topics = r.checked.filter((w) => w.new > 0).map((w) => w.question).filter(Boolean)
       notify("追踪有新文献", `${r.new_total} 篇新文献` + (topics.length ? `：${topics.slice(0, 2).join("、")}` : ""))
     }
-    poll()
-    pollRounds()
-    pollWatches()
-    const t = setInterval(poll, 3000)
-    const r = setInterval(pollRounds, 3000)
-    return () => { stopped = true; clearInterval(t); clearInterval(r) }
+    const tick = () => {
+      if (document.hidden) return
+      void poll()
+      void pollRounds()
+    }
+    const onVisibility = () => {
+      if (!document.hidden) tick()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    tick()
+    void pollWatches()
+    const t = setInterval(tick, 3000)
+    return () => {
+      stopped = true
+      clearInterval(t)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [])
 }
 

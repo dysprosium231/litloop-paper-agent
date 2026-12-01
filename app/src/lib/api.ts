@@ -909,7 +909,7 @@ export interface AgentActionCard {
   title: string
   summary: string
   params: Record<string, unknown>
-  status: "pending" | "confirmed" | "cancelled" | "failed"
+  status: "pending" | "running" | "confirmed" | "cancelled" | "failed"
   result?: Record<string, unknown> | null
 }
 

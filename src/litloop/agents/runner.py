@@ -592,6 +592,8 @@ def run_builtin_search(
         )
         _merge_cost(usage_by_model, score_res.get("usage"))
         cancelled = bool(score_res.get("cancelled"))
+        if not score_res.get("ratings") and score_res.get("error") and not cancelled:
+            raise RuntimeError(f"模型评分失败：{score_res['error']}")
         summary = _format_summary(
             "快速查找",
             int(last_saved.get("total") or len(score_res.get("ratings") or [])),
@@ -722,6 +724,8 @@ def run_builtin_search(
         if score_res.get("cancelled") or (stop_event and stop_event.is_set()):
             cancelled = True
             break
+        if not score_res.get("ratings") and score_res.get("error"):
+            raise RuntimeError(f"模型评分失败：{score_res['error']}")
         if batches_limit > 0 and batch_idx >= batches_limit:
             break
         if batch_res.get("stop_suggested"):
@@ -833,6 +837,8 @@ def run_builtin_resume(
         if score_res.get("cancelled") or (stop_event and stop_event.is_set()):
             cancelled = True
             break
+        if not score_res.get("ratings") and score_res.get("error"):
+            raise RuntimeError(f"模型评分失败：{score_res['error']}")
 
     summary = _format_summary(
         "深度检索续跑",

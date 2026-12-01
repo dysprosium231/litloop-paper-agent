@@ -10,6 +10,7 @@ import uuid
 from typing import Any, Iterator
 
 from .. import db
+from ..log import get_logger
 from ..terms import glossary
 from . import runner
 from .client import PROVIDER_PRESETS, chat_stream, estimate_cost, model_config
@@ -863,6 +864,7 @@ def _stream_round(
     system: str,
 ) -> Iterator[tuple[str, Any]]:
     q: queue.Queue[tuple[str, Any]] = queue.Queue()
+    cancel_event = threading.Event()
 
     def _run() -> None:
         try:
@@ -871,32 +873,42 @@ def _stream_round(
                 "system": system,
                 "max_tokens": 2048,
                 "timeout": 120,
-                "on_delta": lambda chunk: q.put(("delta", chunk)),
+                "on_delta": lambda chunk: None if cancel_event.is_set() else q.put(("delta", chunk)),
             }
             try:
                 sig = inspect.signature(chat_stream)
-                if "on_reasoning" in sig.parameters or any(
+                has_varkw = any(
                     p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-                ):
-                    stream_kwargs["on_reasoning"] = lambda r: q.put(("reasoning", r))
+                )
+                if "on_reasoning" in sig.parameters or has_varkw:
+                    stream_kwargs["on_reasoning"] = (
+                        lambda r: None if cancel_event.is_set() else q.put(("reasoning", r))
+                    )
+                if "cancel_event" in sig.parameters or has_varkw:
+                    stream_kwargs["cancel_event"] = cancel_event
             except (TypeError, ValueError):
                 pass
             reply = chat_stream(messages, CHAT_TOOLS, **stream_kwargs)
-            q.put(("reply", reply))
+            if not cancel_event.is_set():
+                q.put(("reply", reply))
         except Exception as exc:
-            q.put(("error", exc))
+            if not cancel_event.is_set():
+                q.put(("error", exc))
 
     t = threading.Thread(target=_run, daemon=True)
     t.start()
-    while True:
-        kind, payload = q.get()
-        if kind in ("delta", "reasoning"):
-            yield (kind, payload)
-        elif kind == "reply":
-            yield ("reply", payload)
-            break
-        elif kind == "error":
-            raise payload
+    try:
+        while True:
+            kind, payload = q.get()
+            if kind in ("delta", "reasoning"):
+                yield (kind, payload)
+            elif kind == "reply":
+                yield ("reply", payload)
+                break
+            elif kind == "error":
+                raise payload
+    finally:
+        cancel_event.set()
 
 
 def stream_chat_turn(
@@ -927,17 +939,21 @@ def stream_chat_turn(
         system = _SYSTEM_PROMPT + (f"\n\n{ctx_block}" if ctx_block else "")
 
         full_text_parts: list[str] = []
+        current_round_deltas: list[str] = []
         pending_actions: list[dict[str, Any]] = []
         usage_by_model: dict[str, dict[str, int]] = {}
+        persisted = False
 
         for step in range(1, _MAX_TOOL_ROUNDS + 1):
             reply: dict[str, Any] | None = None
+            current_round_deltas = []
             for ev_kind, ev_val in _stream_round(
                 runner._messages_for(protocol, transcript),
                 config=config,
                 system=system,
             ):
                 if ev_kind == "delta":
+                    current_round_deltas.append(str(ev_val))
                     yield {"type": "delta", "text": ev_val}
                 elif ev_kind == "reasoning":
                     yield {"type": "reasoning", "text": ev_val}
@@ -945,6 +961,7 @@ def stream_chat_turn(
                     reply = ev_val
 
             assert reply is not None
+            current_round_deltas = []
             runner._accumulate_usage(usage_by_model, model_name, reply.get("usage"))
             round_text = reply.get("text") or ""
             if round_text:
@@ -997,7 +1014,23 @@ def stream_chat_turn(
             actions=pending_actions,
             usage=usage_summary,
         )
+        persisted = True
         yield {"type": "done", "message": assistant_msg}
+    except GeneratorExit:
+        partial_text = "".join(full_text_parts) + "".join(current_round_deltas)
+        if not persisted and (partial_text.strip() or pending_actions):
+            content = f"{partial_text}\n\n（已停止生成）" if partial_text.strip() else "（已停止生成）"
+            try:
+                db.add_agent_message(
+                    session_id,
+                    "assistant",
+                    content,
+                    actions=pending_actions,
+                    usage=estimate_cost(usage_by_model) if usage_by_model else None,
+                )
+            except Exception as exc:
+                get_logger().debug("persist stopped chat turn failed: %s", exc)
+        raise
     except Exception as exc:
         yield {"type": "error", "error": str(exc)}
 
@@ -1022,6 +1055,12 @@ def execute_action(
         raise ValueError(f"未找到动作：{action_id}")
     if action.get("status") != "pending":
         raise ValueError(f"动作状态为 {action.get('status')}，无法执行")
+
+    claimed = db.update_agent_action(
+        message_id, action_id, "running", session_id=session_id, expected_status="pending"
+    )
+    if claimed is None:
+        raise ValueError("动作已被执行、取消或正在执行中，无法重复执行")
 
     params = {**(action.get("params") or {}), **(edited_params or {})}
     kind = str(action.get("kind") or "")
@@ -1124,9 +1163,18 @@ def execute_action(
         else:
             raise ValueError(f"未知动作类型：{kind}")
     except Exception as exc:
-        updated = db.update_agent_action(message_id, action_id, "failed", {"error": str(exc)})
+        updated = db.update_agent_action(
+            message_id, action_id, "failed", {"error": str(exc)}, session_id=session_id
+        )
         return {"ok": False, "action": updated, "result": None, "error": str(exc)}
+    except BaseException as exc:
+        db.update_agent_action(
+            message_id, action_id, "failed", {"error": f"{type(exc).__name__}: {exc}"}, session_id=session_id
+        )
+        raise
 
     stored_result = result if isinstance(result, dict) else {"value": result}
-    updated = db.update_agent_action(message_id, action_id, "confirmed", stored_result)
+    updated = db.update_agent_action(
+        message_id, action_id, "confirmed", stored_result, session_id=session_id
+    )
     return {"ok": True, "action": updated, "result": result, "error": None}
