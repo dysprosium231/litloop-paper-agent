@@ -177,7 +177,7 @@ def _load_cookies(config: dict[str, Any]) -> requests.cookies.RequestsCookieJar:
     return jar
 
 
-def session_status(config: dict[str, Any]) -> str:
+def session_status(config: dict[str, Any], *, timeout: float | tuple[float, float] = 15) -> str:
     """Classify the WebVPN session: ``none`` | ``valid`` | ``expired`` | ``unreachable``.
 
     ``none``: no cookies or no base configured (fresh user — never auto-login).
@@ -201,7 +201,7 @@ def session_status(config: dict[str, Any]) -> str:
         s = requests.Session()
         s.trust_env = False
         s.cookies.update(jar)
-        resp = s.get(test_url, timeout=15, allow_redirects=True,
+        resp = s.get(test_url, timeout=timeout, allow_redirects=True,
                      headers={"User-Agent": USER_AGENT})
         if "cas" in resp.url.lower() or "login" in resp.url.lower():
             return "expired"

@@ -39,12 +39,12 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "label": "DeepSeek",
         "protocol": "openai",
         "base_url": "https://api.deepseek.com/v1",
-        "model": "deepseek-chat",
-        "plan_model": "deepseek-chat",
-        "rate_model": "deepseek-chat",
-        "extra_models": ["deepseek-reasoner"],
+        "model": "deepseek-flash",
+        "plan_model": "deepseek-v4-pro",
+        "rate_model": "deepseek-flash",
+        "extra_models": ["deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner"],
         "needs_key": True,
-        "note": "国内直连稳定，性价比高；需深度推理时可在下方开启思考等级",
+        "note": "国内直连稳定，性价比高；默认 Flash 兼顾速度，规划用 V4-Pro，下方可调思考等级",
         "link": "https://platform.deepseek.com/api_keys",
     },
     {
@@ -150,6 +150,8 @@ _PRESET_BY_ID: dict[str, dict[str, Any]] = {p["id"]: p for p in PROVIDER_PRESETS
 
 # Reference pricing per 1M tokens: (currency, input_price_per_1m, output_price_per_1m).
 _MODEL_PRICING: dict[str, tuple[str, float, float]] = {
+    "deepseek-flash": ("CNY", 2.0, 8.0),
+    "deepseek-v4-pro": ("CNY", 9.0, 27.0),
     "deepseek-chat": ("CNY", 2.0, 8.0),
     "deepseek-reasoner": ("CNY", 4.0, 16.0),
     "qwen-plus": ("CNY", 0.8, 2.0),
@@ -344,14 +346,18 @@ def _payload(cfg: dict[str, str], messages: list[dict[str, Any]], tools: list[di
                           "function": {"name": t["name"], "description": t.get("description", ""),
                                        "parameters": t.get("parameters") or {"type": "object", "properties": {}}}}
                          for t in tools]
+    host = (urlparse(cfg["base_url"]).hostname or "").lower()
+    is_deepseek = host == "deepseek.com" or host.endswith(".deepseek.com")
     if effort in ("low", "medium", "high"):
-        host = (urlparse(cfg["base_url"]).hostname or "").lower()
-        is_deepseek = host == "deepseek.com" or host.endswith(".deepseek.com")
         if is_deepseek:
             body["thinking"] = {"type": "enabled"}
+            body["reasoning_effort"] = effort
         else:
             body["reasoning_effort"] = effort
         body["max_tokens"] = max(max_tokens, 4096)
+    elif is_deepseek:
+        # DeepSeek V4 defaults to thinking=enabled (high); explicitly disable when effort is off (e.g. batch rating).
+        body["thinking"] = {"type": "disabled"}
     return body
 
 

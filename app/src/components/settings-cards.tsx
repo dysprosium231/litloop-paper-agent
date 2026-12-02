@@ -277,15 +277,33 @@ export function SchoolAuthCard({
   const [selecting, setSelecting] = React.useState<string | null>(null)
   const [status, setStatus] = React.useState<SchoolStatus | null>(null)
   const [checking, setChecking] = React.useState(false)
+  const [savingCustom, setSavingCustom] = React.useState(false)
   const [loggingIn, setLoggingIn] = React.useState(false)
-  const [feedback, setFeedback] = React.useState<{ ok: boolean; text: string } | null>(null)
+  const [feedback, setFeedback] = React.useState<{ tone: "info" | "ok" | "warn" | "error"; text: string } | null>(null)
 
   const currentSchool = String(fields.find((f) => f.key === "vpnsci_school")?.value ?? "").trim()
   const webvpnEnabled = Boolean(fields.find((f) => f.key === "vpnsci_enabled")?.value)
 
   const refreshStatus = React.useCallback((validate = false) => {
     setChecking(validate)
-    settingsApi.schoolStatus(validate).then(setStatus).catch(() => {}).finally(() => setChecking(false))
+    if (validate) {
+      setFeedback({ tone: "info", text: "正在连接学校网关检测登录状态…" })
+    }
+    settingsApi.schoolStatus(validate).then((res) => {
+      setStatus(res)
+      if (validate && res.message) {
+        const tone = res.session_state === "valid"
+          ? "ok"
+          : res.session_state === "unreachable"
+            ? "warn"
+            : "error"
+        setFeedback({ tone, text: res.message })
+      }
+    }).catch((e) => {
+      if (validate) {
+        setFeedback({ tone: "error", text: errorMessage(e) })
+      }
+    }).finally(() => setChecking(false))
   }, [])
 
   React.useEffect(() => {
@@ -317,12 +335,29 @@ export function SchoolAuthCard({
     try {
       const res = await settingsApi.selectSchool(name)
       res.fields.forEach(onFieldUpdated)
-      setFeedback({ ok: true, text: `已选择「${res.school}」（${res.host}）并开启 WebVPN` })
+      setFeedback({ tone: "ok", text: `已选择「${res.school}」（${res.host}）并开启 WebVPN` })
       refreshStatus(false)
     } catch (e) {
-      setFeedback({ ok: false, text: errorMessage(e) })
+      setFeedback({ tone: "error", text: errorMessage(e) })
     } finally {
       setSelecting(null)
+    }
+  }
+
+  const saveCustomSchool = async () => {
+    const val = query.trim()
+    if (!val) return
+    setSavingCustom(true)
+    setFeedback(null)
+    try {
+      const updated = await settingsApi.save("vpnsci_school", val)
+      onFieldUpdated(updated)
+      setFeedback({ tone: "ok", text: `已保存自定义学校名称 / 代号「${val}」` })
+      refreshStatus(false)
+    } catch (e) {
+      setFeedback({ tone: "error", text: errorMessage(e) })
+    } finally {
+      setSavingCustom(false)
     }
   }
 
@@ -331,14 +366,17 @@ export function SchoolAuthCard({
     setFeedback(null)
     try {
       const res = await settingsApi.schoolLogin()
-      setFeedback({ ok: res.ok, text: res.message })
+      setFeedback({ tone: res.ok ? "ok" : "error", text: res.message })
       refreshStatus(res.ok)
     } catch (e) {
-      setFeedback({ ok: false, text: errorMessage(e) })
+      setFeedback({ tone: "error", text: errorMessage(e) })
     } finally {
       setLoggingIn(false)
     }
   }
+
+  const trimmedQuery = query.trim()
+  const exactMatch = Boolean(trimmedQuery && schools.some((s) => s.name === trimmedQuery))
 
   return (
     <Card className="space-y-4 p-5">
@@ -351,7 +389,7 @@ export function SchoolAuthCard({
           <span className="text-xs text-muted-foreground">已收录 {totalSchools || "100+"} 所支持 WebVPN 的高校</span>
         </div>
         <p className="text-xs text-muted-foreground">
-          搜索并点击你的学校即可自动填好网关并开启 WebVPN；若当前不在校园网，可点击「立即弹窗登录」提前保存登录 Cookie。
+          搜索并点击你的学校即可自动填好网关并开启 WebVPN（也可直接输入自定义学校名或代号保存）；若当前不在校园网，可点击「立即弹窗登录」提前保存登录 Cookie。
         </p>
       </div>
 
@@ -361,7 +399,7 @@ export function SchoolAuthCard({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索学校名、省份或网关域名（如：北航、北京、清华大学）"
+            placeholder="搜索学校名称/简称、省份或网关域名（如：北航、北京、清华大学），或输入自定义代号"
             className="h-9 pl-8"
           />
         </div>
@@ -371,39 +409,57 @@ export function SchoolAuthCard({
               <LoaderIcon className="size-3.5 animate-spin" />正在加载高校列表…
             </div>
           ) : schools.length === 0 ? (
-            <div className="px-3 py-3 text-muted-foreground">未找到匹配高校；可在下方「学校名称 / 代号」手动输入</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-muted-foreground">
+              <span>未找到匹配高校</span>
+              {trimmedQuery && (
+                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" disabled={savingCustom} onClick={() => void saveCustomSchool()}>
+                  {savingCustom && <LoaderIcon className="mr-1.5 size-3 animate-spin" />}
+                  使用「{trimmedQuery}」作为自定义学校名称 / 代号
+                </Button>
+              )}
+            </div>
           ) : (
-            schools.map((s) => {
-              const active = currentSchool === s.name
-              const busy = selecting === s.name
-              return (
-                <button
-                  key={`${s.province}-${s.name}`}
-                  type="button"
-                  disabled={Boolean(selecting)}
-                  onClick={() => void pickSchool(s.name)}
-                  className={cn(
-                    "flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-accent/60",
-                    active && "bg-primary/10 font-medium",
-                  )}
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-foreground">{s.name}</span>
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{s.province}</span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
-                    <span className="max-w-44 truncate font-mono">{s.host.replace(/^https?:\/\//, "")}</span>
-                    {busy ? (
-                      <LoaderIcon className="size-3.5 animate-spin" />
-                    ) : active ? (
-                      <span className="text-primary">当前已选</span>
-                    ) : (
-                      <span className="text-primary">选择</span>
+            <>
+              {schools.map((s) => {
+                const active = currentSchool === s.name
+                const busy = selecting === s.name
+                return (
+                  <button
+                    key={`${s.province}-${s.name}`}
+                    type="button"
+                    disabled={Boolean(selecting)}
+                    onClick={() => void pickSchool(s.name)}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-accent/60",
+                      active && "bg-primary/10 font-medium",
                     )}
-                  </div>
-                </button>
-              )
-            })
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-foreground">{s.name}</span>
+                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{s.province}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
+                      <span className="max-w-44 truncate font-mono">{s.host.replace(/^https?:\/\//, "")}</span>
+                      {busy ? (
+                        <LoaderIcon className="size-3.5 animate-spin" />
+                      ) : active ? (
+                        <span className="text-primary">当前已选</span>
+                      ) : (
+                        <span className="text-primary">选择</span>
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+              {trimmedQuery && !exactMatch && (
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-muted/20 px-3 py-2 text-muted-foreground">
+                  <span>列表中没有你的学校？</span>
+                  <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-primary" disabled={savingCustom} onClick={() => void saveCustomSchool()}>
+                    使用「{trimmedQuery}」作为自定义学校名称 / 代号
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -414,9 +470,17 @@ export function SchoolAuthCard({
             <span className="font-medium text-foreground">
               {status?.school || currentSchool || "尚未选择高校"}
             </span>
-            {status?.session_valid === true ? (
+            {status?.session_state === "valid" || status?.session_valid === true ? (
               <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-400">
                 会话有效
+              </span>
+            ) : status?.session_state === "expired" ? (
+              <span className="rounded bg-destructive/15 px-1.5 py-0.5 font-medium text-destructive">
+                登录已过期
+              </span>
+            ) : status?.session_state === "unreachable" ? (
+              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-700 dark:text-amber-300">
+                网关超时
               </span>
             ) : status?.has_cookies ? (
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">
@@ -427,7 +491,7 @@ export function SchoolAuthCard({
             )}
           </div>
           <div className="truncate font-mono text-[11px] text-muted-foreground">
-            {status?.base_url || "请先在上方选择高校或填写学校代号"}
+            {status?.base_url || "请先在上方搜索选择高校或保存自定义代号"}
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -454,7 +518,16 @@ export function SchoolAuthCard({
       </div>
 
       {feedback && (
-        <p className={cn("text-xs", feedback.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+        <p className={cn(
+          "text-xs",
+          feedback.tone === "ok"
+            ? "text-emerald-600 dark:text-emerald-400"
+            : feedback.tone === "warn"
+              ? "text-amber-700 dark:text-amber-300"
+              : feedback.tone === "info"
+                ? "text-muted-foreground"
+                : "text-destructive",
+        )}>
           {feedback.text}
         </p>
       )}
@@ -547,24 +620,34 @@ export function ZoteroSetupCard({ onInstalled }: { onInstalled?: () => void }) {
     }
   }
 
+  const checking = loading && overview === null
   const mcpReady = Boolean(overview?.mcp)
   const zoteroRunning = Boolean(overview?.running)
 
   return (
     <Card className="space-y-3 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-medium">Zotero 7 快速配置</div>
-        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => void refresh()} disabled={loading}>
-          {loading ? <LoaderIcon className="mr-1 size-3 animate-spin" /> : <RefreshCwIcon className="mr-1 size-3" />}
-          刷新状态
-        </Button>
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-medium">Zotero 7 快速配置</div>
+          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => void refresh()} disabled={loading}>
+            {loading ? <LoaderIcon className="mr-1 size-3 animate-spin" /> : <RefreshCwIcon className="mr-1 size-3" />}
+            刷新状态
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          使用前请先打开本机 Zotero 7 客户端，再依次完成组件检测与本地写入授权。
+        </p>
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-2 rounded-lg border bg-muted/25 p-3.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium text-foreground">1. 桥接组件（zotero-mcp）</span>
-            {mcpReady ? (
+            {checking ? (
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <LoaderIcon className="size-3.5 animate-spin" />检测中…
+              </span>
+            ) : mcpReady ? (
               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2Icon className="size-3.5" />已就绪
               </span>
@@ -575,11 +658,13 @@ export function ZoteroSetupCard({ onInstalled }: { onInstalled?: () => void }) {
             )}
           </div>
           <p className="leading-relaxed text-muted-foreground">
-            {mcpReady
-              ? "已自动探测到可用的 zotero-mcp 环境，无需手动填写 Python 路径。"
-              : "推送文献与读取分类需要 zotero-mcp；支持一键隔离安装，不影响系统环境。"}
+            {checking
+              ? "正在检测本机 zotero-mcp 环境…"
+              : mcpReady
+                ? "已自动探测到可用的 zotero-mcp 环境，无需手动填写 Python 路径。"
+                : "推送文献与读取分类需要 zotero-mcp；支持一键隔离安装，不影响系统环境。"}
           </p>
-          {!mcpReady && (
+          {!checking && !mcpReady && (
             <Button type="button" size="sm" disabled={installing} onClick={() => void installMcp(false)}>
               {installing && <LoaderIcon className="mr-1.5 size-3.5 animate-spin" />}
               {installing ? "正在安装 zotero-mcp…" : "一键安装 zotero-mcp（约 20 MB）"}
@@ -614,7 +699,11 @@ export function ZoteroSetupCard({ onInstalled }: { onInstalled?: () => void }) {
         <div className="space-y-2 rounded-lg border bg-muted/25 p-3.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium text-foreground">2. 本地写入授权（免 API Key）</span>
-            {mode === "local" ? (
+            {checking ? (
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <LoaderIcon className="size-3.5 animate-spin" />检测中…
+              </span>
+            ) : mode === "local" ? (
               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                 <ShieldCheckIcon className="size-3.5" />已授权本地写入
               </span>
@@ -623,11 +712,13 @@ export function ZoteroSetupCard({ onInstalled }: { onInstalled?: () => void }) {
             )}
           </div>
           <p className="leading-relaxed text-muted-foreground">
-            {mode === "local"
-              ? "已开启本地写入模式，无需申请 Zotero Web API Key 即可直接归档文献与 PDF。"
-              : "推荐打开本机 Zotero 7 后点下方按钮授权，比 Web API 更快且免填 API Key。"}
+            {checking
+              ? "正在检测 Zotero 7 运行状态与本地写入权限…"
+              : mode === "local"
+                ? "已开启本地写入模式，无需申请 Zotero Web API Key 即可直接归档文献与 PDF。"
+                : "推荐打开本机 Zotero 7 后点下方按钮授权，比 Web API 更快且免填 API Key。"}
           </p>
-          {mode !== "local" && (
+          {!checking && mode !== "local" && (
             <Button
               type="button"
               size="sm"

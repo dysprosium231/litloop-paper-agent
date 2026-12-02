@@ -937,19 +937,49 @@ def create_app(token: str) -> FastAPI:
 
         cfg = _config.load_config()
         enabled = bool(cfg.get("vpnsci_enabled"))
+        is_campus = bool(cfg.get("is_campus_network"))
         school = str(cfg.get("vpnsci_school") or "").strip()
         base_url = str(vpnsci._get_webvpn_base(cfg) or "").strip()
         cookie_path = vpnsci.vpnsci_cookie_path(cfg)
         cookies = CookieStore(cookie_path).load()
         has_cookies = bool(cookies)
         session_valid: bool | None = None
-        if validate and enabled and has_cookies and base_url:
-            try:
-                session_valid = bool(vpnsci._validate_session(cfg))
-            except Exception as exc:
-                from ..log import get_logger
-                get_logger().debug("validate school session failed: %s", exc)
-                session_valid = False
+        session_state = "unchecked"
+        message = ""
+        if validate:
+            if not enabled:
+                session_state = "none"
+                message = "尚未开启 WebVPN 开关"
+            elif not base_url:
+                session_state = "none"
+                message = "尚未选择高校或填写网关地址"
+            elif not has_cookies:
+                session_state = "none"
+                message = "尚未保存登录 Cookie，请先点击「立即弹窗登录」"
+            else:
+                try:
+                    state = str(vpnsci.session_status(cfg, timeout=(3.5, 5.0)) or "unreachable")
+                except Exception as exc:
+                    from ..log import get_logger
+                    get_logger().debug("validate school session failed: %s", exc)
+                    state = "unreachable"
+                session_state = state if state in {"valid", "expired", "unreachable", "none"} else "unreachable"
+                if session_state == "valid":
+                    session_valid = True
+                    message = "登录状态有效，可正常通过学校 WebVPN 下载"
+                elif session_state == "expired":
+                    session_valid = False
+                    message = "登录已过期，请点击「立即弹窗登录」重新认证"
+                elif session_state == "unreachable":
+                    session_valid = False
+                    message = (
+                        "无法连接学校 WebVPN 网关（超时）；你已开启「已连接校园网」，校内通常可直接下载无需登录 WebVPN"
+                        if is_campus
+                        else "无法连接学校 WebVPN 网关（超时），请检查网络或代理设置后重试"
+                    )
+                else:
+                    session_valid = False
+                    message = "尚未保存登录 Cookie，请先点击「立即弹窗登录」"
         return {
             "enabled": enabled,
             "school": school,
@@ -957,6 +987,9 @@ def create_app(token: str) -> FastAPI:
             "has_cookies": has_cookies,
             "cookie_count": len(cookies),
             "session_valid": session_valid,
+            "session_state": session_state,
+            "is_campus": is_campus,
+            "message": message,
         }
 
     _school_login_lock = threading.Lock()

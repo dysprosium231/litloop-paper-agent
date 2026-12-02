@@ -120,3 +120,17 @@ def test_get_school_reverse_match():
 def test_get_school_unknown_raises():
     with pytest.raises(ValueError, match="School not found"):
         get_school("完全不存在的虚拟科技大学999")
+
+
+def test_search_schools_by_alias_and_subsequence():
+    buaa = search_schools("北航")
+    assert len(buaa) > 0 and buaa[0].name == "北京航空航天大学"
+
+    hit = search_schools("哈工大")
+    assert len(hit) > 0 and hit[0].name.startswith("哈尔滨工业大学")
+
+    ustc = search_schools("中科大")
+    assert len(ustc) > 0 and ustc[0].name == "中国科学技术大学"
+
+    assert search_schools("buaa")[0].name == "北京航空航天大学"
+    assert get_school("北航").name == "北京航空航天大学"

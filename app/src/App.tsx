@@ -707,7 +707,7 @@ export default function App() {
 
   if (guide) {
     return (
-      <div className="flex min-h-svh">
+      <div className="flex min-h-svh w-full">
         <React.Suspense fallback={pageFallback}>
           <Onboarding steps={guide} onDone={() => {
             setGuide(null)

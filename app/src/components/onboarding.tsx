@@ -29,7 +29,7 @@ export function Onboarding({ steps, onDone }: { steps: { group: string; intro: s
   const last = at === shown.length - 1
 
   return (
-    <div className="flex h-svh bg-background">
+    <div className="flex h-svh w-full flex-1 bg-background">
       <aside className="flex w-64 shrink-0 flex-col border-r bg-sidebar px-4 py-6">
         <div className="flex items-center gap-2.5 px-2">
           <img src="/litloop-icon.svg" alt="" className="size-8 rounded-lg" />

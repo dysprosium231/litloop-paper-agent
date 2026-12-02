@@ -17,6 +17,7 @@ from .instsci import (
     instsci_cookie_path,
     instsci_is_configured,
     instsci_login,
+    session_status,
     try_instsci,
 )
 
@@ -32,6 +33,7 @@ __all__ = [
     "vpnsci_login",
     "vpnsci_is_configured",
     "vpnsci_cookie_path",
+    "session_status",
     "convert_url",
     "_validate_session",
     "_get_webvpn_base",

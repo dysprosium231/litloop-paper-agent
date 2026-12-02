@@ -902,9 +902,9 @@ def test_block5_settings_presets_translation_and_route_grouping(client, config_h
     from litloop.desktop import settings as app_settings
 
     ds = next(p for p in aclient.PROVIDER_PRESETS if p["id"] == "deepseek")
-    assert ds["model"] == "deepseek-chat"
-    assert ds["plan_model"] == "deepseek-chat"
-    assert ds["rate_model"] == "deepseek-chat"
+    assert ds["model"] == "deepseek-flash"
+    assert ds["plan_model"] == "deepseek-v4-pro"
+    assert ds["rate_model"] == "deepseek-flash"
 
     config.update_config("translation_provider", "deepseek")
     groups = {g["id"]: g for g in client.get("/api/settings").json()}
@@ -919,21 +919,31 @@ def test_block5_settings_presets_translation_and_route_grouping(client, config_h
     tp = screening_fields["translation_provider"]
     assert [opt[0] for opt in tp["options"]] == ["builtin", "agent", "deepl"]
     assert tp["value"] == "builtin"
+    assert screening_fields["deepl_api_key"].get("show_when") == {"key": "translation_provider", "value": "deepl"}
 
     download_keys = [f["key"] for f in groups["downloads"]["fields"]]
     network_keys = [f["key"] for f in groups["network"]["fields"]]
     assert "scihub_route" not in download_keys
-    assert "scihub_route" in network_keys
+    assert network_keys == ["is_campus_network", "host_proxy_url", "scihub_route", "network_proxy"]
+    net_proxy = next(f for f in groups["network"]["fields"] if f["key"] == "network_proxy")
+    assert net_proxy.get("advanced") is True
 
-    config.update_config("builtin_agent_model", "deepseek-chat")
+    config.update_config("translation_provider", "builtin")
+    monkeypatch.setattr("litloop.desktop.translate.is_ready", lambda c: True)
+    monkeypatch.setattr("litloop.desktop.translate.translate_text", lambda text, c: "铂镍合金催化剂在酸性介质中对氧还原反应表现出高活性。")
+    scr_res = app_settings.test_screening()
+    assert scr_res[0]["ok"] is True
+    assert [ln["label"] for ln in scr_res[0]["lines"]] == ["英文原文", "中文译文"]
+
+    config.update_config("builtin_agent_model", "deepseek-flash")
     monkeypatch.setattr(
         "litloop.agents.test_model",
-        lambda cfg: {"ok": True, "detail": "openai · deepseek-chat 支持工具调用（1.2 秒）"},
+        lambda cfg: {"ok": True, "detail": "openai · deepseek-flash 支持工具调用（1.2 秒）"},
     )
     res = app_settings.test_builtin_agent()
     assert len(res) == 1 and res[0]["ok"] is True
     assert [ln["label"] for ln in res[0]["lines"]] == ["主对话模型", "检索方案模型", "批量评分模型"]
-    assert all(ln["value"] == "deepseek-chat" for ln in res[0]["lines"])
+    assert all(ln["value"] == "deepseek-flash" for ln in res[0]["lines"])
 
 
 def test_block6_route_stream_schools_and_zotero_advanced(client, config_home, monkeypatch):
@@ -966,10 +976,14 @@ def test_block6_route_stream_schools_and_zotero_advanced(client, config_home, mo
     assert len(site_events) == events[0]["total"]
     assert "journals.sagepub.com" in events[-1]["report"]["recommended_hosts"]
 
-    # 2. Schools search, select, status & login
+    # 2. Schools search (including alias), select, status & login
     listed = client.get("/api/schools?q=清华大学")
     assert listed.status_code == 200
     assert any(s["name"] == "清华大学" for s in listed.json()["schools"])
+
+    alias_listed = client.get("/api/schools?q=北航")
+    assert alias_listed.status_code == 200
+    assert alias_listed.json()["schools"][0]["name"] == "北京航空航天大学"
 
     assert client.post("/api/schools/login").status_code == 400
     sel = client.post("/api/schools/select", json={"school": "清华大学"})
@@ -981,12 +995,34 @@ def test_block6_route_stream_schools_and_zotero_advanced(client, config_home, mo
 
     st = client.get("/api/schools/status")
     assert st.status_code == 200 and st.json()["school"] == "清华大学"
+    assert st.json()["session_state"] == "unchecked"
+
+    # Validate states with cookies present
+    from litloop.institutional.session_store import CookieStore
+    CookieStore(vpnsci.vpnsci_cookie_path(cfg)).save([{"name": "sid", "value": "1", "domain": "tsinghua.edu.cn"}])
+
+    monkeypatch.setattr(vpnsci, "session_status", lambda c, timeout=15: "unreachable")
+    st_unreach = client.get("/api/schools/status?validate=true").json()
+    assert st_unreach["session_state"] == "unreachable" and st_unreach["session_valid"] is False
+    assert "超时" in st_unreach["message"]
+
+    monkeypatch.setattr(vpnsci, "session_status", lambda c, timeout=15: "expired")
+    st_exp = client.get("/api/schools/status?validate=true").json()
+    assert st_exp["session_state"] == "expired" and st_exp["session_valid"] is False
+    assert "过期" in st_exp["message"]
+
+    monkeypatch.setattr(vpnsci, "session_status", lambda c, timeout=15: "valid")
+    st_ok = client.get("/api/schools/status?validate=true").json()
+    assert st_ok["session_state"] == "valid" and st_ok["session_valid"] is True
+    assert "有效" in st_ok["message"]
 
     monkeypatch.setattr(vpnsci, "vpnsci_login", lambda c: True)
     login_res = client.post("/api/schools/login")
     assert login_res.status_code == 200 and login_res.json()["ok"] is True
 
-    # 3. zotero_mcp_python is marked advanced
+    # 3. zotero_mcp_python is marked advanced and vpnsci_school is hidden
     groups = {g["id"]: g for g in client.get("/api/settings").json()}
     zot_py = next(f for f in groups["zotero"]["fields"] if f["key"] == "zotero_mcp_python")
     assert zot_py.get("advanced") is True
+    school_field = next(f for f in groups["school"]["fields"] if f["key"] == "vpnsci_school")
+    assert school_field.get("hidden") is True

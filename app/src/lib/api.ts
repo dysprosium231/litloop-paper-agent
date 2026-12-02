@@ -364,6 +364,8 @@ export interface SettingField {
   link?: string
   warn?: boolean
   advanced?: boolean
+  hidden?: boolean
+  show_when?: { key: string; value: string | boolean }
   options?: [string, string][]
 }
 
@@ -490,6 +492,9 @@ export interface SchoolStatus {
   has_cookies: boolean
   cookie_count: number
   session_valid: boolean | null
+  session_state?: "unchecked" | "valid" | "expired" | "unreachable" | "none"
+  is_campus?: boolean
+  message?: string
 }
 
 export const settingsApi = {

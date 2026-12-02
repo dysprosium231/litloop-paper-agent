@@ -151,7 +151,7 @@ function Field({ field, onSaved }: { field: SettingField; onSaved: (f: SettingFi
   } else if (field.type === "select") {
     control = (
       <Select value={String(field.value ?? "")} onValueChange={(v) => save(v)}>
-        <SelectTrigger id={id} aria-label={field.label} className="w-80 max-w-full"><SelectValue /></SelectTrigger>
+        <SelectTrigger id={id} aria-label={field.label} className="w-96 max-w-full"><SelectValue /></SelectTrigger>
         <SelectContent>
           {field.options?.map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}
         </SelectContent>
@@ -658,14 +658,25 @@ export function GroupPane({ group, intro, onSaved }: { group: SettingGroup; intr
         const harnessVal = String(group.fields.find((f) => f.key === "agent_harness")?.value ?? "")
         const isCustom = harnessVal === "custom" || harnesses?.find((h) => h.selected)?.id === "custom"
         const isAdvCli = (f: SettingField) => group.id === "agent" && (f.key === "agent_command" || f.key === "agent_args")
+        const visibleFields = group.fields.filter((f) => {
+          if (f.hidden) return false
+          if (f.show_when) {
+            const dep = group.fields.find((x) => x.key === f.show_when!.key)
+            if (!dep || dep.value !== f.show_when.value) return false
+          }
+          return true
+        })
+        if (visibleFields.length === 0) return null
         const isAdvField = (f: SettingField) => Boolean(f.advanced)
-        const mainFields = group.fields.filter((f) => !(group.id === "agent" && !isCustom && isAdvCli(f)) && !isAdvField(f))
-        const advFields = group.fields.filter((f) => (group.id === "agent" && !isCustom && isAdvCli(f)) || isAdvField(f))
+        const mainFields = visibleFields.filter((f) => !(group.id === "agent" && !isCustom && isAdvCli(f)) && !isAdvField(f))
+        const advFields = visibleFields.filter((f) => (group.id === "agent" && !isCustom && isAdvCli(f)) || isAdvField(f))
         const advLabel = group.id === "sources"
           ? "可选下载源 Key（高级）"
           : group.id === "zotero"
             ? "高级：手动指定 zotero-mcp Python 路径"
-            : "高级：自定义命令与参数"
+            : group.id === "network"
+              ? "高级：校园出口代理（仅填学校提供的代理服务器）"
+              : "高级：自定义命令与参数"
         const advSetCount = advFields.filter((f) => f.set).length
         return (
           <Card>

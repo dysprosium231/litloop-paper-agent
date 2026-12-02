@@ -84,16 +84,25 @@ def test_deepseek_thinking_only_on_deepseek_host_and_preset_pricing():
     from litloop.agents import client
 
     msgs = [{"role": "user", "content": "hi"}]
-    # Official DeepSeek endpoint -> thinking enabled
+    # Official DeepSeek endpoint -> thinking enabled + reasoning_effort; off -> thinking disabled
     ds_cfg = client.model_config({
         "builtin_agent_provider": "openai",
         "builtin_agent_base_url": "https://api.deepseek.com/v1",
-        "builtin_agent_model": "deepseek-chat",
+        "builtin_agent_model": "deepseek-flash",
         "builtin_agent_reasoning_effort": "medium",
     })
     ds_body = client._payload(ds_cfg, msgs, None, 2048, "")
     assert ds_body.get("thinking") == {"type": "enabled"}
-    assert "reasoning_effort" not in ds_body
+    assert ds_body.get("reasoning_effort") == "medium"
+
+    ds_off_cfg = client.model_config({
+        "builtin_agent_provider": "openai",
+        "builtin_agent_base_url": "https://api.deepseek.com/v1",
+        "builtin_agent_model": "deepseek-flash",
+        "builtin_agent_reasoning_effort": "off",
+    })
+    ds_off_body = client._payload(ds_off_cfg, msgs, None, 2048, "")
+    assert ds_off_body.get("thinking") == {"type": "disabled"}
 
     # Aggregator (SiliconFlow / OpenRouter) hosting DeepSeek -> standard reasoning_effort
     sf_cfg = client.model_config({

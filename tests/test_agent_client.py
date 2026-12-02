@@ -115,15 +115,32 @@ def test_reasoning_effort_payloads_and_anthropic_sse_thinking():
     off_body = client._payload(off_cfg, msgs, None, 2048, "")
     assert "thinking" not in off_body and "reasoning_effort" not in off_body
 
+    ds_off_cfg = client.model_config({
+        "builtin_agent_provider": "openai",
+        "builtin_agent_base_url": "https://api.deepseek.com/v1",
+        "builtin_agent_model": "deepseek-flash",
+        "builtin_agent_reasoning_effort": "off",
+    })
+    ds_off_body = client._payload(ds_off_cfg, msgs, None, 2048, "")
+    assert ds_off_body["thinking"] == {"type": "disabled"}
+
     ds_cfg = client.model_config({
         "builtin_agent_provider": "openai",
         "builtin_agent_base_url": "https://api.deepseek.com/v1",
-        "builtin_agent_model": "deepseek-chat",
+        "builtin_agent_model": "deepseek-flash",
         "builtin_agent_reasoning_effort": "medium",
     })
     ds_body = client._payload(ds_cfg, msgs, None, 2048, "")
     assert ds_body["thinking"] == {"type": "enabled"}
+    assert ds_body["reasoning_effort"] == "medium"
     assert ds_body["max_tokens"] >= 4096
+
+    cost_v4 = client.estimate_cost({
+        "deepseek-flash": {"input_tokens": 100_000, "output_tokens": 50_000},
+        "deepseek-v4-pro": {"input_tokens": 100_000, "output_tokens": 50_000},
+    })
+    assert cost_v4["currency"] == "CNY"
+    assert cost_v4["estimated"] is not None and cost_v4["estimated"] > 0
 
     oai_cfg = client.model_config({
         "builtin_agent_provider": "openai",

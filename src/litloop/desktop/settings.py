@@ -60,23 +60,23 @@ GROUPS: list[dict[str, Any]] = [
     {
         "id": "network", "title": "网络", "test": "network",
         "fields": [
-            # network_proxy is the campus egress (auth.py skips the school login when it is set),
-            # not a personal VPN: filling in Clash's port breaks institutional downloads.
-            {"key": "network_proxy", "label": "校园出口代理", "type": "text",
-             "help": "只填学校提供的代理地址，个人代理软件的端口会导致学校认证失败"},
+            {"key": "is_campus_network", "label": "已连接校园网", "type": "bool",
+             "help": "打开后直接按学校 IP 下载，不再登录 WebVPN 或 CARSI"},
             {"key": "host_proxy_url", "label": "代理软件地址", "type": "text", "placeholder": "http://127.0.0.1:10808",
              "help": "只有指定的网站（如 Sci-Hub）经它访问，其余直连"},
             {"key": "scihub_route", "label": "Sci-Hub、LibGen 线路", "type": "select",
              "options": [["direct", "直连"], ["proxy", "经代理"], ["auto", "下载前测速选择"]],
              "help": "走代理时使用上方的「代理软件地址」；选「经代理」时不从校园网直连"},
-            {"key": "is_campus_network", "label": "已连接校园网", "type": "bool",
-             "help": "打开后直接按学校 IP 下载，不再登录 WebVPN 或 CARSI"},
+            # network_proxy is the campus egress (auth.py skips the school login when it is set),
+            # not a personal VPN: filling in Clash's port breaks institutional downloads.
+            {"key": "network_proxy", "label": "校园出口代理", "type": "text", "advanced": True,
+             "help": "只填学校提供的代理地址，个人代理软件的端口会导致学校认证失败"},
         ],
     },
     {
         "id": "school", "title": "学校认证",
         "fields": [
-            {"key": "vpnsci_school", "label": "学校名称 / 代号", "type": "text",
+            {"key": "vpnsci_school", "label": "学校名称 / 代号", "type": "text", "hidden": True,
              "placeholder": "例如：北京航空航天大学 或 buaa",
              "help": "可在上方直接搜索选择高校；不在列表中时可手填代号"},
             {"key": "vpnsci_enabled", "label": "WebVPN", "type": "bool"},
@@ -92,8 +92,9 @@ GROUPS: list[dict[str, Any]] = [
              "help": "打开范围内的文献时自动翻译并保存，其他文献可在详情页翻译"},
             {"key": "translation_provider", "label": "翻译服务", "type": "select",
              "options": [["builtin", "内置 Agent（使用已配模型）"], ["agent", "外部 Agent（评分时翻译）"], ["deepl", "DeepL"]],
-             "help": "推荐默认「内置 Agent」直接复用已配模型；选 DeepL 时需填写下方 Key"},
+             "help": "推荐默认「内置 Agent」直接复用已配模型；选择 DeepL 后将显示 Key 输入框"},
             {"key": "deepl_api_key", "label": "DeepL Key", "type": "secret",
+             "show_when": {"key": "translation_provider", "value": "deepl"},
              "link": "https://www.deepl.com/your-account/keys", "help": "仅翻译服务选择 DeepL 时需要；免费版 Key 以 :fx 结尾"},
         ],
     },
@@ -111,7 +112,7 @@ GROUPS: list[dict[str, Any]] = [
             {"key": "builtin_agent_api_key", "label": "Key", "type": "secret",
              "help": "本机 Ollama、vLLM 不用填"},
             {"key": "builtin_agent_model", "label": "模型名", "type": "text",
-             "placeholder": "例如 deepseek-chat、claude-sonnet-4-5"},
+             "placeholder": "例如 deepseek-flash、deepseek-v4-pro、claude-sonnet-4-5"},
             {"key": "builtin_agent_plan_model", "label": "检索方案模型", "type": "text",
              "placeholder": "留空沿用模型名",
              "help": "拟定检索词与核心词时使用，可填更强的模型"},
@@ -170,11 +171,11 @@ STEPS = [
     {"group": "sources", "intro": "配置检索与补摘要接口（不填也可先试快速检索）。建议填写免费的 OpenAlex Key、Elsevier Key 与联系邮箱，填好后点击右上角「检测」验证可用性。"},
     {"group": "screening", "intro": "筛选时可自动将英文摘要翻译为中文。默认复用「内置 Agent」模型，也可切换为外部 Agent 或 DeepL；不需要可先跳过。"},
     {"group": "downloads", "intro": "设置 PDF 的保存位置和文件名。Sci-Hub、LibGen 等来源可能违反出版商条款或学校规定，默认不使用，是否开启由你决定。"},
-    {"group": "network", "intro": "开启代理软件时，学校认证与校园网直连出版商需要走直连。先确认下方代理地址与「已连接校园网」开关，再点底部「学术站点分流测速」生成建议走代理的域名清单。"},
+    {"group": "network", "intro": "按顺序完成 3 步：① 先点右上角「检测」查看当前出口 IP；② 确认下方「已连接校园网」开关与代理软件地址；③ 点底部「学术站点分流测速」生成并应用建议走代理的域名清单。"},
     {"group": "school", "intro": "下载学校订阅的期刊需要学校认证。可在下方搜索选择你的高校并开启认证方式；不在校园网时可点击「立即弹窗登录」提前保存登录状态。"},
     {"group": "components", "intro": "下面这些组件不装也能检索和下载开放获取文献，缺了只影响列出的功能。"
                                      "装好后选择「检测」再看一次。"},
-    {"group": "zotero", "intro": "下载的文献可一键推送到 Zotero 7。先在下方完成 zotero-mcp 安装与本地写入授权（免 API Key），再用右上角「检测」验证连通性。"},
+    {"group": "zotero", "intro": "下载的文献可一键推送到 Zotero 7。请先打开本机 Zotero 7 客户端，再在下方完成 zotero-mcp 安装与本地写入授权（免 API Key），最后用右上角「检测」验证连通性。"},
 ]
 _CONFIGURED = ("builtin_agent_model", "openalex_api_key", "elsevier_api_key", "springer_meta_api_key")
 
@@ -526,11 +527,20 @@ def test_screening() -> list[dict[str, Any]]:
             return [_result(label, None, "尚未配置内置 Agent 模型，请在「设置 → 内置 Agent」中填写")]
     elif not str(cfg.get(f"{name}_api_key") or "").strip():
         return [_result(label, None, "未填写 Key")]
+    sample = "Platinum-nickel alloy catalysts exhibit high activity for the oxygen reduction reaction in acidic media."
     try:
-        out = translate.translate_text("Amorphous calcium phosphate nanoparticles release doxorubicin at pH 5.5.", cfg)
+        out = translate.translate_text(sample, cfg)
     except translate.TranslationError as exc:
         return [_result(label, False, str(exc))]
-    return [_result(label, True, f"可用，示例译文：{out}")]
+    return [{
+        "name": label,
+        "ok": True,
+        "detail": f"可用（原文：{sample} → 译文：{out}）",
+        "lines": [
+            {"label": "英文原文", "value": sample},
+            {"label": "中文译文", "value": out},
+        ],
+    }]
 
 
 def test_components() -> list[dict[str, Any]]:
