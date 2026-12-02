@@ -1,0 +1,158 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import type { Lang } from "../lib/i18n";
+import schoolsData from "../data/schools.json";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const prefix = lang === "zh" ? "" : "/en";
+const provinces = Array.from(new Set(schoolsData.map((s) => s.province))).sort((a, b) => a.localeCompare(b, "zh-CN"));
+const types = Array.from(new Set(schoolsData.map((s) => s.type))).sort();
+
+const t = lang === "zh"
+  ? {
+      title: "高校支持查询 — LitLoop",
+      desc: `查询 LitLoop 内置支持的 ${schoolsData.length} 所高校 WebVPN 列表，支持中文简称（如北航、哈工大、中科大、清华）与省份筛选。`,
+      heading: "高校网络支持查询",
+      sub: `当前内置收录 ${schoolsData.length} 所高校的认证配置（仅展示公开名称与类型，不含内部网关与密钥细节）。`,
+      searchPlaceholder: "搜索高校名称、简称或省份（例如：北航、哈工大、中科大、清华）…",
+      allProvinces: "全部省份",
+      allTypes: "全部类型",
+      countTpl: "共匹配 {n} 所高校",
+      empty: "未找到匹配的内置高校。",
+      unlistedTitle: "没在列表里也能使用",
+      unlistedBody: "列表只包含已内置预置的 WebVPN 高校。如果你的学校未收录，仍可在客户端「设置 → 学校认证」手动填写学校名称/地址，或直接使用 CARSI（Shibboleth）/ EZProxy 通道与校园网直连。",
+      docsLink: "查看下载通道与高校网络配置文档 →",
+    }
+  : {
+      title: "Supported Universities — LitLoop",
+      desc: `Search ${schoolsData.length} built-in university WebVPN configurations in LitLoop by full name, Chinese abbreviation, or province.`,
+      heading: "Supported Universities",
+      sub: `${schoolsData.length} built-in university entries (public name, province, and type only; internal gateway hosts and keys are never exported).`,
+      searchPlaceholder: "Search university, abbreviation (e.g. 北航, 哈工大, 中科大, BUAA), or province…",
+      allProvinces: "All provinces",
+      allTypes: "All types",
+      countTpl: "{n} universities matched",
+      empty: "No built-in universities matched your query.",
+      unlistedTitle: "Not on the list?",
+      unlistedBody: "You can still enter your university manually under Settings → Campus Auth inside LitLoop, or use CARSI (Shibboleth), EZProxy, or direct campus network IP access.",
+      docsLink: "Read Downloads & Campus Network guide →",
+    };
+---
+
+<BaseLayout title={t.title} description={t.desc} lang={lang}>
+  <div class="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+    <header class="border-b border-border pb-6">
+      <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.heading}</h1>
+      <p class="mt-2 text-sm text-muted-foreground">{t.sub}</p>
+    </header>
+
+    <!-- Search & filters -->
+    <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px_150px]">
+      <input
+        id="school-query"
+        type="search"
+        placeholder={t.searchPlaceholder}
+        class="rounded-lg border border-border bg-card px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+      />
+      <select
+        id="school-province"
+        aria-label={t.allProvinces}
+        class="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+      >
+        <option value="">{t.allProvinces}</option>
+        {provinces.map((p) => <option value={p}>{p}</option>)}
+      </select>
+      <select
+        id="school-type"
+        aria-label={t.allTypes}
+        class="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+      >
+        <option value="">{t.allTypes}</option>
+        {types.map((tp) => <option value={tp}>{tp}</option>)}
+      </select>
+    </div>
+
+    <div id="school-count" class="mt-4 text-xs text-muted-foreground">
+      {t.countTpl.replace("{n}", String(schoolsData.length))}
+    </div>
+
+    <div id="school-grid" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {schoolsData.map((s) => (
+        <div class="flex items-start justify-between gap-2 rounded-xl border border-border bg-card p-3.5">
+          <div class="min-w-0">
+            <div class="text-sm font-medium text-foreground">{s.name}</div>
+            <div class="mt-0.5 text-xs text-muted-foreground">{s.province}</div>
+          </div>
+          <span class="shrink-0 rounded-md border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] uppercase text-muted-foreground">
+            {s.type}
+          </span>
+        </div>
+      ))}
+    </div>
+
+    <div class="mt-8 rounded-xl border border-border bg-canvas/60 p-5 text-sm">
+      <div class="font-semibold text-foreground">{t.unlistedTitle}</div>
+      <p class="mt-1.5 text-muted-foreground">{t.unlistedBody}</p>
+      <p class="mt-3 text-xs">
+        <a href={`${prefix}/docs/downloads-and-campus`} class="text-primary underline">{t.docsLink}</a>
+      </p>
+    </div>
+  </div>
+
+  <script
+    is:inline
+    type="application/json"
+    id="schools-payload"
+    set:html={JSON.stringify({ schools: schoolsData, countTpl: t.countTpl, empty: t.empty })}
+  />
+
+  <script>
+    import { filterSchools } from "../lib/schools-search.mjs";
+
+    const payloadEl = document.getElementById("schools-payload");
+    const queryEl = document.getElementById("school-query") as HTMLInputElement | null;
+    const provEl = document.getElementById("school-province") as HTMLSelectElement | null;
+    const typeEl = document.getElementById("school-type") as HTMLSelectElement | null;
+    const countEl = document.getElementById("school-count");
+    const gridEl = document.getElementById("school-grid");
+
+    if (payloadEl && queryEl && provEl && typeEl && countEl && gridEl) {
+      const payload = JSON.parse(payloadEl.textContent || "{}") as {
+        schools: Array<{ name: string; province: string; type: string }>;
+        countTpl: string;
+        empty: string;
+      };
+
+      const render = () => {
+        const list = filterSchools(payload.schools, {
+          query: queryEl.value,
+          province: provEl.value,
+          type: typeEl.value,
+        });
+        countEl.textContent = payload.countTpl.replace("{n}", String(list.length));
+        if (!list.length) {
+          gridEl.innerHTML = `<div class="col-span-full rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">${payload.empty}</div>`;
+          return;
+        }
+        gridEl.innerHTML = list
+          .map(
+            (s) =>
+              `<div class="flex items-start justify-between gap-2 rounded-xl border border-border bg-card p-3.5">` +
+              `<div class="min-w-0"><div class="text-sm font-medium text-foreground">${s.name}</div>` +
+              `<div class="mt-0.5 text-xs text-muted-foreground">${s.province}</div></div>` +
+              `<span class="shrink-0 rounded-md border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] uppercase text-muted-foreground">${s.type}</span>` +
+              `</div>`,
+          )
+          .join("");
+      };
+
+      queryEl.addEventListener("input", render);
+      provEl.addEventListener("change", render);
+      typeEl.addEventListener("change", render);
+    }
+  </script>
+</BaseLayout>

@@ -1,0 +1,143 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "Geist", "Inter", "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+  --color-background: var(--background);
+  --color-canvas: var(--canvas);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+}
+
+:root {
+  --background: #ffffff;
+  --canvas: #f6f7f8;
+  --foreground: #171717;
+  --card: #ffffff;
+  --muted: #f5f5f5;
+  --muted-foreground: #6b6b6b;
+  --border: #ebebeb;
+  --primary: #004CD8;
+  --primary-foreground: #ffffff;
+  --warning: #FEF3C7;
+  --warning-foreground: #92400E;
+}
+
+.dark {
+  --background: #0f1011;
+  --canvas: #0a0b0c;
+  --foreground: #f7f8f8;
+  --card: #141516;
+  --muted: #18191a;
+  --muted-foreground: #8a8f98;
+  --border: #23252a;
+  --primary: #3D7BFF;
+  --primary-foreground: #ffffff;
+  --warning: #3D2C0C;
+  --warning-foreground: #FCD34D;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Clean prose styling for Markdown documentation */
+.doc-prose h2 {
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.4rem;
+  scroll-margin-top: 5rem;
+}
+.doc-prose h3 {
+  margin-top: 1.4rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  scroll-margin-top: 5rem;
+}
+.doc-prose p {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+  color: var(--foreground);
+}
+.doc-prose ul, .doc-prose ol {
+  margin: 0.75rem 0;
+  padding-left: 1.4rem;
+}
+.doc-prose ul { list-style-type: disc; }
+.doc-prose ol { list-style-type: decimal; }
+.doc-prose li {
+  margin: 0.35rem 0;
+}
+.doc-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.doc-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  padding: 0.1rem 0.35rem;
+}
+.doc-prose pre {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  overflow-x: auto;
+}
+.doc-prose pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 0.85rem;
+}
+.doc-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+.doc-prose th, .doc-prose td {
+  border: 1px solid var(--border);
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.doc-prose th {
+  background: var(--canvas);
+  font-weight: 600;
+}
+.doc-prose blockquote {
+  margin: 1rem 0;
+  padding: 0.65rem 1rem;
+  border-left: 3px solid var(--primary);
+  background: var(--canvas);
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: var(--muted-foreground);
+}

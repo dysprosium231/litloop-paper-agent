@@ -1,0 +1,40 @@
+{
+  "tag": "v1.18.5",
+  "version": "1.18.5",
+  "published_at": "",
+  "html_url": "https://github.com/dysprosium231/litloop-paper-agent/releases/tag/v1.18.5",
+  "notes": "",
+  "fallback": true,
+  "assets": [
+    {
+      "name": "LitLoop_1.18.5_x64-setup.exe",
+      "kind": "nsis",
+      "label_zh": "Windows 安装包（NSIS .exe，推荐）",
+      "label_en": "Windows Installer (NSIS .exe, Recommended)",
+      "recommended": true,
+      "size": null,
+      "github_url": "https://github.com/dysprosium231/litloop-paper-agent/releases/download/v1.18.5/LitLoop_1.18.5_x64-setup.exe",
+      "mirror_url": "https://litloop.net/releases/download/v1.18.5/LitLoop_1.18.5_x64-setup.exe"
+    },
+    {
+      "name": "LitLoop_1.18.5_x64_zh-CN.msi",
+      "kind": "msi",
+      "label_zh": "Windows 安装包（MSI .msi，可选目录）",
+      "label_en": "Windows Installer (MSI .msi, Custom Path)",
+      "recommended": false,
+      "size": null,
+      "github_url": "https://github.com/dysprosium231/litloop-paper-agent/releases/download/v1.18.5/LitLoop_1.18.5_x64_zh-CN.msi",
+      "mirror_url": "https://litloop.net/releases/download/v1.18.5/LitLoop_1.18.5_x64_zh-CN.msi"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "kind": "checksum",
+      "label_zh": "SHA256 校验文件",
+      "label_en": "SHA256 Checksums",
+      "recommended": false,
+      "size": null,
+      "github_url": "https://github.com/dysprosium231/litloop-paper-agent/releases/download/v1.18.5/SHA256SUMS.txt",
+      "mirror_url": "https://litloop.net/releases/download/v1.18.5/SHA256SUMS.txt"
+    }
+  ]
+}

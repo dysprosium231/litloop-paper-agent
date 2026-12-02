@@ -1,0 +1,722 @@
+[
+  {
+    "name": "安徽大学",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "安徽工业大学",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "安徽医科大学",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "阜阳师范大学",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "合肥工业大学",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "铜陵学院",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "皖南医学院",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "皖西学院",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国科学技术大学",
+    "province": "安徽",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京工业大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京航空航天大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京化工大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京建筑大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京科技大学（图书馆/校园网内可用）",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京科技大学（校园网内不可用）",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京理工大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京农学院",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京师范大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京石油化工学院",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京外国语大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "北京邮电大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "华北电力大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "清华大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国传媒大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国青年政治学院",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国人民大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国人民公安大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
+    "name": "福州大学",
+    "province": "福建",
+    "type": "webvpn"
+  },
+  {
+    "name": "厦门大学",
+    "province": "福建",
+    "type": "webvpn"
+  },
+  {
+    "name": "甘肃农业大学",
+    "province": "甘肃",
+    "type": "webvpn"
+  },
+  {
+    "name": "甘肃政法大学",
+    "province": "甘肃",
+    "type": "webvpn"
+  },
+  {
+    "name": "兰州大学",
+    "province": "甘肃",
+    "type": "webvpn"
+  },
+  {
+    "name": "兰州工业学院",
+    "province": "甘肃",
+    "type": "webvpn"
+  },
+  {
+    "name": "西北师范大学",
+    "province": "甘肃",
+    "type": "webvpn"
+  },
+  {
+    "name": "广东海洋大学",
+    "province": "广东",
+    "type": "webvpn"
+  },
+  {
+    "name": "广州大学",
+    "province": "广东",
+    "type": "webvpn"
+  },
+  {
+    "name": "广州医科大学",
+    "province": "广东",
+    "type": "webvpn"
+  },
+  {
+    "name": "哈尔滨工业大学（深圳）",
+    "province": "广东",
+    "type": "atrust"
+  },
+  {
+    "name": "韩山师范学院",
+    "province": "广东",
+    "type": "webvpn"
+  },
+  {
+    "name": "岭南师范学院",
+    "province": "广东",
+    "type": "webvpn"
+  },
+  {
+    "name": "肇庆学院",
+    "province": "广东",
+    "type": "webvpn"
+  },
+  {
+    "name": "桂林航天工业学院",
+    "province": "广西",
+    "type": "webvpn"
+  },
+  {
+    "name": "河池学院",
+    "province": "广西",
+    "type": "webvpn"
+  },
+  {
+    "name": "海南大学",
+    "province": "海南",
+    "type": "webvpn"
+  },
+  {
+    "name": "东北大学秦皇岛分校",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "河北大学",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "河北地质大学",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "河北对外经贸职业学院",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "河北环境工程学院",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "河北农业大学",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "河北医科大学",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "石家庄学院",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国人民警察大学",
+    "province": "河北",
+    "type": "webvpn"
+  },
+  {
+    "name": "洛阳师范学院",
+    "province": "河南",
+    "type": "webvpn"
+  },
+  {
+    "name": "郑州航空工业管理学院",
+    "province": "河南",
+    "type": "webvpn"
+  },
+  {
+    "name": "郑州轻工业大学",
+    "province": "河南",
+    "type": "webvpn"
+  },
+  {
+    "name": "汉江师范学院",
+    "province": "湖北",
+    "type": "webvpn"
+  },
+  {
+    "name": "湖北大学",
+    "province": "湖北",
+    "type": "webvpn"
+  },
+  {
+    "name": "湖北警官学院",
+    "province": "湖北",
+    "type": "webvpn"
+  },
+  {
+    "name": "华中师范大学",
+    "province": "湖北",
+    "type": "webvpn"
+  },
+  {
+    "name": "黄冈师范学院",
+    "province": "湖北",
+    "type": "webvpn"
+  },
+  {
+    "name": "武汉理工大学",
+    "province": "湖北",
+    "type": "webvpn"
+  },
+  {
+    "name": "湖南机电职业技术学院",
+    "province": "湖南",
+    "type": "webvpn"
+  },
+  {
+    "name": "湖南科技大学",
+    "province": "湖南",
+    "type": "webvpn"
+  },
+  {
+    "name": "湖南农业大学",
+    "province": "湖南",
+    "type": "webvpn"
+  },
+  {
+    "name": "吉首大学",
+    "province": "湖南",
+    "type": "webvpn"
+  },
+  {
+    "name": "邵阳学院",
+    "province": "湖南",
+    "type": "webvpn"
+  },
+  {
+    "name": "树达学院",
+    "province": "湖南",
+    "type": "webvpn"
+  },
+  {
+    "name": "长沙理工大学",
+    "province": "湖南",
+    "type": "webvpn"
+  },
+  {
+    "name": "中南大学",
+    "province": "湖南",
+    "type": "atrust"
+  },
+  {
+    "name": "吉林大学",
+    "province": "吉林",
+    "type": "webvpn"
+  },
+  {
+    "name": "长春人文学院",
+    "province": "吉林",
+    "type": "webvpn"
+  },
+  {
+    "name": "河海大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "江苏大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "江苏海洋大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "南京大学",
+    "province": "江苏",
+    "type": "easyconnect"
+  },
+  {
+    "name": "南京工程学院",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "南京理工大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "南京农业大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "苏州城市学院",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "苏州工学院",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "苏州科技大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "天平学院",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "无锡学院",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "扬州大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国药科大学",
+    "province": "江苏",
+    "type": "webvpn"
+  },
+  {
+    "name": "渤海大学",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "大连工业大学",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "大连理工大学",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "东北大学",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "辽宁工程技术大学",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "沈阳工程学院",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "沈阳建筑大学",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "沈阳农业大学",
+    "province": "辽宁",
+    "type": "webvpn"
+  },
+  {
+    "name": "宁夏大学",
+    "province": "宁夏",
+    "type": "webvpn"
+  },
+  {
+    "name": "济南大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "济宁学院",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "青岛大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "青岛科技大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "山东财经大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "山东大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "山东科技大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "山东青年政治学院",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "山东石油化工学院",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "山东外国语职业技术大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "潍坊医学院",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "烟台大学",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "枣庄学院",
+    "province": "山东",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国海洋大学",
+    "province": "山东",
+    "type": "atrust"
+  },
+  {
+    "name": "安康学院",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西安财经大学",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西安航空学院",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西安建筑科技大学",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西安交通大学",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西安科技大学",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西安理工大学",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西安欧亚学院",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "西北大学",
+    "province": "陕西",
+    "type": "webvpn"
+  },
+  {
+    "name": "东华大学",
+    "province": "上海",
+    "type": "webvpn"
+  },
+  {
+    "name": "复旦大学",
+    "province": "上海",
+    "type": "webvpn"
+  },
+  {
+    "name": "上海第二工业大学",
+    "province": "上海",
+    "type": "easyconnect"
+  },
+  {
+    "name": "上海工程技术大学",
+    "province": "上海",
+    "type": "webvpn"
+  },
+  {
+    "name": "上海海事大学",
+    "province": "上海",
+    "type": "webvpn"
+  },
+  {
+    "name": "上海交通大学医学院",
+    "province": "上海",
+    "type": "webvpn"
+  },
+  {
+    "name": "电子科技大学",
+    "province": "四川",
+    "type": "webvpn"
+  },
+  {
+    "name": "四川传媒学院",
+    "province": "四川",
+    "type": "webvpn"
+  },
+  {
+    "name": "四川师范大学",
+    "province": "四川",
+    "type": "webvpn"
+  },
+  {
+    "name": "西华师范大学",
+    "province": "四川",
+    "type": "webvpn"
+  },
+  {
+    "name": "南开大学",
+    "province": "天津",
+    "type": "webvpn"
+  },
+  {
+    "name": "天津城建大学",
+    "province": "天津",
+    "type": "webvpn"
+  },
+  {
+    "name": "天津城建大学（教师）",
+    "province": "天津",
+    "type": "webvpn"
+  },
+  {
+    "name": "保山学院",
+    "province": "云南",
+    "type": "webvpn"
+  },
+  {
+    "name": "玉溪师范学院",
+    "province": "云南",
+    "type": "webvpn"
+  },
+  {
+    "name": "云南大学",
+    "province": "云南",
+    "type": "webvpn"
+  },
+  {
+    "name": "云南中医药大学",
+    "province": "云南",
+    "type": "webvpn"
+  },
+  {
+    "name": "嘉兴南湖学院",
+    "province": "浙江",
+    "type": "webvpn"
+  },
+  {
+    "name": "嘉兴学院",
+    "province": "浙江",
+    "type": "webvpn"
+  },
+  {
+    "name": "温州医科大学",
+    "province": "浙江",
+    "type": "webvpn"
+  },
+  {
+    "name": "浙江大学",
+    "province": "浙江",
+    "type": "easyconnect"
+  },
+  {
+    "name": "浙江警察学院",
+    "province": "浙江",
+    "type": "webvpn"
+  },
+  {
+    "name": "浙江师范大学",
+    "province": "浙江",
+    "type": "webvpn"
+  },
+  {
+    "name": "浙江学院",
+    "province": "浙江",
+    "type": "webvpn"
+  },
+  {
+    "name": "中国美术学院",
+    "province": "浙江",
+    "type": "webvpn"
+  }
+]

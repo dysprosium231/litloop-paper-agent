@@ -1,0 +1,22 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+const docs = (await getCollection("docs", (d) => d.data.lang === "zh")).sort((a, b) => a.data.order - b.data.order);
+---
+
+<BaseLayout title="文档中心 — LitLoop" description="LitLoop 使用文档：快速上手、模型配置、深度检索与系统综述、高校下载通道、Zotero 7 集成、外部 Agent/MCP 与隐私说明。" lang="zh">
+  <div class="mx-auto max-w-4xl px-4 py-12 sm:px-6">
+    <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">文档中心</h1>
+    <p class="mt-2 text-sm text-muted-foreground">按工作流整理的 7 篇核心指南，内容与主仓库文档保持同步。</p>
+    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {docs.map((doc) => (
+        <a href={`/docs/${doc.data.slugName}`} class="rounded-xl border border-border bg-card p-5 no-underline transition-colors hover:border-primary/60">
+          <div class="font-mono text-xs text-primary">0{doc.data.order}</div>
+          <h2 class="mt-1 text-base font-semibold text-foreground">{doc.data.title}</h2>
+          <p class="mt-1.5 text-sm text-muted-foreground">{doc.data.description}</p>
+        </a>
+      ))}
+    </div>
+  </div>
+</BaseLayout>

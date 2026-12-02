@@ -1,0 +1,220 @@
+---
+import "../styles/global.css";
+import {
+  NAV_LABELS,
+  PYPI_URL,
+  REPO_URL,
+  SITE_URL,
+  UPSTREAM_URL,
+  alternateUrls,
+  switchLangPath,
+  type Lang,
+} from "../lib/i18n";
+import fallbackRelease from "../data/release-fallback.json";
+
+interface Props {
+  title: string;
+  description: string;
+  lang: Lang;
+  jsonLd?: Record<string, unknown> | null;
+}
+
+const { title, description, lang, jsonLd = null } = Astro.props;
+const pathname = Astro.url.pathname;
+const htmlLang = lang === "zh" ? "zh-CN" : "en";
+const nav = NAV_LABELS[lang];
+const alts = alternateUrls(pathname);
+const canonical = lang === "zh" ? alts.zh : alts.en;
+const otherLang: Lang = lang === "zh" ? "en" : "zh";
+const otherHref = switchLangPath(pathname, otherLang);
+const prefix = lang === "zh" ? "" : "/en";
+
+const navItems = [
+  { href: prefix || "/", label: nav.home },
+  { href: `${prefix}/download`, label: nav.download },
+  { href: `${prefix}/schools`, label: nav.schools },
+  { href: `${prefix}/docs/getting-started`, label: nav.docs, matchPrefix: `${prefix}/docs` },
+];
+
+function isActive(href: string, matchPrefix?: string): boolean {
+  const cur = pathname.replace(/\/+$/, "") || "/";
+  const target = href.replace(/\/+$/, "") || "/";
+  if (matchPrefix && (cur === matchPrefix || cur.startsWith(`${matchPrefix}/`))) return true;
+  return cur === target;
+}
+---
+
+<!doctype html>
+<html lang={htmlLang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/assets/brand/litloop-icon.svg" />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="zh-CN" href={alts.zh} />
+    <link rel="alternate" hreflang="en" href={alts.en} />
+    <link rel="alternate" hreflang="x-default" href={alts.zh} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LitLoop" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={`${SITE_URL}/assets/screenshots/screening.png`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={`${SITE_URL}/assets/screenshots/screening.png`} />
+    {jsonLd && <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem("litloop-site-theme");
+          if (saved === "dark") {
+            document.documentElement.classList.add("dark");
+          } else {
+            document.documentElement.classList.remove("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="min-h-screen flex flex-col bg-background text-foreground">
+    <header class="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
+      <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <a href={prefix || "/"} class="flex items-center gap-2.5 font-semibold tracking-tight text-foreground no-underline">
+          <img src="/assets/brand/litloop-icon.svg" alt="LitLoop" class="h-7 w-7 rounded-md" width="28" height="28" />
+          <span class="text-base">LitLoop</span>
+          <span class="hidden rounded-full border border-border bg-canvas px-2 py-0.5 text-xs font-normal text-muted-foreground sm:inline-block">
+            {fallbackRelease.tag}
+          </span>
+        </a>
+
+        <nav aria-label="Main navigation" class="hidden items-center gap-1 md:flex">
+          {navItems.map((item) => (
+            <a
+              href={item.href}
+              class:list={[
+                "rounded-md px-3 py-1.5 text-sm transition-colors no-underline",
+                isActive(item.href, item.matchPrefix)
+                  ? "bg-muted font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+              ]}
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+
+        <div class="flex items-center gap-2">
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noreferrer"
+            class="hidden rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
+          >
+            {nav.github}
+          </a>
+          <a
+            href={otherHref}
+            class="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground no-underline"
+          >
+            {nav.switchLang}
+          </a>
+          <button
+            id="theme-toggle"
+            type="button"
+            aria-label={nav.themeLabel}
+            title={nav.themeLabel}
+            class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+          >
+            <svg class="h-4 w-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+            <svg class="hidden h-4 w-4 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <nav aria-label="Mobile navigation" class="flex items-center gap-1 overflow-x-auto border-t border-border px-4 py-1.5 md:hidden">
+        {navItems.map((item) => (
+          <a
+            href={item.href}
+            class:list={[
+              "shrink-0 rounded-md px-2.5 py-1 text-xs no-underline",
+              isActive(item.href, item.matchPrefix)
+                ? "bg-muted font-medium text-foreground"
+                : "text-muted-foreground",
+            ]}
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+    </header>
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="border-t border-border bg-canvas/60">
+      <div class="mx-auto max-w-6xl px-4 py-8 text-xs text-muted-foreground sm:px-6">
+        <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div class="space-y-1">
+            {lang === "zh" ? (
+              <>
+                <p>
+                  LitLoop 仅用于合法学术研究 · 数据保存在本机 · 不保存学校密码，不绕过验证码 · 项目仍在持续迭代中。
+                </p>
+                <p>
+                  Apache-2.0 开源协议 · 独立衍生自{" "}
+                  <a href={UPSTREAM_URL} target="_blank" rel="noreferrer" class="underline hover:text-foreground">
+                    Rimagination/scansci-pdf
+                  </a>
+                  （Apache-2.0），与原作者无隶属关系。
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  LitLoop is for legitimate academic research · Local-first data · Stores no institutional passwords and does not bypass verification · Actively in development.
+                </p>
+                <p>
+                  Licensed under Apache-2.0 · Independent derivative of{" "}
+                  <a href={UPSTREAM_URL} target="_blank" rel="noreferrer" class="underline hover:text-foreground">
+                    Rimagination/scansci-pdf
+                  </a>
+                  {" "}(Apache-2.0), not affiliated with the original authors.
+                </p>
+              </>
+            )}
+          </div>
+          <div class="flex shrink-0 flex-wrap items-center gap-4">
+            <a href={REPO_URL} target="_blank" rel="noreferrer" class="hover:text-foreground">GitHub</a>
+            <a href={PYPI_URL} target="_blank" rel="noreferrer" class="hover:text-foreground">PyPI</a>
+            <a href={`${prefix}/docs/privacy-limits-changelog`} class="hover:text-foreground">
+              {lang === "zh" ? "隐私与限额" : "Privacy & Limits"}
+            </a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (function () {
+        var btn = document.getElementById("theme-toggle");
+        if (!btn) return;
+        btn.addEventListener("click", function () {
+          var isDark = document.documentElement.classList.toggle("dark");
+          try {
+            localStorage.setItem("litloop-site-theme", isDark ? "dark" : "light");
+          } catch (e) {}
+        });
+      })();
+    </script>
+  </body>
+</html>

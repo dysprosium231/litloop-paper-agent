@@ -1,0 +1,388 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { PYPI_URL, REPO_URL, SITE_URL, UPSTREAM_URL, type Lang } from "../lib/i18n";
+import fallbackRelease from "../data/release-fallback.json";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const prefix = lang === "zh" ? "" : "/en";
+
+const copy = lang === "zh"
+  ? {
+      title: "LitLoop — 内置 AI Agent 的独立桌面文献研究工作台",
+      desc: "内置 AI Agent 的独立桌面文献研究工作台：检索、筛选、下载、归档 Zotero 一体完成（可选联动外部 Agent / MCP）。数据保存在本机，Apache-2.0 开源。",
+      heroSub: "内置 AI Agent 的独立桌面文献研究工作台 — 检索、筛选、下载、归档 Zotero 一体完成（可选联动外部 Agent / MCP）。",
+      heroNote: "当前桌面安装包面向 Windows 10/11（64 位）；macOS / Linux 可通过 CLI 与 MCP 使用。项目仍在持续迭代中。",
+      ctaPrimary: `下载 Windows 安装包（${fallbackRelease.tag}）`,
+      ctaDocs: "阅读文档",
+      ctaGithub: "GitHub 仓库",
+      painHeading: "文献调研常见的四个卡点",
+      pains: [
+        {
+          title: "查全去噪",
+          body: "合并去重、过滤离题标题和垃圾记录，预印本并入正式版；每条记录附带清洗后的完整摘要、真实被引数，以及撤稿与关注声明标记。",
+        },
+        {
+          title: "AI 读摘要评分与持续重排",
+          body: "Agent 逐篇评为高 / 中 / 低 / 不相关并给出理由；你修改的评分优先于模型判断，并持续驱动深度检索的后续批次重排。",
+        },
+        {
+          title: "多通道全链路下载",
+          body: "按开放获取 → 出版商官网 → 高校 WebVPN / CARSI / EZProxy 顺序尝试；遇到校内登录或人机验证时提醒并等待你本人操作。",
+        },
+        {
+          title: "规范命名与 Zotero 7 归档",
+          body: "按「作者年份_标题_DOI.pdf」命名，免 API Key 本地授权写入 Zotero 7，库内已有条目自动复用，支持空附件体检与一键修复。",
+        },
+      ],
+      shotsHeading: "桌面端实机界面",
+      shotsHint: "点击标签切换界面，点击截图可放大查看。",
+      shots: [
+        {
+          id: "screening",
+          tab: "筛选工作台",
+          src: "/assets/screenshots/screening.png",
+          alt: "LitLoop 筛选工作台截图",
+          caption: "左侧按批展示文献与评分理由，右侧查看完整摘要、按需中文翻译、期刊分区与被引数；支持 ↑/↓、1–4、空格键盘速筛与 Ctrl+L AI 助手。",
+        },
+        {
+          id: "downloads",
+          tab: "下载队列",
+          src: "/assets/screenshots/downloads.png",
+          alt: "LitLoop 下载队列截图",
+          caption: "跨检索汇总待下载文献，逐篇显示当前阶段与最终来源；需要登录学校账号或通过人机验证时顶部弹出琥珀色提示。",
+        },
+        {
+          id: "zotero",
+          tab: "Zotero 归档",
+          src: "/assets/screenshots/zotero.png",
+          alt: "LitLoop Zotero 归档截图",
+          caption: "按下载批次一键推送至 Zotero 7 指定分类（不存在则自动新建），并可对任意分类执行缺失/空 PDF 附件体检与修复。",
+        },
+        {
+          id: "settings",
+          tab: "设置与检测",
+          src: "/assets/screenshots/settings.png",
+          alt: "LitLoop 设置页截图",
+          caption: "内置 9 家模型服务商预设、15 站学术分流测速、高校认证与 Zotero 一键配置，每组设置均提供独立「检测」按钮。",
+        },
+      ],
+      flowHeading: "一次完整的科研工作流",
+      steps: [
+        { n: "01", title: "提出问题", desc: "填写研究课题与纳入标准，预览并微调英文检索词与核心概念。" },
+        { n: "02", title: "Agent 检索评分", desc: "快速检索数秒出结果；深度检索建候选池后每批 30 篇并发评分。" },
+        { n: "03", title: "键盘高效筛选", desc: "↑/↓ 切换、1–4 改判、空格加入下载，配合 Ctrl+L 助手纠偏续跑。" },
+        { n: "04", title: "逐篇通道下载", desc: "开放获取、出版商官网与高校通道自动衔接，需人工操作时清晰提醒。" },
+        { n: "05", title: "推送 Zotero 7", desc: "按下载批次免 API Key 本地写入分类，已有条目复用、附带 PDF。" },
+        { n: "06", title: "历史、PRISMA 与追踪", desc: "导出 PRISMA 流程、BibTeX / RIS / DOI 与双人盲评包，并定期追踪新文献。" },
+      ],
+      trustHeading: "设计原则与开源声明",
+      principles: [
+        { title: "你来拍板", desc: "Agent 只提供评分与理由，纳入哪篇、下载哪篇由你决定；你的评分覆盖 Agent 的评分。" },
+        { title: "登录在你自己的浏览器里完成", desc: "校园账号、密码与人机验证全部由你本人操作，LitLoop 不保存密码，也不绕过验证码。" },
+        { title: "数据保存在本机", desc: "筛选记录、下载历史与 PDF 均保存在 ~/.litloop/ 和你指定的文件夹；没有账号系统，不上报遥测。" },
+        { title: "接口额度透明可见", desc: "各外部数据库的官方限额集中记录在文档中，设置页可随时查看当日请求用量与剩余额度。" },
+      ],
+      licenseText: "LitLoop 采用 Apache-2.0 开源协议，由 dysprosium231 独立维护，是 Rimagination/scansci-pdf（Apache-2.0）的独立衍生项目，与原作者无隶属关系。下载与机构通道的核心基础来自原项目，衍生改动记录于仓库 NOTICE 文件。",
+    }
+  : {
+      title: "LitLoop — Standalone Desktop Literature Workbench with a Built-in AI Agent",
+      desc: "Standalone desktop literature workbench with a built-in AI agent: search, screen, download, and file into Zotero end to end (optional external agent / MCP support). Local-first, Apache-2.0.",
+      heroSub: "A standalone desktop literature workbench with a built-in AI agent — search, screen, download, and file into Zotero end to end (optional external agent / MCP support).",
+      heroNote: "Desktop installers target Windows 10/11 (64-bit); macOS and Linux are supported via CLI and MCP. Actively in development.",
+      ctaPrimary: `Download for Windows (${fallbackRelease.tag})`,
+      ctaDocs: "Read Docs",
+      ctaGithub: "GitHub",
+      painHeading: "Four Bottlenecks LitLoop Addresses",
+      pains: [
+        {
+          title: "Comprehensive Search, Less Noise",
+          body: "Deduplicates across sources, filters off-topic records, folds preprints into published versions, and attaches cleaned abstracts, citation counts, and retraction flags.",
+        },
+        {
+          title: "AI Abstract Scoring & Active Re-ranking",
+          body: "Scores each paper high / medium / low / irrelevant with one sentence of reasoning; your ratings override the agent and re-rank subsequent deep-search batches.",
+        },
+        {
+          title: "Multi-Route Full-Text Download",
+          body: "Tries open access, publisher websites, and campus WebVPN / CARSI / EZProxy in sequence, alerting you and waiting whenever login or human verification is needed.",
+        },
+        {
+          title: "Clean Naming & Local Zotero 7 Filing",
+          body: "Names PDFs as author-year_title_DOI.pdf, writes locally to Zotero 7 without an API key, reuses existing items, and checks collections for missing or empty attachments.",
+        },
+      ],
+      shotsHeading: "Desktop Interface Preview",
+      shotsHint: "Switch tabs to inspect each screen, or click an image to enlarge.",
+      shots: [
+        {
+          id: "screening",
+          tab: "Screening",
+          src: "/assets/screenshots/screening.png",
+          alt: "LitLoop Screening Workspace",
+          caption: "Batch list with AI ratings on the left; cleaned abstract, on-demand translation, journal rank, and citations on the right. Keyboard shortcuts (↑/↓, 1–4, Space) and Ctrl+L assistant.",
+        },
+        {
+          id: "downloads",
+          tab: "Downloads",
+          src: "/assets/screenshots/downloads.png",
+          alt: "LitLoop Download Queue",
+          caption: "Collects selected papers across searches and shows live stage and final source per paper, with an amber banner whenever login or captcha input is needed.",
+        },
+        {
+          id: "zotero",
+          tab: "Zotero",
+          src: "/assets/screenshots/zotero.png",
+          alt: "LitLoop Zotero Filing",
+          caption: "Push downloaded batches straight into Zotero 7 collections via local write authorization, plus collection-wide attachment health check and repair.",
+        },
+        {
+          id: "settings",
+          tab: "Settings",
+          src: "/assets/screenshots/settings.png",
+          alt: "LitLoop Settings",
+          caption: "9 model provider presets, 15-site academic route benchmark, university authentication, and one-click Zotero bridge install — each group has its own Test button.",
+        },
+      ],
+      flowHeading: "One Complete Literature Workflow",
+      steps: [
+        { n: "01", title: "Ask the Question", desc: "Enter your topic and inclusion criteria, preview and edit queries and core terms." },
+        { n: "02", title: "Search & Score", desc: "Quick search answers in seconds; deep search builds a pool and scores 30 papers per batch." },
+        { n: "03", title: "Keyboard Screening", desc: "Move with ↑/↓, score with 1–4, queue downloads with Space, steer with Ctrl+L." },
+        { n: "04", title: "Multi-Route Download", desc: "Open access, publisher pages, and campus routes run seamlessly with clear prompts." },
+        { n: "05", title: "File into Zotero 7", desc: "Push each download batch into local Zotero 7 collections with PDF attachments." },
+        { n: "06", title: "PRISMA & Watches", desc: "Export PRISMA flow, BibTeX/RIS/DOI, blind-review packets, and watch topics for new papers." },
+      ],
+      trustHeading: "Principles & Open Source",
+      principles: [
+        { title: "You Decide", desc: "The agent only scores and explains; you choose what to include or download, and your score takes precedence." },
+        { title: "Logins Stay in Your Browser", desc: "Campus credentials and human checks happen directly in your browser. LitLoop stores no passwords and does not bypass verification." },
+        { title: "Local-First Data", desc: "Screening records, download history, and PDFs live in ~/.litloop/ and your chosen folder. No user accounts and no telemetry." },
+        { title: "Visible API Quotas", desc: "Official rate limits are documented openly, and the Settings screen displays your current daily usage." },
+      ],
+      licenseText: "LitLoop is released under the Apache-2.0 license and maintained independently by dysprosium231. It is an independent derivative of Rimagination/scansci-pdf (Apache-2.0) and is not affiliated with the original authors. See NOTICE in the repository for attribution and changes.",
+    };
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "LitLoop",
+  applicationCategory: "EducationalApplication",
+  operatingSystem: "Windows 10, Windows 11, macOS (CLI/MCP), Linux (CLI/MCP)",
+  softwareVersion: fallbackRelease.version,
+  license: "https://www.apache.org/licenses/LICENSE-2.0",
+  url: SITE_URL,
+  downloadUrl: `${SITE_URL}/download`,
+  sameAs: [REPO_URL, PYPI_URL],
+  description: copy.desc,
+};
+---
+
+<BaseLayout title={copy.title} description={copy.desc} lang={lang} jsonLd={jsonLd}>
+  <!-- Hero -->
+  <section class="border-b border-border bg-canvas/50">
+    <div class="mx-auto max-w-5xl px-4 py-14 text-center sm:px-6 sm:py-20">
+      <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+        <img src="/assets/brand/litloop-icon.svg" alt="" class="h-4 w-4 rounded-sm" width="16" height="16" />
+        <span>LitLoop {fallbackRelease.tag}</span>
+        <span>·</span>
+        <span>Apache-2.0</span>
+      </div>
+      <h1 class="mx-auto max-w-3xl text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.15]">
+        {lang === "zh" ? "把文献检索、筛选、下载与 Zotero 归档连成一条桌面工作流" : "Search, Screen, Download, and File Papers into Zotero — End to End"}
+      </h1>
+      <p class="mx-auto mt-5 max-w-2xl text-base text-muted-foreground sm:text-lg">
+        {copy.heroSub}
+      </p>
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <a
+          href={`${prefix}/download`}
+          class="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground no-underline transition-opacity hover:opacity-90"
+        >
+          {copy.ctaPrimary}
+        </a>
+        <a
+          href={`${prefix}/docs/getting-started`}
+          class="inline-flex items-center justify-center rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground no-underline transition-colors hover:bg-muted"
+        >
+          {copy.ctaDocs}
+        </a>
+        <a
+          href={REPO_URL}
+          target="_blank"
+          rel="noreferrer"
+          class="inline-flex items-center justify-center rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-medium text-muted-foreground no-underline transition-colors hover:text-foreground"
+        >
+          {copy.ctaGithub} ↗
+        </a>
+      </div>
+      <p class="mt-4 text-xs text-muted-foreground">{copy.heroNote}</p>
+    </div>
+  </section>
+
+  <!-- 4 Pain Points -->
+  <section class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+    <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.painHeading}</h2>
+    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {copy.pains.map((item) => (
+        <div class="rounded-xl border border-border bg-card p-5">
+          <h3 class="text-base font-semibold text-foreground">{item.title}</h3>
+          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Interactive Screenshots -->
+  <section class="border-y border-border bg-canvas/50">
+    <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+      <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+        <div>
+          <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.shotsHeading}</h2>
+          <p class="mt-1 text-sm text-muted-foreground">{copy.shotsHint}</p>
+        </div>
+        <div class="flex flex-wrap gap-1.5" role="tablist" aria-label={copy.shotsHeading}>
+          {copy.shots.map((s, idx) => (
+            <button
+              type="button"
+              role="tab"
+              data-shot-tab={s.id}
+              aria-selected={idx === 0 ? "true" : "false"}
+              class:list={[
+                "shot-tab cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
+                idx === 0
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground",
+              ]}
+            >
+              {s.tab}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div class="mt-5">
+        {copy.shots.map((s, idx) => (
+          <figure data-shot-panel={s.id} class:list={["shot-panel", idx !== 0 && "hidden"]}>
+            <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+              <img
+                src={s.src}
+                alt={s.alt}
+                loading={idx === 0 ? "eager" : "lazy"}
+                class="shot-img block w-full cursor-zoom-in object-cover"
+              />
+            </div>
+            <figcaption class="mt-3 text-sm text-muted-foreground">{s.caption}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- 6-Step Workflow -->
+  <section class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+    <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.flowHeading}</h2>
+    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {copy.steps.map((st) => (
+        <div class="rounded-xl border border-border bg-card p-5">
+          <div class="font-mono text-xs font-semibold text-primary">{st.n}</div>
+          <h3 class="mt-1.5 text-base font-semibold text-foreground">{st.title}</h3>
+          <p class="mt-1.5 text-sm text-muted-foreground">{st.desc}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Principles & Attribution -->
+  <section class="border-t border-border bg-canvas/50">
+    <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+      <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.trustHeading}</h2>
+      <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {copy.principles.map((p) => (
+          <div class="rounded-xl border border-border bg-card p-5">
+            <h3 class="text-sm font-semibold text-foreground">{p.title}</h3>
+            <p class="mt-1.5 text-sm text-muted-foreground">{p.desc}</p>
+          </div>
+        ))}
+      </div>
+      <div class="mt-6 rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+        <p>{copy.licenseText}</p>
+        <div class="mt-3 flex flex-wrap gap-4 text-xs">
+          <a href={REPO_URL} target="_blank" rel="noreferrer" class="text-primary underline">dysprosium231/litloop-paper-agent</a>
+          <a href={UPSTREAM_URL} target="_blank" rel="noreferrer" class="text-primary underline">Rimagination/scansci-pdf</a>
+          <a href={`${prefix}/schools`} class="text-primary underline">
+            {lang === "zh" ? "查看内置高校支持列表 →" : "Browse supported universities →"}
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Lightbox modal -->
+  <div id="shot-lightbox" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true">
+    <button
+      id="shot-lightbox-close"
+      type="button"
+      aria-label="Close"
+      class="absolute top-4 right-4 cursor-pointer rounded-md bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow"
+    >
+      {lang === "zh" ? "关闭 (Esc)" : "Close (Esc)"}
+    </button>
+    <img id="shot-lightbox-img" src="" alt="" class="max-h-[90vh] max-w-[95vw] rounded-lg border border-border bg-card shadow-2xl" />
+  </div>
+
+  <script is:inline>
+    (function () {
+      var tabs = document.querySelectorAll(".shot-tab");
+      var panels = document.querySelectorAll(".shot-panel");
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          var target = tab.getAttribute("data-shot-tab");
+          tabs.forEach(function (t) {
+            var active = t.getAttribute("data-shot-tab") === target;
+            t.setAttribute("aria-selected", active ? "true" : "false");
+            t.className =
+              "shot-tab cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors " +
+              (active
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-muted-foreground hover:text-foreground");
+          });
+          panels.forEach(function (p) {
+            p.classList.toggle("hidden", p.getAttribute("data-shot-panel") !== target);
+          });
+        });
+      });
+
+      var modal = document.getElementById("shot-lightbox");
+      var modalImg = document.getElementById("shot-lightbox-img");
+      var closeBtn = document.getElementById("shot-lightbox-close");
+      function closeModal() {
+        if (modal) {
+          modal.classList.add("hidden");
+          modal.classList.remove("flex");
+        }
+      }
+      document.querySelectorAll(".shot-img").forEach(function (img) {
+        img.addEventListener("click", function () {
+          if (!modal || !modalImg) return;
+          modalImg.setAttribute("src", img.getAttribute("src") || "");
+          modalImg.setAttribute("alt", img.getAttribute("alt") || "");
+          modal.classList.remove("hidden");
+          modal.classList.add("flex");
+        });
+      });
+      if (closeBtn) closeBtn.addEventListener("click", closeModal);
+      if (modal) {
+        modal.addEventListener("click", function (e) {
+          if (e.target === modal) closeModal();
+        });
+      }
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeModal();
+      });
+    })();
+  </script>
+</BaseLayout>

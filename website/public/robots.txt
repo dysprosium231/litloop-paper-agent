@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://litloop.net/sitemap-index.xml

@@ -1,0 +1,170 @@
+---
+import BaseLayout from "./BaseLayout.astro";
+import type { Lang } from "../lib/i18n";
+
+export interface DocNavItem {
+  slugName: string;
+  title: string;
+  description: string;
+  order: number;
+  excerpt: string;
+}
+
+interface Heading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description: string;
+  currentSlug: string;
+  navItems: DocNavItem[];
+  headings: Heading[];
+}
+
+const { lang, title, description, currentSlug, navItems, headings } = Astro.props;
+const prefix = lang === "zh" ? "/docs" : "/en/docs";
+const sorted = [...navItems].sort((a, b) => a.order - b.order);
+const curIdx = sorted.findIndex((d) => d.slugName === currentSlug);
+const prevDoc = curIdx > 0 ? sorted[curIdx - 1] : null;
+const nextDoc = curIdx >= 0 && curIdx < sorted.length - 1 ? sorted[curIdx + 1] : null;
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const searchIndex = sorted.map((d) => ({
+  href: `${prefix}/${d.slugName}`,
+  title: d.title,
+  description: d.description,
+  excerpt: d.excerpt,
+}));
+---
+
+<BaseLayout title={`${title} — LitLoop`} description={description} lang={lang}>
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-[240px_minmax(0,1fr)_200px]">
+      <!-- Left sidebar -->
+      <aside class="lg:sticky lg:top-20 lg:self-start">
+        <div class="mb-4">
+          <label for="doc-search" class="sr-only">{lang === "zh" ? "搜索文档" : "Search docs"}</label>
+          <input
+            id="doc-search"
+            type="search"
+            placeholder={lang === "zh" ? "搜索文档…" : "Search docs…"}
+            class="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+          />
+          <div id="doc-search-results" class="mt-2 hidden rounded-lg border border-border bg-card p-1.5 shadow-sm"></div>
+        </div>
+
+        <nav aria-label="Documentation" class="space-y-1">
+          <p class="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {lang === "zh" ? "文档目录" : "Documentation"}
+          </p>
+          {sorted.map((item) => (
+            <a
+              href={`${prefix}/${item.slugName}`}
+              class:list={[
+                "block rounded-md px-2.5 py-1.5 text-sm no-underline transition-colors",
+                item.slugName === currentSlug
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              ]}
+            >
+              {item.order}. {item.title}
+            </a>
+          ))}
+        </nav>
+      </aside>
+
+      <!-- Main content -->
+      <article class="min-w-0">
+        <header class="mb-6 border-b border-border pb-4">
+          <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+          <p class="mt-2 text-sm text-muted-foreground">{description}</p>
+        </header>
+
+        <div class="doc-prose">
+          <slot />
+        </div>
+
+        <nav class="mt-10 grid grid-cols-1 gap-3 border-t border-border pt-6 sm:grid-cols-2" aria-label="Pagination">
+          {prevDoc ? (
+            <a href={`${prefix}/${prevDoc.slugName}`} class="rounded-lg border border-border bg-card p-3.5 no-underline transition-colors hover:border-primary/60">
+              <div class="text-xs text-muted-foreground">{lang === "zh" ? "← 上一篇" : "← Previous"}</div>
+              <div class="mt-1 text-sm font-medium text-foreground">{prevDoc.title}</div>
+            </a>
+          ) : <div />}
+          {nextDoc ? (
+            <a href={`${prefix}/${nextDoc.slugName}`} class="rounded-lg border border-border bg-card p-3.5 text-right no-underline transition-colors hover:border-primary/60">
+              <div class="text-xs text-muted-foreground">{lang === "zh" ? "下一篇 →" : "Next →"}</div>
+              <div class="mt-1 text-sm font-medium text-foreground">{nextDoc.title}</div>
+            </a>
+          ) : <div />}
+        </nav>
+      </article>
+
+      <!-- Right TOC -->
+      <aside class="hidden lg:sticky lg:top-20 lg:block lg:self-start">
+        {tocHeadings.length > 0 && (
+          <div>
+            <p class="pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {lang === "zh" ? "本页大纲" : "On this page"}
+            </p>
+            <ul class="space-y-1.5 border-l border-border pl-3 text-xs">
+              {tocHeadings.map((h) => (
+                <li class:list={[h.depth === 3 && "pl-3"]}>
+                  <a href={`#${h.slug}`} class="text-muted-foreground no-underline transition-colors hover:text-primary">
+                    {h.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </aside>
+    </div>
+  </div>
+
+  <script is:inline define:vars={{ searchIndex, emptyLabel: lang === "zh" ? "没有匹配的文档" : "No matching docs" }}>
+    (function () {
+      var input = document.getElementById("doc-search");
+      var box = document.getElementById("doc-search-results");
+      if (!input || !box) return;
+      input.addEventListener("input", function () {
+        var q = String(input.value || "").trim().toLowerCase();
+        if (!q) {
+          box.classList.add("hidden");
+          box.innerHTML = "";
+          return;
+        }
+        var hits = searchIndex.filter(function (d) {
+          return (
+            d.title.toLowerCase().includes(q) ||
+            d.description.toLowerCase().includes(q) ||
+            d.excerpt.toLowerCase().includes(q)
+          );
+        });
+        box.classList.remove("hidden");
+        if (!hits.length) {
+          box.innerHTML = '<div class="px-2 py-1.5 text-xs text-muted-foreground">' + emptyLabel + "</div>";
+          return;
+        }
+        box.innerHTML = hits
+          .map(function (h) {
+            return (
+              '<a href="' +
+              h.href +
+              '" class="block rounded px-2 py-1.5 text-xs hover:bg-muted no-underline">' +
+              '<div class="font-medium text-foreground">' +
+              h.title +
+              "</div>" +
+              '<div class="truncate text-muted-foreground">' +
+              h.description +
+              "</div></a>"
+            );
+          })
+          .join("");
+      });
+    })();
+  </script>
+</BaseLayout>

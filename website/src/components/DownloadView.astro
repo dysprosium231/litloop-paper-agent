@@ -1,0 +1,322 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { REPO_URL, type Lang } from "../lib/i18n";
+import fallbackRelease from "../data/release-fallback.json";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const prefix = lang === "zh" ? "" : "/en";
+
+const t = lang === "zh"
+  ? {
+      pageTitle: "下载 LitLoop — Windows 安装包、国内镜像与 CLI/MCP 安装",
+      pageDesc: "下载 LitLoop 最新版 Windows NSIS / MSI 安装包（支持 litloop.net 国内加速镜像与 GitHub 直连），或通过 pip / install 脚本安装 CLI 与 MCP。",
+      heading: "下载 LitLoop",
+      sub: "Windows 桌面端提供开箱即用的图形界面与内置 Agent；macOS / Linux 可通过命令行或 MCP 接入外部 Agent。",
+      loading: "正在获取最新版本信息…",
+      fallbackNotice: "当前展示构建内置版本链接（若无法直连 GitHub，请优先使用「国内加速下载」）。",
+      livePrefix: "最新版本：",
+      mirrorBtn: "国内加速下载（litloop.net）",
+      githubBtn: "GitHub 直连",
+      smartscreenTitle: "Windows SmartScreen 提示说明",
+      smartscreenBody: "开源安装包暂未购买商业代码签名证书，首次运行若 Windows 提示「已保护你的电脑」，点击「更多信息 → 仍要运行」即可继续安装。安装完成后支持应用内自动检查与签名更新。",
+      verifySummary: "校验信息与系统要求",
+      sysReqs: [
+        "操作系统：Windows 10 / 11（64 位）；macOS / Linux 支持 CLI 与 MCP",
+        "可选依赖：本机 Chrome（用于高校网页登录与人机验证）、Zotero 7（用于本地一键归档）",
+        "校验方式：下载对应版本的 SHA256SUMS.txt，在 PowerShell 运行 Get-FileHash <安装包路径> -Algorithm SHA256 核对",
+      ],
+      cliHeading: "命令行（CLI）与外部 Agent / MCP 安装",
+      cliSub: "如果你习惯在 Claude Code、Codex CLI、WorkBuddy 或 DeepSeek Harness 中调用 LitLoop 的 21 个 MCP 工具，或需要在 macOS / Linux 上使用，可使用以下命令：",
+      copyLabel: "复制",
+      copiedLabel: "已复制",
+      mcpDocsLink: "查看外部 Agent 与 MCP 详细配置文档 →",
+    }
+  : {
+      pageTitle: "Download LitLoop — Windows Installers, Mirror & CLI/MCP",
+      pageDesc: "Download the latest LitLoop Windows NSIS or MSI installer via litloop.net mirror or GitHub Releases, or install the CLI and MCP server.",
+      heading: "Download LitLoop",
+      sub: "Windows desktop installers include the full GUI and built-in Agent; macOS and Linux users can run LitLoop via CLI and MCP.",
+      loading: "Checking latest release…",
+      fallbackNotice: "Showing build-time fallback release links. Use the litloop.net mirror if GitHub is slow in your network.",
+      livePrefix: "Latest release: ",
+      mirrorBtn: "Mirror Download (litloop.net)",
+      githubBtn: "GitHub Direct",
+      smartscreenTitle: "Windows SmartScreen Note",
+      smartscreenBody: "The open-source installer is currently unsigned. If Windows SmartScreen appears on first launch, click \"More info\" → \"Run anyway\". Subsequent updates support signed in-app auto-updating.",
+      verifySummary: "Checksums & System Requirements",
+      sysReqs: [
+        "OS: Windows 10 / 11 (64-bit) for desktop app; macOS / Linux via Python 3.11+ CLI & MCP",
+        "Optional: Chrome (for campus login / captcha checks), Zotero 7 (for local one-click filing)",
+        "Verify SHA256: download SHA256SUMS.txt and run Get-FileHash <installer> -Algorithm SHA256 in PowerShell",
+      ],
+      cliHeading: "CLI & External Agent / MCP Installation",
+      cliSub: "Use LitLoop's 21 MCP tools in Claude Code, Codex CLI, WorkBuddy, or DeepSeek Harness, or run on macOS / Linux:",
+      copyLabel: "Copy",
+      copiedLabel: "Copied",
+      mcpDocsLink: "Read External Agent & MCP setup guide →",
+    };
+
+const commands = [
+  {
+    id: "ps1",
+    label: "Windows PowerShell (install.ps1)",
+    cmd: "irm https://raw.githubusercontent.com/dysprosium231/litloop-paper-agent/main/install.ps1 | iex",
+  },
+  {
+    id: "sh",
+    label: "macOS / Linux (install.sh)",
+    cmd: "curl -fsSL https://raw.githubusercontent.com/dysprosium231/litloop-paper-agent/main/install.sh | bash",
+  },
+  {
+    id: "pip",
+    label: "Python / PyPI (pip)",
+    cmd: "pip install -U litloop",
+  },
+  {
+    id: "uvx",
+    label: "MCP Server (uvx)",
+    cmd: "uvx litloop run",
+  },
+];
+---
+
+<BaseLayout title={t.pageTitle} description={t.pageDesc} lang={lang}>
+  <div class="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+    <header class="border-b border-border pb-6">
+      <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.heading}</h1>
+      <p class="mt-2 text-sm text-muted-foreground sm:text-base">{t.sub}</p>
+      <div class="mt-4 flex flex-wrap items-center gap-3 text-xs">
+        <span id="release-badge" class="rounded-full border border-border bg-canvas px-3 py-1 font-mono font-medium text-foreground">
+          {t.livePrefix}{fallbackRelease.tag}
+        </span>
+        <span id="release-status" class="text-muted-foreground">{t.loading}</span>
+        <a href={`${REPO_URL}/releases/latest`} target="_blank" rel="noreferrer" class="text-primary underline">
+          GitHub Releases ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- SmartScreen Amber Callout -->
+    <div class="mt-6 rounded-xl border border-warning-foreground/20 bg-warning p-4 text-sm text-warning-foreground">
+      <div class="font-semibold">{t.smartscreenTitle}</div>
+      <p class="mt-1 text-xs leading-relaxed sm:text-sm">{t.smartscreenBody}</p>
+    </div>
+
+    <!-- Windows Installers -->
+    <section class="mt-8">
+      <h2 class="text-lg font-semibold tracking-tight">
+        {lang === "zh" ? "Windows 桌面安装包" : "Windows Desktop Installers"}
+      </h2>
+      <div id="installer-cards" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+        {fallbackRelease.assets
+          .filter((a) => a.kind === "nsis" || a.kind === "msi")
+          .map((asset) => (
+            <div class="flex flex-col justify-between rounded-xl border border-border bg-card p-5">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-foreground">
+                    {lang === "zh" ? asset.label_zh : asset.label_en}
+                  </span>
+                  {asset.recommended && (
+                    <span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                      {lang === "zh" ? "推荐" : "Recommended"}
+                    </span>
+                  )}
+                </div>
+                <p class="mt-1.5 font-mono text-xs text-muted-foreground">{asset.name}</p>
+              </div>
+              <div class="mt-5 flex flex-wrap gap-2">
+                <a
+                  href={asset.mirror_url}
+                  class="inline-flex items-center justify-center rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground no-underline transition-opacity hover:opacity-90"
+                >
+                  {t.mirrorBtn}
+                </a>
+                <a
+                  href={asset.github_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex items-center justify-center rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground no-underline transition-colors hover:bg-muted"
+                >
+                  {t.githubBtn}
+                </a>
+              </div>
+            </div>
+          ))}
+      </div>
+
+      <details class="mt-4 rounded-xl border border-border bg-card p-4 text-sm">
+        <summary class="cursor-pointer font-medium text-foreground">{t.verifySummary}</summary>
+        <ul class="mt-3 list-disc space-y-1.5 pl-5 text-xs text-muted-foreground sm:text-sm">
+          {t.sysReqs.map((r) => <li>{r}</li>)}
+          <li>
+            SHA256SUMS.txt：
+            <a id="checksum-mirror-link" href={fallbackRelease.assets.find((a) => a.kind === "checksum")?.mirror_url} class="text-primary underline">
+              {t.mirrorBtn}
+            </a>
+            {" · "}
+            <a id="checksum-gh-link" href={fallbackRelease.assets.find((a) => a.kind === "checksum")?.github_url} target="_blank" rel="noreferrer" class="text-primary underline">
+              {t.githubBtn}
+            </a>
+          </li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- CLI / MCP -->
+    <section class="mt-10 border-t border-border pt-8">
+      <h2 class="text-lg font-semibold tracking-tight">{t.cliHeading}</h2>
+      <p class="mt-1.5 text-sm text-muted-foreground">{t.cliSub}</p>
+      <div class="mt-4 space-y-3">
+        {commands.map((c) => (
+          <div class="rounded-xl border border-border bg-card p-4">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-muted-foreground">{c.label}</span>
+              <button
+                type="button"
+                data-copy-cmd={c.cmd}
+                class="copy-btn cursor-pointer rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                {t.copyLabel}
+              </button>
+            </div>
+            <pre class="mt-2 overflow-x-auto rounded-lg bg-canvas p-2.5 font-mono text-xs text-foreground"><code>{c.cmd}</code></pre>
+          </div>
+        ))}
+      </div>
+      <p class="mt-4 text-sm">
+        <a href={`${prefix}/docs/external-agents-mcp`} class="text-primary underline">
+          {t.mcpDocsLink}
+        </a>
+      </p>
+    </section>
+  </div>
+
+  <script
+    is:inline
+    define:vars={{
+      lang,
+      fallbackRelease,
+      labels: {
+        livePrefix: t.livePrefix,
+        fallbackNotice: t.fallbackNotice,
+        mirrorBtn: t.mirrorBtn,
+        githubBtn: t.githubBtn,
+        copyLabel: t.copyLabel,
+        copiedLabel: t.copiedLabel,
+        recommended: lang === "zh" ? "推荐" : "Recommended",
+      },
+    }}
+  >
+    (function () {
+      function formatBytes(n) {
+        if (!n || typeof n !== "number") return "";
+        return (n / (1024 * 1024)).toFixed(1) + " MB";
+      }
+
+      function renderRelease(rel, statusText) {
+        var badge = document.getElementById("release-badge");
+        var statusEl = document.getElementById("release-status");
+        var cards = document.getElementById("installer-cards");
+        if (badge && rel.tag) {
+          badge.textContent = labels.livePrefix + rel.tag;
+        }
+        if (statusEl) {
+          statusEl.textContent = statusText;
+        }
+        if (cards && Array.isArray(rel.assets)) {
+          var installers = rel.assets.filter(function (a) {
+            return a.kind === "nsis" || a.kind === "msi";
+          });
+          if (installers.length > 0) {
+            cards.innerHTML = installers
+              .map(function (a) {
+                var title = lang === "zh" ? a.label_zh : a.label_en;
+                var sizeStr = formatBytes(a.size);
+                var recBadge = a.recommended
+                  ? '<span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">' +
+                    labels.recommended +
+                    "</span>"
+                  : "";
+                var mirrorHtml = a.mirror_url
+                  ? '<a href="' +
+                    a.mirror_url +
+                    '" class="inline-flex items-center justify-center rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground no-underline transition-opacity hover:opacity-90">' +
+                    labels.mirrorBtn +
+                    "</a>"
+                  : "";
+                return (
+                  '<div class="flex flex-col justify-between rounded-xl border border-border bg-card p-5">' +
+                  "<div>" +
+                  '<div class="flex items-center justify-between gap-2"><span class="text-sm font-semibold text-foreground">' +
+                  title +
+                  "</span>" +
+                  recBadge +
+                  "</div>" +
+                  '<p class="mt-1.5 font-mono text-xs text-muted-foreground">' +
+                  a.name +
+                  (sizeStr ? " · " + sizeStr : "") +
+                  "</p></div>" +
+                  '<div class="mt-5 flex flex-wrap gap-2">' +
+                  mirrorHtml +
+                  '<a href="' +
+                  a.github_url +
+                  '" target="_blank" rel="noreferrer" class="inline-flex items-center justify-center rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-medium text-foreground no-underline transition-colors hover:bg-muted">' +
+                  labels.githubBtn +
+                  "</a></div></div>"
+                );
+              })
+              .join("");
+          }
+          var sum = rel.assets.find(function (a) {
+            return a.kind === "checksum";
+          });
+          if (sum) {
+            var mLink = document.getElementById("checksum-mirror-link");
+            var gLink = document.getElementById("checksum-gh-link");
+            if (mLink && sum.mirror_url) mLink.setAttribute("href", sum.mirror_url);
+            if (gLink && sum.github_url) gLink.setAttribute("href", sum.github_url);
+          }
+        }
+      }
+
+      fetch("/api/latest-release")
+        .then(function (r) {
+          return r.ok ? r.json() : null;
+        })
+        .then(function (data) {
+          if (data && data.ok && data.tag && Array.isArray(data.assets) && data.assets.length > 0) {
+            var datePart = data.published_at ? data.published_at.slice(0, 10) : "";
+            renderRelease(
+              data,
+              datePart
+                ? (lang === "zh" ? "发布于 " : "Published ") + datePart
+                : "",
+            );
+          } else {
+            renderRelease(fallbackRelease, labels.fallbackNotice);
+          }
+        })
+        .catch(function () {
+          renderRelease(fallbackRelease, labels.fallbackNotice);
+        });
+
+      document.querySelectorAll(".copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var cmd = btn.getAttribute("data-copy-cmd") || "";
+          if (!navigator.clipboard) return;
+          navigator.clipboard.writeText(cmd).then(function () {
+            btn.textContent = labels.copiedLabel;
+            setTimeout(function () {
+              btn.textContent = labels.copyLabel;
+            }, 1500);
+          });
+        });
+      });
+    })();
+  </script>
+</BaseLayout>

@@ -1,0 +1,45 @@
+---
+title: 外部 Agent 与 MCP 联动
+description: 在 Claude Code、Codex CLI、WorkBuddy 或 DeepSeek Harness 中接入 LitLoop 的 21 个 MCP 工具。
+order: 6
+lang: zh
+slugName: external-agents-mcp
+---
+
+## 自动探测与一键同步
+
+除了内置 Agent 主路径，LitLoop 保留了完整的 MCP Server（21 个工具）与 CLI 接口，适合已经习惯在终端 Agent 中工作的用户。
+
+在桌面端 **设置 → 外部 Agent（可选）** 中，LitLoop 会自动探测本机已安装的以下客户端：
+
+- **Claude Code**
+- **WorkBuddy**
+- **DeepSeek Harness**
+- **Codex CLI**
+- **自定义命令行**
+
+点击 **一键配置 MCP 与技能**，即可将 `litloop` MCP 配置与技能说明同步写入对应客户端的全局配置。
+
+## 手动接入 MCP Server
+
+通过 `uvx` 或已安装的 `litloop` 命令启动 stdio MCP Server：
+
+```json
+{
+  "mcpServers": {
+    "litloop": {
+      "command": "uvx",
+      "args": ["litloop", "run"]
+    }
+  }
+}
+```
+
+## 21 个 MCP 工具概览
+
+| 分类 | 工具名称 |
+|---|---|
+| 检索与筛选 | `litloop_search`、`litloop_deep_search`、`litloop_screening`、`litloop_find`、`litloop_glossary` |
+| 下载与队列 | `litloop_download`、`litloop_batch_download`、`litloop_prepare_queue`、`litloop_parse_list`、`litloop_cancel`、`litloop_cache_clear` |
+| 高校与通道配置 | `litloop_login`、`litloop_channel_status`、`litloop_schools`、`litloop_elsevier_setup`、`litloop_springer_setup`、`litloop_tor` |
+| 归档、引用与诊断 | `litloop_zotero_push`、`litloop_citation`、`litloop_config`、`litloop_diagnostics` |

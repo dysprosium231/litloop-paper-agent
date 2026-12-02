@@ -1,0 +1,33 @@
+---
+import { getCollection, render } from "astro:content";
+import DocsLayout, { type DocNavItem } from "../../../layouts/DocsLayout.astro";
+
+export async function getStaticPaths() {
+  const entries = await getCollection("docs", (d) => d.data.lang === "en");
+  return entries.map((entry) => ({
+    params: { slug: entry.data.slugName },
+    props: { entry, allEntries: entries },
+  }));
+}
+
+const { entry, allEntries } = Astro.props;
+const { Content, headings } = await render(entry);
+const navItems: DocNavItem[] = allEntries.map((e) => ({
+  slugName: e.data.slugName,
+  title: e.data.title,
+  description: e.data.description,
+  order: e.data.order,
+  excerpt: (e.body || "").slice(0, 600),
+}));
+---
+
+<DocsLayout
+  lang="en"
+  title={entry.data.title}
+  description={entry.data.description}
+  currentSlug={entry.data.slugName}
+  navItems={navItems}
+  headings={headings}
+>
+  <Content />
+</DocsLayout>

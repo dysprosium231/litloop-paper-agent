@@ -80,3 +80,9 @@ test-downloads/
 
 # Written by the manual CARSI script tests/test_sso_publishers.py
 tests/sso_test_report.json
+
+# Website (Astro / Cloudflare Pages)
+website/dist/
+website/.astro/
+website/node_modules/
+website/public/assets/

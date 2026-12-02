@@ -1,0 +1,39 @@
+---
+title: External Agents & MCP
+description: Connect LitLoop's 21 MCP tools to Claude Code, Codex CLI, WorkBuddy, or DeepSeek Harness.
+order: 6
+lang: en
+slugName: external-agents-mcp
+---
+
+## Auto-Detection & One-Click Sync
+
+While the built-in Agent is the default path, LitLoop keeps full MCP (21 tools) and CLI support. Under **Settings → External Agent (Optional)**, LitLoop detects installed installations of:
+
+- **Claude Code**
+- **WorkBuddy**
+- **DeepSeek Harness**
+- **Codex CLI**
+- **Custom CLI command**
+
+Use **Sync MCP & Skills** to register LitLoop and its workflow instructions globally in one click.
+
+## Manual MCP Configuration
+
+```json
+{
+  "mcpServers": {
+    "litloop": {
+      "command": "uvx",
+      "args": ["litloop", "run"]
+    }
+  }
+}
+```
+
+## 21 MCP Tools
+
+- **Search & Screening**: `litloop_search`, `litloop_deep_search`, `litloop_screening`, `litloop_find`, `litloop_glossary`
+- **Downloads & Queues**: `litloop_download`, `litloop_batch_download`, `litloop_prepare_queue`, `litloop_parse_list`, `litloop_cancel`, `litloop_cache_clear`
+- **Institutional & Channels**: `litloop_login`, `litloop_channel_status`, `litloop_schools`, `litloop_elsevier_setup`, `litloop_springer_setup`, `litloop_tor`
+- **Filing, Citations & Diagnostics**: `litloop_zotero_push`, `litloop_citation`, `litloop_config`, `litloop_diagnostics`
