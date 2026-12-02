@@ -11,7 +11,7 @@
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/%E7%8A%B6%E6%80%81-%E5%BC%80%E5%8F%91%E4%B8%AD-F59E0B?style=flat-square" />
 
-  [截图](#截图) · [为什么用它](#为什么用它) · [一次完整的流程](#一次完整的流程) · [app 的四个页面](#app-的四个页面) · [深度检索](#深度检索怎么查全) · [下载](#下载怎么拿到全文) · [安装与启动](#安装与启动) · [可选：搭配外部 Agent 与 MCP 使用](#可选搭配外部-agent-与-mcp-使用) · [项目状态](#项目状态) · [更新日志](CHANGELOG.md)
+  [官网](https://litloop.net/) · [下载](https://litloop.net/download/) · [文档](https://litloop.net/docs/getting-started/) · [截图](#截图) · [为什么用它](#为什么用它) · [一次完整的流程](#一次完整的流程) · [app 的四个页面](#app-的四个页面) · [深度检索](#深度检索怎么查全) · [下载](#下载怎么拿到全文) · [安装与启动](#安装与启动) · [可选：搭配外部 Agent 与 MCP 使用](#可选搭配外部-agent-与-mcp-使用) · [项目状态](#项目状态) · [更新日志](CHANGELOG.md)
 </div>
 
 > **项目还在开发中。** LitLoop 是一个**独立桌面文献工具**：检索、筛选、下载、存进 Zotero 全流程可在桌面端独立走完，并在真实课题和测试集上验收过；内置 Agent 支持 Anthropic / OpenAI 兼容接口及分任务选模，也能自己打 Windows 安装包。如需在 Claude Code、WorkBuddy、DeepSeek Harness 或 Codex 等外部 Agent 中使用，也保留了可选的 MCP（21 个工具）与 CLI 联动。系统综述目前只做到流程统计和导出，分析归纳还没做。详见[项目状态](#项目状态)。

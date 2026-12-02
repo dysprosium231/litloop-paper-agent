@@ -11,7 +11,7 @@
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/status-in%20development-F59E0B?style=flat-square" />
 
-  [Screenshots](#screenshots) · [Why](#why-litloop) · [One full run](#one-full-run) · [The four screens](#the-four-screens) · [Deep search](#deep-search-how-it-gets-the-whole-topic) · [Downloading](#downloading-how-it-gets-the-pdf) · [Install](#install-and-run) · [Optional: external agents & MCP](#optional-using-with-external-agents--mcp) · [Status](#project-status) · [Changelog](CHANGELOG.md)
+  [Website](https://litloop.net/en/) · [Download](https://litloop.net/en/download/) · [Docs](https://litloop.net/en/docs/getting-started/) · [Screenshots](#screenshots) · [Why](#why-litloop) · [One full run](#one-full-run) · [The four screens](#the-four-screens) · [Deep search](#deep-search-how-it-gets-the-whole-topic) · [Downloading](#downloading-how-it-gets-the-pdf) · [Install](#install-and-run) · [Optional: external agents & MCP](#optional-using-with-external-agents--mcp) · [Status](#project-status) · [Changelog](CHANGELOG.md)
 </div>
 
 > **Still in development.** LitLoop is a **standalone desktop literature tool**: search → screening → download → Zotero works end to end inside the app and has been checked against real topics and a small test set. Its built-in agent supports Anthropic / OpenAI-compatible APIs with per-task models, and Windows installers are provided. Optional MCP (21 tools) and CLI integration are also kept for external agents such as Claude Code, WorkBuddy, DeepSeek Harness and Codex. Systematic-review support stops at flow counts and export; analysis and synthesis are not built yet. See [Project status](#project-status).

@@ -54,7 +54,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/dysprosium231/litloop-paper-agent"
+Homepage = "https://litloop.net"
+Documentation = "https://litloop.net/docs/getting-started/"
 Repository = "https://github.com/dysprosium231/litloop-paper-agent"
 Issues = "https://github.com/dysprosium231/litloop-paper-agent/issues"
 Upstream = "https://github.com/Rimagination/scansci-pdf"
