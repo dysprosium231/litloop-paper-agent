@@ -129,7 +129,8 @@ const searchIndex = sorted.map((d) => ({
     (function () {
       var input = document.getElementById("doc-search");
       var box = document.getElementById("doc-search-results");
-      if (!input || !box) return;
+      if (!input || !box || input.dataset.bound) return;
+      input.dataset.bound = "1";
       input.addEventListener("input", function () {
         var q = String(input.value || "").trim().toLowerCase();
         if (!q) {

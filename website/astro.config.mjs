@@ -6,6 +6,13 @@ export default defineConfig({
   site: "https://litloop.net",
   output: "static",
   trailingSlash: "never",
+  build: {
+    format: "file",
+  },
+  prefetch: {
+    prefetchAll: true,
+    defaultStrategy: "hover",
+  },
   integrations: [
     sitemap({
       i18n: {

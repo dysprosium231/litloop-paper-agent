@@ -164,3 +164,16 @@ test("Cloudflare Pages Functions export onRequestHead and validate HEAD paths", 
   assert.equal(res.status, 400);
   assert.equal(await res.text(), "");
 });
+
+test("static caching headers and prefetch/file build config are present", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const headers = fs.readFileSync(path.resolve("public/_headers"), "utf-8");
+  assert.ok(headers.includes("/_astro/*"));
+  assert.ok(headers.includes("immutable"));
+  assert.ok(headers.includes("/assets/*"));
+
+  const cfg = fs.readFileSync(path.resolve("astro.config.mjs"), "utf-8");
+  assert.ok(cfg.includes('format: "file"'));
+  assert.ok(cfg.includes("prefetchAll: true"));
+});

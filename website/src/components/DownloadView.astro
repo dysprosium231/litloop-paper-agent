@@ -284,26 +284,38 @@ const commands = [
         }
       }
 
-      fetch("/api/latest-release")
-        .then(function (r) {
-          return r.ok ? r.json() : null;
-        })
-        .then(function (data) {
-          if (data && data.ok && data.tag && Array.isArray(data.assets) && data.assets.length > 0) {
-            var datePart = data.published_at ? data.published_at.slice(0, 10) : "";
-            renderRelease(
-              data,
-              datePart
-                ? (lang === "zh" ? "发布于 " : "Published ") + datePart
-                : "",
-            );
-          } else {
-            renderRelease(fallbackRelease, labels.fallbackNotice);
-          }
-        })
-        .catch(function () {
+      function applyReleaseData(data) {
+        if (data && data.ok && data.tag && Array.isArray(data.assets) && data.assets.length > 0) {
+          var datePart = data.published_at ? data.published_at.slice(0, 10) : "";
+          renderRelease(
+            data,
+            datePart
+              ? (lang === "zh" ? "发布于 " : "Published ") + datePart
+              : "",
+          );
+        } else {
           renderRelease(fallbackRelease, labels.fallbackNotice);
-        });
+        }
+      }
+
+      var cached = window.__litloopLatestReleaseCache;
+      if (cached && Date.now() - cached.ts < 300000) {
+        applyReleaseData(cached.data);
+      } else {
+        fetch("/api/latest-release")
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (data) {
+            if (data && data.ok) {
+              window.__litloopLatestReleaseCache = { ts: Date.now(), data: data };
+            }
+            applyReleaseData(data);
+          })
+          .catch(function () {
+            renderRelease(fallbackRelease, labels.fallbackNotice);
+          });
+      }
 
       document.querySelectorAll(".copy-btn").forEach(function (btn) {
         btn.addEventListener("click", function () {

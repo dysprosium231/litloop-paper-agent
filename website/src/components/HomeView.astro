@@ -268,12 +268,16 @@ const jsonLd = {
         {copy.shots.map((s, idx) => (
           <figure data-shot-panel={s.id} class:list={["shot-panel", idx !== 0 && "hidden"]}>
             <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-              <img
-                src={s.src}
-                alt={s.alt}
-                loading={idx === 0 ? "eager" : "lazy"}
-                class="shot-img block w-full cursor-zoom-in object-cover"
-              />
+              <picture>
+                <source srcset={s.src.replace(/\.png$/i, ".webp")} type="image/webp" />
+                <img
+                  src={s.src}
+                  alt={s.alt}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                  class="shot-img block w-full cursor-zoom-in object-cover"
+                />
+              </picture>
             </div>
             <figcaption class="mt-3 text-sm text-muted-foreground">{s.caption}</figcaption>
           </figure>
@@ -336,53 +340,73 @@ const jsonLd = {
 
   <script is:inline>
     (function () {
-      var tabs = document.querySelectorAll(".shot-tab");
-      var panels = document.querySelectorAll(".shot-panel");
-      tabs.forEach(function (tab) {
-        tab.addEventListener("click", function () {
-          var target = tab.getAttribute("data-shot-tab");
-          tabs.forEach(function (t) {
-            var active = t.getAttribute("data-shot-tab") === target;
-            t.setAttribute("aria-selected", active ? "true" : "false");
-            t.className =
-              "shot-tab cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors " +
-              (active
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card text-muted-foreground hover:text-foreground");
-          });
-          panels.forEach(function (p) {
-            p.classList.toggle("hidden", p.getAttribute("data-shot-panel") !== target);
+      function initHomeShots() {
+        var tabs = document.querySelectorAll(".shot-tab");
+        var panels = document.querySelectorAll(".shot-panel");
+        tabs.forEach(function (tab) {
+          if (tab.dataset.bound) return;
+          tab.dataset.bound = "1";
+          tab.addEventListener("click", function () {
+            var target = tab.getAttribute("data-shot-tab");
+            tabs.forEach(function (t) {
+              var active = t.getAttribute("data-shot-tab") === target;
+              t.setAttribute("aria-selected", active ? "true" : "false");
+              t.className =
+                "shot-tab cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors " +
+                (active
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground");
+            });
+            panels.forEach(function (p) {
+              p.classList.toggle("hidden", p.getAttribute("data-shot-panel") !== target);
+            });
           });
         });
-      });
 
-      var modal = document.getElementById("shot-lightbox");
-      var modalImg = document.getElementById("shot-lightbox-img");
-      var closeBtn = document.getElementById("shot-lightbox-close");
-      function closeModal() {
-        if (modal) {
-          modal.classList.add("hidden");
-          modal.classList.remove("flex");
+        var modal = document.getElementById("shot-lightbox");
+        var modalImg = document.getElementById("shot-lightbox-img");
+        var closeBtn = document.getElementById("shot-lightbox-close");
+        function closeModal() {
+          var m = document.getElementById("shot-lightbox");
+          if (m) {
+            m.classList.add("hidden");
+            m.classList.remove("flex");
+          }
+        }
+        document.querySelectorAll(".shot-img").forEach(function (img) {
+          if (img.dataset.bound) return;
+          img.dataset.bound = "1";
+          img.addEventListener("click", function () {
+            if (!modal || !modalImg) return;
+            modalImg.setAttribute("src", img.currentSrc || img.getAttribute("src") || "");
+            modalImg.setAttribute("alt", img.getAttribute("alt") || "");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+          });
+        });
+        if (closeBtn && !closeBtn.dataset.bound) {
+          closeBtn.dataset.bound = "1";
+          closeBtn.addEventListener("click", closeModal);
+        }
+        if (modal && !modal.dataset.bound) {
+          modal.dataset.bound = "1";
+          modal.addEventListener("click", function (e) {
+            if (e.target === modal) closeModal();
+          });
+        }
+        if (!window.__litloopLightboxKeyBound) {
+          window.__litloopLightboxKeyBound = true;
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") closeModal();
+          });
         }
       }
-      document.querySelectorAll(".shot-img").forEach(function (img) {
-        img.addEventListener("click", function () {
-          if (!modal || !modalImg) return;
-          modalImg.setAttribute("src", img.getAttribute("src") || "");
-          modalImg.setAttribute("alt", img.getAttribute("alt") || "");
-          modal.classList.remove("hidden");
-          modal.classList.add("flex");
-        });
-      });
-      if (closeBtn) closeBtn.addEventListener("click", closeModal);
-      if (modal) {
-        modal.addEventListener("click", function (e) {
-          if (e.target === modal) closeModal();
-        });
+
+      initHomeShots();
+      if (!window.__litloopHomePageLoadBound) {
+        window.__litloopHomePageLoadBound = true;
+        document.addEventListener("astro:page-load", initHomeShots);
       }
-      document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeModal();
-      });
     })();
   </script>
 </BaseLayout>

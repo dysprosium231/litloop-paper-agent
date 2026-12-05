@@ -73,7 +73,30 @@ export function buildFallbackRelease(version) {
   };
 }
 
-export function syncAll() {
+async function generateWebpScreenshots(pubShots, names) {
+  let sharp = null;
+  try {
+    const mod = await import("sharp");
+    sharp = mod.default || mod;
+  } catch {
+    return 0;
+  }
+  let count = 0;
+  for (const name of names) {
+    const src = path.join(pubShots, name);
+    if (!fs.existsSync(src)) continue;
+    const dst = path.join(pubShots, name.replace(/\.png$/i, ".webp"));
+    try {
+      await sharp(src).webp({ quality: 82, effort: 4 }).toFile(dst);
+      count += 1;
+    } catch {
+      // Keep PNG fallback if WebP encoding fails on a platform
+    }
+  }
+  return count;
+}
+
+export async function syncAll() {
   const dataDir = path.join(WEBSITE_DIR, "src", "data");
   fs.mkdirSync(dataDir, { recursive: true });
 
@@ -110,16 +133,18 @@ export function syncAll() {
       fs.copyFileSync(src, path.join(pubBrand, name));
     }
   }
-  for (const name of ["screening.png", "downloads.png", "zotero.png", "settings.png"]) {
+  const shotNames = ["screening.png", "downloads.png", "zotero.png", "settings.png"];
+  for (const name of shotNames) {
     const src = path.join(REPO_ROOT, "assets", "screenshots", name);
     if (fs.existsSync(src)) {
       fs.copyFileSync(src, path.join(pubShots, name));
     }
   }
 
-  console.log(`[sync-data] schools=${schools.length}, version=${version}, assets synced.`);
+  const webpCount = await generateWebpScreenshots(pubShots, shotNames);
+  console.log(`[sync-data] schools=${schools.length}, version=${version}, webp=${webpCount}, assets synced.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  syncAll();
+  await syncAll();
 }

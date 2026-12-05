@@ -113,14 +113,18 @@ const t = lang === "zh"
   <script>
     import { filterSchools } from "../lib/schools-search.mjs";
 
-    const payloadEl = document.getElementById("schools-payload");
-    const queryEl = document.getElementById("school-query") as HTMLInputElement | null;
-    const provEl = document.getElementById("school-province") as HTMLSelectElement | null;
-    const typeEl = document.getElementById("school-type") as HTMLSelectElement | null;
-    const countEl = document.getElementById("school-count");
-    const gridEl = document.getElementById("school-grid");
+    function initSchools() {
+      const payloadEl = document.getElementById("schools-payload");
+      const queryEl = document.getElementById("school-query") as HTMLInputElement | null;
+      const provEl = document.getElementById("school-province") as HTMLSelectElement | null;
+      const typeEl = document.getElementById("school-type") as HTMLSelectElement | null;
+      const countEl = document.getElementById("school-count");
+      const gridEl = document.getElementById("school-grid");
 
-    if (payloadEl && queryEl && provEl && typeEl && countEl && gridEl) {
+      if (!payloadEl || !queryEl || !provEl || !typeEl || !countEl || !gridEl) return;
+      if (queryEl.dataset.bound) return;
+      queryEl.dataset.bound = "1";
+
       const payload = JSON.parse(payloadEl.textContent || "{}") as {
         schools: Array<{ name: string; province: string; type: string }>;
         countTpl: string;
@@ -154,5 +158,8 @@ const t = lang === "zh"
       provEl.addEventListener("change", render);
       typeEl.addEventListener("change", render);
     }
+
+    initSchools();
+    document.addEventListener("astro:page-load", initSchools);
   </script>
 </BaseLayout>
