@@ -18,7 +18,8 @@
 | 中文文献 | ⬜ | 待办池 |
 | 下载 | 🔶 | 待实测 1–4、8–11 |
 | Zotero | 🔶 | 支持在「设置 → 可选组件 / Zotero」一键安装隔离版 `zotero-mcp`（2026-11-26，免外部 MCP 依赖）；仍待实测 5（真实环境写入） |
-| 分析归纳 | ⬜ | 待办池「分析归纳」；开工前和用户确认验收标准 |
+| 分析归纳 | 🔶 | `extractors/pdf_pages.py` 与 6 列 `synthesis.py` 后端底座已落地；按 2026-12-07 新纲领还需升级为自定义 JSON Schema、单元格级原文摘录与 SI 解析，并补桌面端交互溯源查看器（待办池「分析归纳与引用核查」） |
+| 引用核查（手稿审计） | ⬜ | 待办池「分析归纳与引用核查」；基于 Crossref/OpenAlex 与多通道全文下载底座实现双层引用核验 |
 | app：地基 | ✅ | |
 | app：筛选页 | 🔶 | 深度链接 2026-11-05 做了（`litloop://session/<id>`，待实测）；完成通知 2026-11-04 做了（待实测 12） |
 | app：内置 Agent（主路径，多家模型） | 🔶 | 阶段 1、阶段 2 及 2026-11-26 主链路优化（期刊过滤对齐与自动选种、思考模型与自适应并发、内置摘要翻译、批量改判与下载重试确认卡、引用跳转）已完成（见 DECISIONS）；按三期路线还差阶段 3（PDF 全文问答与「分析归纳」，留待后续集中开发），以及测试集评分质量对比（待办池「app」） |
@@ -33,17 +34,11 @@
 
 （2026-11-26：已完成 **内置 Agent 主链路优化（包 A/B/C）**——检索期刊过滤与无种子智能精选、多 query 交错去重、思考标签剥离与本地/云端自适应并发、无摘要保守评分、内置模型摘要翻译、`batch_screen` 批量改判卡、`[#n]` 引用跳转及 `download`/`retry_download`/Zotero 上下文闭环，详见 DECISIONS。下一步：后续集中开发阶段 3——PDF 全文问答与「分析归纳」对比表，同时等待用户配合「待实测 1–12」及「待用户决定」中的停止规则结项与「分析归纳」验收标准。）
 
-- **2026-11-27 发版前真机实测与分块修复**：已完成阶段 0–3 主体真机实测并整理出 42 项问题（`B-01`–`B-42`），拆为 **块 1–6** 集中推进；当前实测与分块修复进度暂记在会话实测文档，待各修复块与剩余实测完成后统一同步回 `TODO.md` 与 `docs/DECISIONS.md`。
+- **2026-11-27 发版前真机实测与分块修复**：已完成阶段 0–3 主体真机实测并整理出 42 项问题（`B-01`–`B-42`），块 1–6 及第 1 批复测新增 11 项（`B-01`/`B-02`/`B-03`/`B-43`–`B-51`，提交 `debb540`）已落入代码，`litloop.net` V1 官网与双语文档站已上线（`10ddaaf`/`f9cd475`）；当前剩余第 1 批复验与第 2–4 批真机复测，通过后发 `v1.19.0`。
 
 ## 待用户决定
 
-- [ ] **「分析归纳」的验收标准**（CHARTER 里这条一直写「待定」，不先定就做不出可验收的东西）。我拟的最小版本，请用户确认或改：
-  1. 输入：一次检索里标为「高」并已下载 PDF 的文献（至少 10 篇，其中混 2 篇故意放进去的无关文献）。
-  2. 输出：一张 Markdown 表，每行一篇，列固定为「文献（作者年份）/ 材料体系 / 制备或表征方法 / 关键性能数字（带单位）/ 出处（页码或章节）/ 备注」；抽不到的格写「文中未见」，不猜。
-  3. 定量指标：数字类字段准确率 ≥90%（人工抽 30 格核对）；每篇至少有 3 格非「文中未见」；无关文献必须被标成「与本课题无关」。
-  4. 可追溯：每一格都能点回 PDF 的那一页；表能导出 Markdown/CSV。
-  5. 时间：30 篇 PDF 在 10 分钟内出表（本机，不含模型费用）；失败的 PDF 单独列出原因，不中断整批。
-  6. 不做：不写综述正文、不替人下结论（那是人的事，见 CHARTER 第一条原则）。
+（停止规则结项已于 2026-11-27 记入 DECISIONS；「分析归纳」验收标准已于 2026-12-07 吸收可溯源抽取与引用核查设计后正式定稿写入 [CHARTER.md](CHARTER.md) 与 [docs/DECISIONS.md](docs/DECISIONS.md)，当前无阻塞待决定项。）
 
 ## 待实测（要用户配合）
 
@@ -107,10 +102,11 @@
 ### 测试
 - [~] 补测试空洞（评审 14）：已补 `schools`、`resolver`、`session_broker`、PDF 归属校验、`publisher_pdf_router`、`session_store`、`publisher_access`；2026-11-05 又补 `bib_import`、`bibtex_crossref`、`http_utils`、`europepmc`、`oa_discovery`、`models`、`pdf_extractor`、`profile_health`、`remote_assist`、`camofox_api`、`cloakbrowser_compat`、`cli/commands` 的辅助函数、`extractors` 的 HTML 路由（7 家出版商 + 兜底 + 大小写不敏感，11 个）与通用适配器 `publisher_adapters/generic.py`（标题/摘要/正文/图注/参考文献/作者的回退顺序，14 个）。顺手修了四个真 bug（citekey 撞键、`to_text` 多空行、PDF 段落分隔被拼掉、远程协助页面 500）。还剩 `desktop/` 的一些分支。
 
-### 分析归纳
-- [ ] 先定验收标准再动手（草案在「待用户决定」），做到「表格级」可用（材料体系 / 方法 / 关键数字 / 出处页码），不写综述正文。
-- [ ] 从全文抽取要点、做对比表（现成的 `extractors.extract_figures` 可抽图注）；app 的分析归纳页。
-  - 抽取性质数据考虑用 [ChemDataExtractor2](https://github.com/CambridgeMolecularEngineering/ChemDataExtractor2)（2026-10-25 用户提出；MIT，剑桥维护，能从材料与化学论文的正文和表格里抽化合物、性质数值、光谱）。它要求 Python ≤ 3.12、numpy < 2，依赖 transformers、stanza 等，几个 GB，和 LitLoop 的环境（Python 3.14、numpy 2）冲突：单独建一个环境，LitLoop 用子进程调用它（像 zotero-mcp 那样）。它的缩写识别没有用于术语表：600 篇材料摘要上实测不如 `abbreviations`（见 DECISIONS「术语表」）。
+### 分析归纳与引用核查
+- [~] **后端抽取协议升级**：在现有 [src/litloop/extractors/pdf_pages.py](src/litloop/extractors/pdf_pages.py) 与 [src/litloop/extractors/synthesis.py](src/litloop/extractors/synthesis.py) 基础上，支持抽取前自定义 JSON Schema（保留 6 列材料/化学默认模板）、单元格级原文逐字摘录（`quote`）与精确坐标（页码/表/图/SI 单元格）。
+- [ ] **补充材料（SI）与图注联合抽取**：接入 Excel / Word / SI PDF 表格解析与 `extractors.extract_figures` 图注抽取；如针对材料/化学需要专门化学实体/性质抽取，可按需用隔离环境子进程接入 [ChemDataExtractor2](https://github.com/CambridgeMolecularEngineering/ChemDataExtractor2)（Python ≤ 3.12、numpy < 2）。
+- [ ] **桌面端「分析归纳」页与交互式溯源查看器**：点击表格任意单元格在右侧定位原 PDF 对应页并高亮原文片段，支持单篇全文问答与 Markdown / CSV / JSON 导出。
+- [ ] **引用核查（Citation Checker，V2）**：导入 Markdown / LaTeX / Word 手稿 → 经 Crossref / OpenAlex 校验参考文献真伪与题录 → 复用 LitLoop 全文下载（含高校订阅通道）核查被引全文是否真实支撑正文论断。
 
 ### 工程债（2026-11-05 盘点，用户认可，先记账不动手）
 - [~] **三个巨型文件**：`src/litloop/publishers/strategies/_core.py`（2873 → **2340** 行，2026-11-05 抽出 `_elsevier_api.py`，见 DECISIONS）、`src/litloop/sources/__init__.py`（2214 → **1339** 行，2026-11-20 抽出 `_index.py`、`_batch.py`、`_routes.py` 并回导全部名字，见 DECISIONS；竞速核心 `_race.py` 阶段 3 待真机实测 8–10 稳定后再定）、`src/litloop/server.py` 1731 行。「不拆」是继承来的约定，其余保持。（SQLite 迁移、HTTP 回放回归、筛选批量与撤销、错误提示下一步、体积与冷启动已全部于 2026-11-21 完成并随 `v1.18.4` 发布，详见 DECISIONS 与 CHANGELOG。）
@@ -126,7 +122,7 @@
 
 ## 推广
 
-对这类工具，曝光度等于被搜到：GitHub 搜索、PyPI、MCP 目录、小红书/知乎/公众号的搜索结果，以及别人写方法部分时的引用。仓库元信息、双语 README、PyPI（`1.18.4`）、`v1.18.4` NSIS+MSI 双安装包、空配置可用、`server.json` / `smithery.yaml` 与 [docs/DIRECTORIES.md](docs/DIRECTORIES.md) 均已就绪（2026-11-22）。
+对这类工具，曝光度等于被搜到：GitHub 搜索、PyPI、MCP 目录、小红书/知乎/公众号的搜索结果，以及别人写方法部分时的引用。仓库元信息、双语 README、PyPI（`1.18.4`）、`v1.18.4` NSIS+MSI 双安装包、空配置可用、`server.json` / `smithery.yaml` 与 [docs/DIRECTORIES.md](docs/DIRECTORIES.md) 均已就绪（2026-11-22）；`2026-12-02` 已上线 `https://litloop.net` V1（中英双语官网/文档/144 所高校查询 + Cloudflare 加速镜像与 `www` 301 重定向），并已接入 GitHub About / README / PyPI 主页与 Google Search Console / Bing Webmaster Tools。
 
 **现在卡在用户这边的两件事**：① Smithery / Glama / mcp.so / PulseMCP 账号（提交目录用）；② 录屏用的真机运行（90 秒 GIF，或由我起草分镜你来录）。
 

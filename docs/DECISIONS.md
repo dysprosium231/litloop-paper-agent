@@ -1,5 +1,15 @@
 # 决定与实验记录
 
+## 2026-12-07：吸收可溯源数据抽取与引用核查设计，定稿「分析归纳」纲领与验收标准
+
+- **背景**：参考 Google DeepMind 为 Antigravity Scientific Literature 插件公布的 Dataset Curator / Curated Dataset Viewer / Citation Checker 实践，结合 LitLoop 独立桌面工作台与多通道订阅全文下载的差异化优势，将此前 [CHARTER.md](../CHARTER.md) 中长期悬空的「分析归纳」验收标准正式定稿，并明确写作阶段的引用核查路线。
+- **原写法留档**：原 `CHARTER.md` 中「分析归纳」验收标准为「待定（开工前和用户确认）」，设计要点仅写「提供本地 PDF 转 Markdown、抽取要点生成结构化对比表并记录来源与页码定位」。
+- **新设计决定（用户同意吸收写入纲领）**：
+  1. **先对齐 Schema 再抽取**：在现有 6 列材料/化学对比表底座（[src/litloop/extractors/synthesis.py](../src/litloop/extractors/synthesis.py)）上升级为可自定义列、单位与实验条件的 JSON Schema，同时保留默认模板，以覆盖更广泛的理工科场景。
+  2. **正文与补充材料（SI）联合抽取**：结合带 `[p.N]` 页码锚点的正文、图注与 Supporting Information（PDF / Excel / Word 表格），缺失字段严格填「文中未见」。
+  3. **单元格级强溯源与交互查看器**：每格绑定「归一化值 + 原文逐字摘录（`quote`）+ 精确坐标（页码/表/图/SI 单元格）」，桌面端支持点单元格直接回跳并高亮原文片段。
+  4. **新增 V2「引用核查」环节**：复用 LitLoop 现有的 Crossref/OpenAlex 校验与高校订阅全文下载底座，对论文草稿执行「文献真伪核对 + 被引全文论断支撑度审计」两层核查。
+
 ## 2026-11-27：完善桌面端持久化轮转日志、HTTP/前端错误遥测与诊断包串联
 
 - **背景**：本地实测与用户排障此前仅靠内存最近 400 行日志与临时控制台输出，重启或前端异常后缺少跨会话记录。
