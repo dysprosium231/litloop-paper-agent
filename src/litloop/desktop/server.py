@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
@@ -1601,6 +1601,91 @@ def create_app(token: str) -> FastAPI:
             raise HTTPException(403, "无法打开：只能打开 LitLoop 下载的 PDF 和它们的文件夹")
         _open_with_system(target)
         return {"opened": str(target)}
+
+    @app.get("/api/synthesis/schema")
+    def synthesis_schema() -> dict[str, Any]:
+        from ..extractors import synthesis
+        return {"schema": synthesis.normalize_schema(None)}
+
+    @app.get("/api/synthesis/{session_id}")
+    def synthesis_get(session_id: str) -> dict[str, Any]:
+        from . import synthesis_jobs
+        try:
+            return synthesis_jobs.get_synthesis(session_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @app.post("/api/synthesis/{session_id}/start")
+    def synthesis_start(session_id: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        from . import synthesis_jobs
+        try:
+            return synthesis_jobs.start_synthesis(
+                session_id,
+                schema=body.get("schema") if isinstance(body, dict) else None,
+                dois=body.get("dois") if isinstance(body, dict) else None,
+                max_workers=body.get("max_workers") if isinstance(body, dict) else None,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/synthesis/{session_id}/cancel")
+    def synthesis_cancel(session_id: str) -> dict[str, Any]:
+        from . import synthesis_jobs
+        return synthesis_jobs.cancel_synthesis(session_id)
+
+    @app.get("/api/synthesis/{session_id}/export")
+    def synthesis_export(session_id: str, format: str = "markdown") -> dict[str, Any]:
+        from ..extractors import synthesis
+        from . import synthesis_jobs
+        saved = synthesis_jobs.load_saved_synthesis(session_id)
+        if not saved:
+            raise HTTPException(404, "当前会话还没有已完成的归纳结果")
+        fmt = (format or "markdown").strip().lower()
+        if fmt in ("md", "markdown"):
+            return {"format": "markdown", "filename": f"{session_id}-synthesis.md", "content": synthesis.to_markdown(saved)}
+        if fmt == "csv":
+            return {"format": "csv", "filename": f"{session_id}-synthesis.csv", "content": synthesis.to_csv(saved, include_meta=True)}
+        if fmt == "json":
+            return {"format": "json", "filename": f"{session_id}-synthesis.json", "content": synthesis.to_json(saved)}
+        raise HTTPException(400, f"不支持的导出格式：{format}")
+
+    @app.post("/api/synthesis/page-evidence")
+    def synthesis_page_evidence(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        from . import synthesis_jobs
+        pdf_path = str(body.get("pdf_path") or "").strip()
+        page = int(body.get("page") or 1)
+        quote = str(body.get("quote") or "")
+        try:
+            return synthesis_jobs.get_page_evidence(pdf_path, page=page, quote=quote)
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/citations/check")
+    def citations_check(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        from . import synthesis_jobs
+        text = str(body.get("text") or "")
+        bib_text = body.get("bib_text")
+        session_id = body.get("session_id")
+        evidence_map = body.get("evidence_map")
+        verify_claims = body.get("verify_claims", True)
+        max_workers = int(body.get("max_workers") or 3)
+        try:
+            return synthesis_jobs.run_citation_check(
+                text,
+                bib_text=str(bib_text) if bib_text is not None else None,
+                session_id=str(session_id) if session_id is not None else None,
+                evidence_map=evidence_map if isinstance(evidence_map, dict) else None,
+                verify_claims=bool(verify_claims),
+                max_workers=max_workers,
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     return app
 

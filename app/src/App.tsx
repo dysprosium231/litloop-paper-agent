@@ -16,6 +16,7 @@ const Onboarding = React.lazy(() => import("@/components/onboarding").then((m) =
 const GlossaryPage = React.lazy(() => import("@/components/glossary-view").then((m) => ({ default: m.GlossaryPage })))
 const HistoryPage = React.lazy(() => import("@/components/history-view").then((m) => ({ default: m.HistoryPage })))
 const SearchPage = React.lazy(() => import("@/components/search-view").then((m) => ({ default: m.SearchPage })))
+const SynthesisPage = React.lazy(() => import("@/components/synthesis-view").then((m) => ({ default: m.SynthesisPage })))
 import { useSystemNotices } from "@/hooks/use-system-notices"
 import { onOpenUrl } from "@tauri-apps/plugin-deep-link"
 import { listen as tauriListen } from "@tauri-apps/api/event"
@@ -771,6 +772,8 @@ export default function App() {
                   : <JobPane key={downloadView} id={downloadView} live={downloads.live} busy={Boolean(downloads.running)}
                       onChanged={downloads.refresh} onStarted={startedJob}
                       onBack={() => setDownloadView(OVERVIEW)} onErrorAction={handleErrorAction} />
+              ) : section === "synthesis" ? (
+                <SynthesisPage sessions={sessions} initialSession={sid} onGoDownload={() => setSection("download")} />
               ) : section === "settings" ? (
                 <SettingsPage groups={groups} current={settingsGroup} onPick={setSettingsGroup} onGuide={openGuide}
                   onSaved={(f) => setGroups((gs) => gs.map((g) => ({ ...g, fields: g.fields.map((x) => (x.key === f.key ? f : x)) })))} />

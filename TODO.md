@@ -18,11 +18,11 @@
 | 中文文献 | ⬜ | 待办池 |
 | 下载 | 🔶 | 待实测 1–4、8–11 |
 | Zotero | 🔶 | 支持在「设置 → 可选组件 / Zotero」一键安装隔离版 `zotero-mcp`（2026-11-26，免外部 MCP 依赖）；仍待实测 5（真实环境写入） |
-| 分析归纳 | 🔶 | `extractors/pdf_pages.py` 与 6 列 `synthesis.py` 后端底座已落地；按 2026-12-07 新纲领还需升级为自定义 JSON Schema、单元格级原文摘录与 SI 解析，并补桌面端交互溯源查看器（待办池「分析归纳与引用核查」） |
-| 引用核查（手稿审计） | ⬜ | 待办池「分析归纳与引用核查」；基于 Crossref/OpenAlex 与多通道全文下载底座实现双层引用核验 |
+| 分析归纳 | 🔶 | 自定义 JSON Schema、单元格级逐字溯源、SI 补充材料解析、单篇 PDF 问答工具与桌面端「分析归纳」溯源查看器已落地（2026-12-07，见 DECISIONS）；待真机实测与按需补图注/ChemDataExtractor2 |
+| 引用核查（手稿审计） | 🔶 | 两层引用核查引擎（Crossref/OpenAlex 题录校验 + 本地 PDF 论断支撑度审查）与桌面端「分析归纳 → 引用核查」界面已落地（2026-12-07，见 DECISIONS）；待真机实测与 Word 手稿导入 |
 | app：地基 | ✅ | |
 | app：筛选页 | 🔶 | 深度链接 2026-11-05 做了（`litloop://session/<id>`，待实测）；完成通知 2026-11-04 做了（待实测 12） |
-| app：内置 Agent（主路径，多家模型） | 🔶 | 阶段 1、阶段 2 及 2026-11-26 主链路优化（期刊过滤对齐与自动选种、思考模型与自适应并发、内置摘要翻译、批量改判与下载重试确认卡、引用跳转）已完成（见 DECISIONS）；按三期路线还差阶段 3（PDF 全文问答与「分析归纳」，留待后续集中开发），以及测试集评分质量对比（待办池「app」） |
+| app：内置 Agent（主路径，多家模型） | 🔶 | 阶段 1、阶段 2、2026-11-26 主链路优化及阶段 3（单篇 PDF 全文问答与「分析归纳」对比表，2026-12-07）已完成（见 DECISIONS）；待真机实测与测试集评分质量对比（待办池「app」） |
 | app：外部 Agent 与 MCP 联动（可选） | 🔶 | 6 种 Harness（Claude Code / WorkBuddy / DeepSeek Harness / Codex CLI / 内置 Agent / 自定义命令）自动探测、运行时 MCP/模型配置注入与一键全局同步、`--resume`/`--session-id`/`exec resume` 原对话续接与外部对话粘贴指令区分、以及桌面端对话详情展示已做（2026-11-23，见 DECISIONS）；还差待实测 5（真实检索） |
 | app：初次引导与设置 | 🔶 | 「内置 Agent」模型配置与 9 家服务商一键预设已前置进首次引导及设置页首位（2026-11-24），网络设置与首次引导已加入学术站点分流测速与 `host_proxy_hosts` 动态推荐（2026-11-27）；待真机顺带走一遍新引导与测速推荐 |
 | app：术语表 | 🔶 | 待实测 7 |
@@ -94,8 +94,9 @@
     - [x] `agents/client.py` 支持 SSE 流式输出（兼容 `curl` 回退）及桌面后台流式对话接口。
     - [x] 前端右侧可折叠 `Ctrl+L` Agent 对话抽屉（宽屏记忆开关状态）与分级权限可编辑动作确认卡（启动检索、修改标准续跑、批量改判 `batch_screen`、发起/重试下载、推送 Zotero、写术语表）。
     - [x] 主链路优化（2026-11-26）：期刊过滤与无种子智能精选、思考标签剥离与自适应并发、内置模型按需摘要翻译、`[#n]` 定位芯片及下载/Zotero 上下文闭环。
-  - **阶段 3（PDF 全文问答与分析归纳，留待后续集中开发）**：
-    - [ ] 接入已下载 PDF → Markdown（带页码）的只读阅读与并发抽取工具，支持对话追问单篇全文与「分析归纳」对比表（另：用测试集存档比较各模型评分质量）。
+  - **阶段 3（PDF 全文问答与分析归纳，2026-12-07 已完成核心开发）**：
+    - [x] 接入已下载 PDF → Markdown（带页码）的只读阅读（`read_paper_pdf`）与并发抽取工具，支持对话追问单篇全文与「分析归纳」对比表。
+    - [ ] 用测试集存档比较各模型评分质量。
 - [~] 安装包与自动更新（`v1.18.4` 双安装包已在云端干净 Windows 虚拟机完成验收，`v1.18.5` 已优化 MSI 向导背景图，2026-11-27 已接通 Tauri v2 自动更新插件、签名公钥与 `TAURI_SIGNING_PRIVATE_KEY` Secret，见 DECISIONS）。还差：
   - [ ] 发布下一版签名安装包并实测一次端到端自动更新升级。
 
@@ -103,10 +104,10 @@
 - [~] 补测试空洞（评审 14）：已补 `schools`、`resolver`、`session_broker`、PDF 归属校验、`publisher_pdf_router`、`session_store`、`publisher_access`；2026-11-05 又补 `bib_import`、`bibtex_crossref`、`http_utils`、`europepmc`、`oa_discovery`、`models`、`pdf_extractor`、`profile_health`、`remote_assist`、`camofox_api`、`cloakbrowser_compat`、`cli/commands` 的辅助函数、`extractors` 的 HTML 路由（7 家出版商 + 兜底 + 大小写不敏感，11 个）与通用适配器 `publisher_adapters/generic.py`（标题/摘要/正文/图注/参考文献/作者的回退顺序，14 个）。顺手修了四个真 bug（citekey 撞键、`to_text` 多空行、PDF 段落分隔被拼掉、远程协助页面 500）。还剩 `desktop/` 的一些分支。
 
 ### 分析归纳与引用核查
-- [~] **后端抽取协议升级**：在现有 [src/litloop/extractors/pdf_pages.py](src/litloop/extractors/pdf_pages.py) 与 [src/litloop/extractors/synthesis.py](src/litloop/extractors/synthesis.py) 基础上，支持抽取前自定义 JSON Schema（保留 6 列材料/化学默认模板）、单元格级原文逐字摘录（`quote`）与精确坐标（页码/表/图/SI 单元格）。
-- [ ] **补充材料（SI）与图注联合抽取**：接入 Excel / Word / SI PDF 表格解析与 `extractors.extract_figures` 图注抽取；如针对材料/化学需要专门化学实体/性质抽取，可按需用隔离环境子进程接入 [ChemDataExtractor2](https://github.com/CambridgeMolecularEngineering/ChemDataExtractor2)（Python ≤ 3.12、numpy < 2）。
-- [ ] **桌面端「分析归纳」页与交互式溯源查看器**：点击表格任意单元格在右侧定位原 PDF 对应页并高亮原文片段，支持单篇全文问答与 Markdown / CSV / JSON 导出。
-- [ ] **引用核查（Citation Checker，V2）**：导入 Markdown / LaTeX / Word 手稿 → 经 Crossref / OpenAlex 校验参考文献真伪与题录 → 复用 LitLoop 全文下载（含高校订阅通道）核查被引全文是否真实支撑正文论断。
+- [x] **后端抽取协议升级（2026-12-07）**：[src/litloop/extractors/synthesis.py](src/litloop/extractors/synthesis.py) 支持抽取前自定义 JSON Schema（保留 6 列材料/化学默认模板）、单元格级原文逐字摘录（`quote`）与精确坐标（页码/SI 单元格）及逐字核验（`verify_quote_in_pages` / `verify_quote_in_si_chunks`）。
+- [~] **补充材料（SI）与图注联合抽取**：[src/litloop/extractors/si_parser.py](src/litloop/extractors/si_parser.py) 已完成 `.xlsx` / `.docx` / `.pdf` / `.csv` / `.tsv` 坐标锚点解析、同目录/子目录自动发现与对比表联合抽取（2026-12-07）；待真机实测及按需补图注 / [ChemDataExtractor2](https://github.com/CambridgeMolecularEngineering/ChemDataExtractor2)（Python ≤ 3.12、numpy < 2）。
+- [x] **桌面端「分析归纳」页与交互式溯源查看器（2026-12-07）**：[app/src/components/synthesis-view.tsx](app/src/components/synthesis-view.tsx) 支持点击任意单元格在右侧抽屉高亮原 PDF 对应页、自定义列与待抽文献、Markdown / CSV / JSON 导出，[src/litloop/agents/chat_agent.py](src/litloop/agents/chat_agent.py) 接入 `read_paper_pdf` 单篇原文页定位问答。
+- [~] **引用核查（Citation Checker，2026-12-07 完成核心链路）**：[src/litloop/citations/checker.py](src/litloop/citations/checker.py) 与 [app/src/components/citation-checker-panel.tsx](app/src/components/citation-checker-panel.tsx) 支持 Markdown / LaTeX / BibTeX 手稿解析、Crossref/OpenAlex 题录真伪校验与绑定当前会话 PDF 的论断支撑度审计；待真机实测及按需扩展 Word（`.docx`）手稿导入。
 
 ### 工程债（2026-11-05 盘点，用户认可，先记账不动手）
 - [~] **三个巨型文件**：`src/litloop/publishers/strategies/_core.py`（2873 → **2340** 行，2026-11-05 抽出 `_elsevier_api.py`，见 DECISIONS）、`src/litloop/sources/__init__.py`（2214 → **1339** 行，2026-11-20 抽出 `_index.py`、`_batch.py`、`_routes.py` 并回导全部名字，见 DECISIONS；竞速核心 `_race.py` 阶段 3 待真机实测 8–10 稳定后再定）、`src/litloop/server.py` 1731 行。「不拆」是继承来的约定，其余保持。（SQLite 迁移、HTTP 回放回归、筛选批量与撤销、错误提示下一步、体积与冷启动已全部于 2026-11-21 完成并随 `v1.18.4` 发布，详见 DECISIONS 与 CHANGELOG。）

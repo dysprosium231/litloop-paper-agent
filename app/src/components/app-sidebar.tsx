@@ -1,5 +1,5 @@
 import * as React from "react"
-import { BookMarkedIcon, DownloadIcon, ListFilterIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SettingsIcon } from "lucide-react"
+import { BookMarkedIcon, DownloadIcon, ListFilterIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SettingsIcon, TablePropertiesIcon } from "lucide-react"
 
 import {
   Sidebar,
@@ -18,12 +18,13 @@ import {
 export const RAIL_COLLAPSED = 49  // --sidebar-width-icon (3rem) + its border
 export const RAIL_OPEN = 184
 
-export type Section = "screen" | "download" | "zotero" | "settings"
+export type Section = "screen" | "download" | "zotero" | "synthesis" | "settings"
 
 const sections: { id: Section; title: string; icon: React.ComponentType }[] = [
   { id: "screen", title: "筛选", icon: ListFilterIcon },
   { id: "download", title: "下载", icon: DownloadIcon },
   { id: "zotero", title: "Zotero", icon: BookMarkedIcon },
+  { id: "synthesis", title: "分析归纳", icon: TablePropertiesIcon },
 ]
 const settings = { id: "settings" as const, title: "设置", icon: SettingsIcon }  // at the foot of the rail
 

@@ -83,6 +83,7 @@ _TOOL_LABELS: dict[str, str] = {
     "preview_search_plan": "预览检索方案",
     "get_download_status": "查询下载任务状态",
     "get_zotero_status": "查询 Zotero 状态",
+    "read_paper_pdf": "阅读单篇 PDF 原文",
     "propose_start_search": "生成发起检索确认卡",
     "propose_resume_search": "生成续跑检索确认卡",
     "propose_download": "生成下载确认卡",
@@ -160,6 +161,19 @@ CHAT_TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "include_collections": {"type": "boolean", "description": "是否读取 Zotero 分类列表，默认 true。"},
             },
+        },
+    },
+    {
+        "name": "read_paper_pdf",
+        "description": "从已下载的本地 PDF 原文中按关键词定位并阅读最相关页的内容，返回带 [p.N] 页码锚点的原文片段（只读，用于单篇全文追问与溯源核对）。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "要在全文中检索的问题或关键词（建议中英文关键词）。"},
+                "paper_ref": {"type": "string", "description": "可选，文献的 DOI、标题关键词或 [#n] 编号；留空时默认定位当前会话第一篇已下载文献。"},
+                "top_k": {"type": "integer", "description": "返回最相关页数，默认 4。"},
+            },
+            "required": ["query"],
         },
     },
     {
@@ -631,6 +645,59 @@ def _exec_readonly_tool(
         else:
             out["collections"] = []
         return _truncate_tool_result(json.dumps(out, ensure_ascii=False))
+
+    if name == "read_paper_pdf":
+        from ..desktop import synthesis_jobs
+        from ..extractors import pdf_pages
+
+        query = str(args.get("query") or "").strip()
+        if not query:
+            return json.dumps({"error": "请提供要在原文中查询的问题或关键词（query）"}, ensure_ascii=False)
+        if not default_session or default_session == "__draft__" or not db.session_exists(default_session):
+            return json.dumps({"error": "请先打开一个检索会话"}, ensure_ascii=False)
+
+        top_k = max(1, min(int(args.get("top_k") or 4), 8))
+        paper_ref = str(args.get("paper_ref") or "").strip()
+        papers = synthesis_jobs.list_session_pdfs(default_session)
+        target: dict[str, Any] | None = None
+        if paper_ref:
+            ref_low = paper_ref.lower()
+            ref_num = ref_low.lstrip("#")
+            for p in papers:
+                if (
+                    ref_low == str(p.get("doi") or "").lower()
+                    or (ref_num.isdigit() and str(p.get("n") or "") == ref_num)
+                    or ref_low in str(p.get("title") or "").lower()
+                    or ref_low in str(p.get("label") or "").lower()
+                ):
+                    target = p
+                    break
+        else:
+            target = next((p for p in papers if p.get("pdf_exists")), None) or (papers[0] if papers else None)
+
+        if target is None:
+            return json.dumps({"error": f"未在会话中找到匹配的文献：{paper_ref or '无'}"}, ensure_ascii=False)
+        if not target.get("pdf_exists") or not target.get("pdf_path"):
+            return json.dumps({
+                "title": target.get("title"),
+                "doi": target.get("doi"),
+                "error": "该文献尚未下载本地 PDF，请先在「下载」页或通过下载确认卡获取全文后再阅读原文。",
+            }, ensure_ascii=False)
+
+        read_res = pdf_pages.read_pdf_pages(target["pdf_path"])
+        if read_res["error"]:
+            return json.dumps({"error": read_res["error"]}, ensure_ascii=False)
+        hits = pdf_pages.locate_relevant_pages(read_res["pages"], query, top_k=top_k, snippet_chars=600)
+        return _truncate_tool_result(json.dumps({
+            "label": target.get("label"),
+            "title": target.get("title"),
+            "doi": target.get("doi"),
+            "total_pages": read_res["total_pages"],
+            "hits": [
+                {"page": h["page"], "anchor": h["anchor"], "score": h["score"], "snippet": h["snippet"]}
+                for h in hits
+            ],
+        }, ensure_ascii=False))
 
     raise ValueError(f"未知只读工具：{name}")
 

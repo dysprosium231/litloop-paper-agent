@@ -11,7 +11,8 @@ import threading
 from typing import Any, Callable
 
 from ..log import get_logger
-from .pdf_pages import format_anchored_text, read_pdf_pages
+from . import si_parser
+from .pdf_pages import PageChunk, format_anchored_text, read_pdf_pages
 
 logger = get_logger()
 
@@ -31,6 +32,15 @@ CORE_DATA_COLUMNS: tuple[str, ...] = (
     "出处（页码或章节）",
 )
 
+DEFAULT_SCHEMA: list[dict[str, str]] = [
+    {"key": "文献（作者年份）", "label": "文献（作者年份）", "unit": "", "description": "第一作者与发表年份（自动填充）"},
+    {"key": "材料体系", "label": "材料体系", "unit": "", "description": "研究对象、材料体系或化合物名称"},
+    {"key": "制备或表征方法", "label": "制备或表征方法", "unit": "", "description": "关键制备工艺或核心表征方法"},
+    {"key": "关键性能数字（带单位）", "label": "关键性能数字（带单位）", "unit": "保留原文单位", "description": "关键定量性能指标及原文单位"},
+    {"key": "出处（页码或章节）", "label": "出处（页码或章节）", "unit": "", "description": "对应的 [p.N] 页码、图/表号或章节"},
+    {"key": "备注", "label": "备注", "unit": "", "description": "补充条件或说明；无关文献须以「与本课题无关」开头"},
+]
+
 MISSING_VALUE = "文中未见"
 IRRELEVANT_MARK = "与本课题无关"
 
@@ -46,9 +56,72 @@ _SYSTEM_PROMPT = (
     "1. 任何字段在文中找不到明确依据时，必须原样填写「文中未见」，不要推算或补充背景知识。\n"
     "2. 关键性能数字必须保留原文单位，并在「出处（页码或章节）」中标明对应的 [p.N] 页码或章节。\n"
     "3. 若该论文与研究课题明显无关，将 relevant 设为 false，并在「备注」开头写明「与本课题无关」。\n"
-    "4. 只输出一个合法 JSON 对象，不要输出额外解释或 markdown 代码块，键名固定为：\n"
-    '{"relevant": true, "材料体系": "...", "制备或表征方法": "...", "关键性能数字（带单位）": "...", "出处（页码或章节）": "...", "备注": "..."}'
+    "4. 为每个有依据的数据列在 provenance 中附带原文逐字摘录（quote，20–120 字英文或中文原句）和页码坐标（coord，如 [p.3]）。\n"
+    "5. 只输出一个合法 JSON 对象，不要输出额外解释或 markdown 代码块，键名固定为：\n"
+    '{"relevant": true, "材料体系": "...", "制备或表征方法": "...", "关键性能数字（带单位）": "...", "出处（页码或章节）": "...", "备注": "...", '
+    '"provenance": {"材料体系": {"quote": "...", "coord": "[p.1]"}, "关键性能数字（带单位）": {"quote": "...", "coord": "[p.3]"}}}'
 )
+
+
+def normalize_schema(schema: list[dict[str, Any]] | None) -> list[dict[str, str]]:
+    """Normalize a user-provided schema list into column definitions, defaulting to the 6-column template."""
+    if not schema:
+        return [dict(col) for col in DEFAULT_SCHEMA]
+
+    seen: set[str] = set()
+    custom_cols: list[dict[str, str]] = []
+    notes_col: dict[str, str] | None = None
+    for raw in schema:
+        if not isinstance(raw, dict):
+            continue
+        key = str(raw.get("key") or raw.get("label") or "").strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        entry = {
+            "key": key,
+            "label": str(raw.get("label") or key).strip(),
+            "unit": str(raw.get("unit") or "").strip(),
+            "description": str(raw.get("description") or "").strip(),
+        }
+        if key == "文献（作者年份）":
+            continue
+        if key == "备注":
+            notes_col = entry
+            continue
+        custom_cols.append(entry)
+
+    if not custom_cols:
+        return [dict(col) for col in DEFAULT_SCHEMA]
+
+    out = [dict(DEFAULT_SCHEMA[0])]
+    out.extend(custom_cols)
+    out.append(notes_col or dict(DEFAULT_SCHEMA[-1]))
+    return out
+
+
+def _build_schema_prompt(schema: list[dict[str, str]]) -> str:
+    data_cols = [c for c in schema if c["key"] != "文献（作者年份）"]
+    col_lines = []
+    for c in data_cols:
+        extra = []
+        if c["unit"]:
+            extra.append(f"单位要求：{c['unit']}")
+        if c["description"]:
+            extra.append(c["description"])
+        suffix = f"（{'；'.join(extra)}）" if extra else ""
+        col_lines.append(f"- {c['key']}{suffix}")
+    return (
+        "你是严谨的科研文献信息抽取助手。只根据给定的带页码锚点 [p.N] 的论文全文按指定 Schema 抽取结构化数据，严禁猜测或编造。\n"
+        "目标字段：\n"
+        + "\n".join(col_lines)
+        + "\n规则：\n"
+        "1. 任何字段在文中找不到明确依据时，必须原样填写「文中未见」，不要推算或补充背景知识。\n"
+        "2. 数值字段必须严格保留原文单位。\n"
+        "3. 若该论文与研究课题明显无关，将 relevant 设为 false，并在「备注」开头写明「与本课题无关」。\n"
+        "4. 为每个有依据的字段在 provenance 中附带原文逐字摘录（quote，20–120 字原文片段）和页码坐标（coord，如 [p.3]）。\n"
+        '5. 只输出一个合法 JSON 对象，格式：{"relevant": true, "cells": {"字段名": "值"}, "provenance": {"字段名": {"quote": "原文片段", "coord": "[p.N]"}}}'
+    )
 
 
 def _strip_thinking_and_fence(text: str) -> str:
@@ -128,8 +201,9 @@ def build_extraction_prompt(
     anchored_text: str,
     *,
     criteria: list[str] | None = None,
+    schema: list[dict[str, Any]] | None = None,
 ) -> tuple[str, str]:
-    """Build ``(system_prompt, user_prompt)`` for single-paper 6-column extraction."""
+    """Build ``(system_prompt, user_prompt)`` for single-paper structured extraction."""
     parts = [f"研究课题：{question}"]
     if criteria:
         clean_c = [str(c).strip() for c in criteria if str(c).strip()]
@@ -137,7 +211,123 @@ def build_extraction_prompt(
             parts.append("课题标准：\n" + "\n".join(f"- {c}" for c in clean_c))
     parts.append(f"待抽取文献：{paper_label}")
     parts.append(f"全文内容（含 [p.N] 页码锚点）：\n\n{anchored_text}")
-    return _SYSTEM_PROMPT, "\n\n".join(parts)
+    if schema is None:
+        return _SYSTEM_PROMPT, "\n\n".join(parts)
+    norm_schema = normalize_schema(schema)
+    return _build_schema_prompt(norm_schema), "\n\n".join(parts)
+
+
+def _norm_ws_with_map(text: str) -> tuple[str, list[int]]:
+    """Collapse whitespace (and de-hyphenate line breaks) while tracking original char indices."""
+    out: list[str] = []
+    idx_map: list[int] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch.isspace():
+            if out and out[-1] != " ":
+                out.append(" ")
+                idx_map.append(i)
+            i += 1
+        else:
+            out.append(ch)
+            idx_map.append(i)
+            i += 1
+    return "".join(out).strip(), idx_map
+
+
+def _find_quote_in_page(quote: str, page_text: str) -> tuple[int, int] | None:
+    if not quote or not page_text:
+        return None
+    norm_q = re.sub(r"\s+", " ", quote).strip()
+    if len(norm_q) < 4:
+        return None
+
+    # Build normalized page string with index map
+    norm_chars: list[str] = []
+    pos_map: list[int] = []
+    for i, ch in enumerate(page_text):
+        if ch.isspace():
+            if norm_chars and norm_chars[-1] != " ":
+                norm_chars.append(" ")
+                pos_map.append(i)
+        else:
+            norm_chars.append(ch)
+            pos_map.append(i)
+    norm_p = "".join(norm_chars)
+
+    low_p = norm_p.lower()
+    low_q = norm_q.lower()
+    hit = low_p.find(low_q)
+    hit_len = len(low_q)
+    if hit < 0 and len(low_q) >= 24:
+        prefix = low_q[:24]
+        hit = low_p.find(prefix)
+        hit_len = min(len(low_q), len(low_p) - hit) if hit >= 0 else 0
+    if hit < 0:
+        return None
+    end_norm = min(len(pos_map) - 1, hit + max(1, hit_len) - 1)
+    return pos_map[hit], pos_map[end_norm] + 1
+
+
+def verify_quote_in_pages(
+    quote: str,
+    pages: list[PageChunk],
+    preferred_pages: list[int] | None = None,
+) -> dict[str, Any]:
+    """Verify whether a verbatim ``quote`` appears in the extracted PDF pages."""
+    clean_q = str(quote or "").strip()
+    if not clean_q or not pages:
+        return {"verified": False, "page": None, "start": -1, "end": -1}
+
+    by_page = {p.page: p for p in pages}
+    ordered: list[PageChunk] = []
+    seen_pages: set[int] = set()
+    for num in preferred_pages or []:
+        if num in by_page and num not in seen_pages:
+            ordered.append(by_page[num])
+            seen_pages.add(num)
+    for p in pages:
+        if p.page not in seen_pages:
+            ordered.append(p)
+            seen_pages.add(p.page)
+
+    for chunk in ordered:
+        span = _find_quote_in_page(clean_q, chunk.text)
+        if span is not None:
+            return {"verified": True, "page": chunk.page, "start": span[0], "end": span[1]}
+    return {"verified": False, "page": None, "start": -1, "end": -1}
+
+
+def verify_quote_in_si_chunks(
+    quote: str,
+    chunks: list[si_parser.SIChunk],
+) -> dict[str, Any]:
+    """Verify whether a verbatim ``quote`` appears in parsed SI chunks."""
+    clean_q = str(quote or "").strip()
+    if not clean_q or not chunks:
+        return {"verified": False, "anchor": "", "source_file": "", "start": -1, "end": -1}
+    for chunk in chunks:
+        span = _find_quote_in_page(clean_q, chunk.text)
+        if span is not None:
+            return {
+                "verified": True,
+                "anchor": chunk.anchor,
+                "source_file": chunk.source_file,
+                "start": span[0],
+                "end": span[1],
+            }
+    return {"verified": False, "anchor": "", "source_file": "", "start": -1, "end": -1}
+
+
+_LEGACY_ALIASES: dict[str, tuple[str, ...]] = {
+    "材料体系": ("材料体系", "material_system"),
+    "制备或表征方法": ("制备或表征方法", "method"),
+    "关键性能数字（带单位）": ("关键性能数字（带单位）", "metrics"),
+    "出处（页码或章节）": ("出处（页码或章节）", "source_location"),
+    "备注": ("备注", "notes"),
+}
 
 
 def parse_extraction_row(
@@ -146,8 +336,11 @@ def parse_extraction_row(
     paper_label: str,
     doi: str = "",
     pdf_path: str = "",
+    schema: list[dict[str, Any]] | None = None,
+    pages: list[PageChunk] | None = None,
+    si_chunks: list[si_parser.SIChunk] | None = None,
 ) -> dict[str, Any]:
-    """Parse and validate model JSON output into a strict 6-column synthesis row."""
+    """Parse and validate model JSON output into a structured synthesis row with provenance."""
     cleaned = _strip_thinking_and_fence(raw_text)
     parsed: Any = None
     try:
@@ -162,6 +355,9 @@ def parse_extraction_row(
     if not isinstance(parsed, dict):
         raise ValueError("模型输出不是合法的 JSON 对象")
 
+    norm_schema = normalize_schema(schema)
+    cols = [c["key"] for c in norm_schema]
+
     relevant_raw = parsed.get("relevant", True)
     if isinstance(relevant_raw, bool):
         relevant = relevant_raw
@@ -170,29 +366,87 @@ def parse_extraction_row(
     else:
         relevant = bool(relevant_raw)
 
-    cells: dict[str, str] = {
-        "文献（作者年份）": paper_label.strip() or MISSING_VALUE,
-        "材料体系": _norm_cell(parsed.get("材料体系") or parsed.get("material_system")),
-        "制备或表征方法": _norm_cell(parsed.get("制备或表征方法") or parsed.get("method")),
-        "关键性能数字（带单位）": _norm_cell(parsed.get("关键性能数字（带单位）") or parsed.get("metrics")),
-        "出处（页码或章节）": _norm_cell(parsed.get("出处（页码或章节）") or parsed.get("source_location")),
-        "备注": _norm_cell(parsed.get("备注") or parsed.get("notes"), default=""),
-    }
+    raw_cells_obj = parsed.get("cells") if isinstance(parsed.get("cells"), dict) else {}
+    raw_prov_obj = parsed.get("provenance") if isinstance(parsed.get("provenance"), dict) else {}
 
-    if IRRELEVANT_MARK in cells["备注"]:
+    cells: dict[str, str] = {"文献（作者年份）": paper_label.strip() or MISSING_VALUE}
+    provenance: dict[str, dict[str, Any]] = {}
+
+    for col in cols:
+        if col == "文献（作者年份）":
+            continue
+        raw_val = raw_cells_obj.get(col)
+        if raw_val is None:
+            for alias in _LEGACY_ALIASES.get(col, (col,)):
+                if alias in parsed:
+                    raw_val = parsed.get(alias)
+                    break
+
+        prov_entry = raw_prov_obj.get(col) if isinstance(raw_prov_obj.get(col), dict) else {}
+        if isinstance(raw_val, dict):
+            quote_val = str(raw_val.get("quote") or prov_entry.get("quote") or "").strip()
+            coord_val = str(raw_val.get("coord") or prov_entry.get("coord") or "").strip()
+            cell_val = _norm_cell(raw_val.get("value"), default="" if col == "备注" else MISSING_VALUE)
+        else:
+            quote_val = str(prov_entry.get("quote") or "").strip()
+            coord_val = str(prov_entry.get("coord") or "").strip()
+            cell_val = _norm_cell(raw_val, default="" if col == "备注" else MISSING_VALUE)
+
+        cells[col] = cell_val
+
+        coord_pages = extract_page_numbers(coord_val or cell_val)
+        si_source = ""
+        si_anchor = ""
+        if pages and quote_val:
+            check = verify_quote_in_pages(quote_val, pages, preferred_pages=coord_pages)
+            verified = check["verified"]
+            if check["page"] and check["page"] not in coord_pages:
+                coord_pages = sorted(set(coord_pages + [check["page"]]))
+        else:
+            verified = False
+
+        if not verified and si_chunks and quote_val:
+            si_hit = verify_quote_in_si_chunks(quote_val, si_chunks)
+            if si_hit["verified"]:
+                verified = True
+                si_source = si_hit["source_file"]
+                si_anchor = si_hit["anchor"]
+
+        prov_record: dict[str, Any] = {
+            "value": cell_val,
+            "quote": quote_val,
+            "coord": coord_val or si_anchor or (f"[p.{coord_pages[0]}]" if coord_pages else ""),
+            "pages": coord_pages,
+            "verified": verified,
+        }
+        if si_source:
+            prov_record["si_source"] = si_source
+        provenance[col] = prov_record
+
+    notes_val = cells.get("备注", "")
+    if IRRELEVANT_MARK in notes_val:
         relevant = False
     if not relevant:
-        if not cells["备注"]:
+        if not notes_val:
             cells["备注"] = IRRELEVANT_MARK
-        elif IRRELEVANT_MARK not in cells["备注"]:
-            cells["备注"] = f"{IRRELEVANT_MARK}；{cells['备注']}"
-    elif not cells["备注"]:
+        elif IRRELEVANT_MARK not in notes_val:
+            cells["备注"] = f"{IRRELEVANT_MARK}；{notes_val}"
+    elif not notes_val:
         cells["备注"] = MISSING_VALUE
+    if "备注" in provenance:
+        provenance["备注"]["value"] = cells["备注"]
 
-    cited_pages = extract_page_numbers(
-        cells["出处（页码或章节）"] + " " + cells["关键性能数字（带单位）"] + " " + cells["备注"]
+    all_page_text = " ".join(
+        [cells.get(c, "") for c in cols if c != "文献（作者年份）"]
+        + [str(p.get("coord") or "") for p in provenance.values()]
     )
-    filled_count = sum(1 for col in CORE_DATA_COLUMNS if cells[col] != MISSING_VALUE)
+    cited_pages_set = set(extract_page_numbers(all_page_text))
+    for p in provenance.values():
+        cited_pages_set.update(p.get("pages") or [])
+    cited_pages = sorted(cited_pages_set)
+
+    data_cols = [c for c in cols if c not in ("文献（作者年份）", "备注")]
+    filled_count = sum(1 for col in data_cols if cells.get(col, MISSING_VALUE) != MISSING_VALUE)
     return {
         "doi": str(doi or "").strip(),
         "pdf_path": str(pdf_path or "").strip(),
@@ -200,6 +454,7 @@ def parse_extraction_row(
         "cited_pages": cited_pages,
         "filled_count": filled_count,
         "cells": cells,
+        "provenance": provenance,
     }
 
 
@@ -209,12 +464,16 @@ def synthesize_papers(
     *,
     extractor_fn: Callable[[str, str], str],
     criteria: list[str] | None = None,
+    schema: list[dict[str, Any]] | None = None,
     max_workers: int = 3,
     max_chars_per_paper: int = 24000,
     max_pages_per_paper: int | None = None,
     stop_event: threading.Event | None = None,
+    on_progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Run batch PDF extraction with per-paper failure isolation; never aborts the whole batch."""
+    norm_schema = normalize_schema(schema)
+    col_keys = [c["key"] for c in norm_schema]
     total = len(papers)
     rows_by_idx: dict[int, dict[str, Any]] = {}
     failures_by_idx: dict[int, dict[str, Any]] = {}
@@ -227,6 +486,7 @@ def synthesize_papers(
         if stop_event and stop_event.is_set():
             return idx, None, {"label": label, "doi": doi, "pdf_path": pdf_path, "error": "已取消"}
 
+        pages_list: list[PageChunk] | None = None
         anchored_text = str(paper.get("anchored_text") or "").strip()
         if not anchored_text:
             if not pdf_path:
@@ -234,16 +494,38 @@ def synthesize_papers(
             read_res = read_pdf_pages(pdf_path, max_pages=max_pages_per_paper)
             if read_res["error"]:
                 return idx, None, {"label": label, "doi": doi, "pdf_path": pdf_path, "error": read_res["error"]}
-            anchored_text = format_anchored_text(read_res["pages"], max_chars=max_chars_per_paper)
+            pages_list = read_res["pages"]
+            anchored_text = format_anchored_text(pages_list, max_chars=max_chars_per_paper)
             if not anchored_text:
                 return idx, None, {"label": label, "doi": doi, "pdf_path": pdf_path, "error": "PDF 无可提取文本（可能为纯扫描件）"}
 
+        si_files: list[Any] = []
+        si_chunks: list[si_parser.SIChunk] = []
+        if pdf_path:
+            si_files = si_parser.discover_si_files(pdf_path)
+            if si_files:
+                si_res = si_parser.read_si_files(si_files)
+                si_chunks = list(si_res.get("chunks") or [])
+                if si_chunks:
+                    si_text = si_parser.format_si_anchored_text(si_chunks, max_chars=4000)
+                    if si_text:
+                        anchored_text = f"{anchored_text}\n\n{si_text}"
+
         system_prompt, user_prompt = build_extraction_prompt(
-            question, label, anchored_text, criteria=criteria
+            question, label, anchored_text, criteria=criteria, schema=schema
         )
         try:
             raw = extractor_fn(system_prompt, user_prompt)
-            row = parse_extraction_row(raw, paper_label=label, doi=doi, pdf_path=pdf_path)
+            row = parse_extraction_row(
+                raw,
+                paper_label=label,
+                doi=doi,
+                pdf_path=pdf_path,
+                schema=norm_schema,
+                pages=pages_list,
+                si_chunks=si_chunks,
+            )
+            row["si_files"] = [p.name for p in si_files]
             return idx, row, None
         except Exception as exc:
             logger.debug("synthesis extraction failed for %s: %s", label, exc)
@@ -251,14 +533,31 @@ def synthesize_papers(
 
     if papers and not cancelled:
         workers = max(1, min(int(max_workers or 1), len(papers)))
+        done_count = 0
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futs = [pool.submit(_one, idx, paper) for idx, paper in enumerate(papers)]
             for fut in as_completed(futs):
                 idx, row, err = fut.result()
+                done_count += 1
                 if row is not None:
                     rows_by_idx[idx] = row
+                    label = row["cells"].get("文献（作者年份）", "")
                 elif err is not None:
                     failures_by_idx[idx] = err
+                    label = str(err.get("label") or "")
+                else:
+                    label = ""
+                if on_progress is not None:
+                    try:
+                        on_progress({
+                            "done": done_count,
+                            "total": total,
+                            "succeeded": len(rows_by_idx),
+                            "failed": len(failures_by_idx),
+                            "label": label,
+                        })
+                    except Exception:
+                        pass
 
     if stop_event and stop_event.is_set():
         cancelled = True
@@ -268,7 +567,8 @@ def synthesize_papers(
     irrelevant_count = sum(1 for r in rows if not r.get("relevant", True))
     return {
         "question": question,
-        "columns": list(SYNTHESIS_COLUMNS),
+        "schema_def": norm_schema,
+        "columns": col_keys,
         "rows": rows,
         "failures": failures,
         "cancelled": cancelled,
@@ -320,3 +620,8 @@ def to_csv(result: dict[str, Any], *, include_meta: bool = False) -> str:
             vals.extend([row.get("doi", ""), row.get("pdf_path", "")])
         writer.writerow(vals)
     return buf.getvalue()
+
+
+def to_json(result: dict[str, Any]) -> str:
+    """Export synthesis result (including provenance) to formatted UTF-8 JSON."""
+    return json.dumps(result, ensure_ascii=False, indent=2) + "\n"

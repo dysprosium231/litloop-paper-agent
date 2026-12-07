@@ -1178,3 +1178,160 @@ export function reportClientError(
     .catch(() => {})
 }
 
+export interface SynthesisColumn {
+  key: string
+  label: string
+  unit: string
+  description: string
+}
+
+export interface SynthesisCellProvenance {
+  value: string
+  quote: string
+  coord: string
+  pages: number[]
+  verified: boolean
+}
+
+export interface SynthesisRow {
+  doi: string
+  pdf_path: string
+  relevant: boolean
+  cited_pages: number[]
+  filled_count: number
+  cells: Record<string, string>
+  provenance?: Record<string, SynthesisCellProvenance>
+}
+
+export interface SynthesisResult {
+  session?: string
+  updated?: string
+  question: string
+  schema_def?: SynthesisColumn[]
+  columns: string[]
+  rows: SynthesisRow[]
+  failures: { label?: string; doi?: string; pdf_path?: string; error: string }[]
+  cancelled: boolean
+  stats: { total: number; succeeded: number; failed: number; irrelevant: number }
+}
+
+export interface SynthesisPaperOption {
+  n: number | null
+  doi: string
+  title: string
+  authors: string[]
+  year: number | null
+  journal: string
+  label: string
+  relevance: string
+  decision: string | null
+  pdf_path: string
+  pdf_exists: boolean
+}
+
+export interface SynthesisRunState {
+  session: string
+  state: "running" | "cancelling" | "done" | "cancelled" | "error" | "idle"
+  done: number
+  total: number
+  succeeded: number
+  failed: number
+  current: string
+  started_at?: string
+  finished_at?: string
+  error?: string | null
+}
+
+export interface SynthesisOverview {
+  session: string
+  question: string
+  criteria: string[]
+  default_schema: SynthesisColumn[]
+  saved: SynthesisResult | null
+  running: SynthesisRunState | null
+  papers: SynthesisPaperOption[]
+}
+
+export interface PageEvidence {
+  pdf_path: string
+  page: number
+  total_pages: number
+  text: string
+  quote: string
+  match_start: number
+  match_end: number
+  verified: boolean
+}
+
+export const synthesisApi = {
+  get: (session: string) => call<SynthesisOverview>(`/api/synthesis/${encodeURIComponent(session)}`),
+  start: (session: string, payload: { schema?: SynthesisColumn[]; dois?: string[] }) =>
+    call<SynthesisRunState>(`/api/synthesis/${encodeURIComponent(session)}/start`, payload),
+  cancel: (session: string) =>
+    call<SynthesisRunState>(`/api/synthesis/${encodeURIComponent(session)}/cancel`, {}),
+  exportTable: (session: string, format: "markdown" | "csv" | "json") =>
+    call<{ format: string; filename: string; content: string }>(
+      `/api/synthesis/${encodeURIComponent(session)}/export?format=${format}`,
+    ),
+  pageEvidence: (payload: { pdf_path: string; page: number; quote?: string }) =>
+    call<PageEvidence>("/api/synthesis/page-evidence", payload),
+}
+
+// ------------------------------------------------------------------ citations
+
+export interface CitationCheckStats {
+  total_refs: number
+  verified: number
+  mismatch: number
+  not_found: number
+  total_claims: number
+  supported: number
+  partial: number
+  unsupported: number
+  insufficient_evidence: number
+}
+
+export interface CitationRefResult {
+  key: string
+  status: "verified" | "metadata_mismatch" | "not_found" | string
+  discrepancies: string[]
+  matched?: {
+    doi?: string
+    title?: string
+    year?: number | null
+  } | null
+  source?: string | null
+  error?: string | null
+}
+
+export interface CitationClaimResult {
+  id: string
+  sentence: string
+  ref_key: string
+  verdict: "supported" | "partial" | "unsupported" | "insufficient_evidence" | string
+  quote: string
+  coord: string
+  quote_verified: boolean
+  reason: string
+}
+
+export interface CitationCheckReport {
+  stats: CitationCheckStats
+  references: CitationRefResult[]
+  claims: CitationClaimResult[]
+  markdown: string
+  json_text: string
+  attached_pdfs: number
+  layer2_enabled: boolean
+}
+
+export const citationsApi = {
+  check: (payload: {
+    text: string
+    bib_text?: string
+    session_id?: string
+    verify_claims?: boolean
+    max_workers?: number
+  }) => call<CitationCheckReport>("/api/citations/check", payload),
+}
+

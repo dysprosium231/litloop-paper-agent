@@ -1,0 +1,251 @@
+"""Tests for Stage 3 desktop synthesis jobs, API routes, page evidence security, and PDF Q&A tool."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import time
+
+from fastapi.testclient import TestClient
+import pymupdf
+import pytest
+
+from litloop import config, db, store
+from litloop.agents import chat_agent
+from litloop.desktop import download_jobs, server
+from litloop.search import screening
+
+
+def _make_pdf(path: Path, pages: list[str]) -> Path:
+    doc = pymupdf.open()
+    for txt in pages:
+        page = doc.new_page()
+        page.insert_text((50, 72), txt)
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+@pytest.fixture()
+def desktop_client(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(config, "DEFAULT_CONFIG", {
+        **config.DEFAULT_CONFIG,
+        "output_dir": str(tmp_path / "papers"),
+        "builtin_agent_model": "deepseek-flash",
+        "builtin_agent_api_key": "sk-test",
+    })
+    (tmp_path / "papers").mkdir(parents=True, exist_ok=True)
+    app = server.create_app("test-token")
+    client = TestClient(app, headers={"X-LitLoop-Token": "test-token"})
+    return client, tmp_path
+
+
+def test_synthesis_end_to_end_export_evidence_and_pdf_qa(desktop_client, monkeypatch):
+    client, tmp_path = desktop_client
+    pdf_file = _make_pdf(
+        tmp_path / "papers" / "Lin2025.pdf",
+        [
+            "Polymer-derived SiOC ceramic aerogel fabricated via freeze drying.",
+            "Thermal conductivity measured as 0.029 W/mK at room temperature.",
+        ],
+    )
+    sid = screening.save(
+        "SiOC aerogel thermal conductivity",
+        [
+            {
+                "doi": "10.1000/lin2025",
+                "title": "SiOC Aerogel Study",
+                "authors": ["Wei Lin"],
+                "year": 2025,
+                "relevance": "高",
+                "reason": "直接测量热导率",
+                "decision": "selected",
+            }
+        ],
+        mode="quick",
+    )["session"]
+
+    # Record completed download job pointing to pdf_file
+    store.write_json(
+        download_jobs.jobs_dir() / "job-1.json",
+        {
+            "schema": store.SCHEMA,
+            "job": "job-1",
+            "title": "SiOC",
+            "session": sid,
+            "state": "done",
+            "items": [{"doi": "10.1000/lin2025", "status": "done", "file": str(pdf_file)}],
+        },
+    )
+
+    monkeypatch.setattr(
+        "litloop.agents.client.chat",
+        lambda msgs, **kw: {
+            "text": json.dumps(
+                {
+                    "relevant": True,
+                    "材料体系": "SiOC 陶瓷气凝胶",
+                    "制备或表征方法": "冷冻干燥",
+                    "关键性能数字（带单位）": "0.029 W/mK",
+                    "出处（页码或章节）": "[p.2]",
+                    "备注": "室温测试",
+                    "provenance": {
+                        "关键性能数字（带单位）": {
+                            "quote": "Thermal conductivity measured as 0.029 W/mK",
+                            "coord": "[p.2]",
+                        }
+                    },
+                },
+                ensure_ascii=False,
+            )
+        },
+    )
+
+    ov0 = client.get(f"/api/synthesis/{sid}")
+    assert ov0.status_code == 200
+    assert ov0.json()["papers"][0]["pdf_exists"] is True
+
+    start_res = client.post(f"/api/synthesis/{sid}/start", json={})
+    assert start_res.status_code == 200
+
+    saved = None
+    for _ in range(40):
+        cur = client.get(f"/api/synthesis/{sid}").json()
+        if cur.get("saved") and cur.get("running", {}).get("state") == "done":
+            saved = cur["saved"]
+            break
+        time.sleep(0.05)
+    assert saved is not None
+    assert saved["stats"]["succeeded"] == 1
+    assert saved["rows"][0]["provenance"]["关键性能数字（带单位）"]["verified"] is True
+
+    # Export formats
+    for fmt in ("markdown", "csv", "json"):
+        exp = client.get(f"/api/synthesis/{sid}/export?format={fmt}")
+        assert exp.status_code == 200
+        assert "0.029 W/mK" in exp.json()["content"]
+
+    # Page evidence lookup with highlight span + path security check
+    ev = client.post(
+        "/api/synthesis/page-evidence",
+        json={"pdf_path": str(pdf_file), "page": 2, "quote": "Thermal conductivity measured as 0.029 W/mK"},
+    )
+    assert ev.status_code == 200
+    ev_data = ev.json()
+    assert ev_data["verified"] is True
+    assert ev_data["match_start"] >= 0
+    assert "0.029 W/mK" in ev_data["text"][ev_data["match_start"]:ev_data["match_end"]]
+
+    outside = _make_pdf(tmp_path / "outside.pdf", ["secret"])
+    # Move outside data_dir/output_dir via non-existent or unallowed sibling in another temp dir
+    other_pdf = tmp_path.parent / "litloop_forbidden_test.pdf"
+    _make_pdf(other_pdf, ["forbidden"])
+    try:
+        bad = client.post("/api/synthesis/page-evidence", json={"pdf_path": str(other_pdf), "page": 1})
+        assert bad.status_code == 403
+    finally:
+        other_pdf.unlink(missing_ok=True)
+    assert outside.exists()
+
+    # Built-in chat readonly tool read_paper_pdf
+    qa = json.loads(
+        chat_agent._exec_readonly_tool(
+            "read_paper_pdf",
+            {"query": "thermal conductivity", "paper_ref": "10.1000/lin2025"},
+            sid,
+            config.load_config(),
+        )
+    )
+    assert qa["hits"][0]["page"] == 2
+    assert "0.029" in qa["hits"][0]["snippet"]
+
+
+def test_citations_check_endpoint_with_session_pdf_and_mocked_audit(desktop_client, monkeypatch):
+    from litloop.citations import checker
+
+    client, tmp_path = desktop_client
+    pdf_file = _make_pdf(
+        tmp_path / "papers" / "Lin2025.pdf",
+        [
+            "Polymer-derived SiOC ceramic aerogel fabricated via freeze drying.",
+            "Thermal conductivity measured as 0.029 W/mK at room temperature.",
+        ],
+    )
+    sid = screening.save(
+        "SiOC aerogel thermal conductivity",
+        [
+            {
+                "doi": "10.1000/lin2025",
+                "title": "SiOC Aerogel Study",
+                "authors": ["Wei Lin"],
+                "year": 2025,
+                "relevance": "高",
+                "reason": "直接测量热导率",
+                "decision": "selected",
+            }
+        ],
+        mode="quick",
+    )["session"]
+    store.write_json(
+        download_jobs.jobs_dir() / "job-cite.json",
+        {
+            "schema": store.SCHEMA,
+            "job": "job-cite",
+            "title": "SiOC",
+            "session": sid,
+            "state": "done",
+            "items": [{"doi": "10.1000/lin2025", "status": "done", "file": str(pdf_file)}],
+        },
+    )
+
+    monkeypatch.setattr(
+        checker,
+        "verify_reference",
+        lambda ref, **kw: {
+            "key": ref["key"],
+            "status": "verified",
+            "discrepancies": [],
+            "matched": {"doi": ref.get("doi"), "title": ref.get("title"), "year": ref.get("year")},
+            "source": "crossref",
+            "error": None,
+        },
+    )
+    monkeypatch.setattr(
+        "litloop.agents.client.chat",
+        lambda msgs, **kw: {
+            "text": json.dumps(
+                {
+                    "verdict": "supported",
+                    "quote": "Thermal conductivity measured as 0.029 W/mK",
+                    "coord": "[p.2]",
+                    "reason": "原文第 2 页明确给出了 0.029 W/mK 的热导率数据。",
+                },
+                ensure_ascii=False,
+            )
+        },
+    )
+
+    manuscript = (
+        "SiOC aerogels achieved ultra-low thermal conductivity of 0.029 W/mK [1].\n\n"
+        "References\n"
+        "[1] Wei Lin. SiOC Aerogel Study. 2025. doi:10.1000/lin2025\n"
+    )
+    res = client.post(
+        "/api/citations/check",
+        json={"text": manuscript, "session_id": sid, "verify_claims": True},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["attached_pdfs"] == 1
+    assert data["layer2_enabled"] is True
+    assert data["stats"]["verified"] == 1
+    assert data["stats"]["supported"] == 1
+    assert data["claims"][0]["quote_verified"] is True
+    assert "# Citation Check Report" in data["markdown"]
+    assert "10.1000/lin2025" in data["json_text"]
+
+    # Blank text returns 400
+    bad = client.post("/api/citations/check", json={"text": "   "})
+    assert bad.status_code == 400

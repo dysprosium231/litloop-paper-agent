@@ -1,5 +1,20 @@
 # 决定与实验记录
 
+## 2026-12-07：完成阶段 3「分析归纳」（可溯源对比表 + SI 解析 + 单篇 PDF 问答）与两层「引用核查」
+
+- **背景**：按同日定稿的 [CHARTER.md](../CHARTER.md)「分析归纳」与「引用核查」验收标准，独立并行开发并合入多格式补充材料解析与引用核查引擎，在不依赖真机人工操作的情况下完成端到端后端、桌面端 UI 与离线自动化测试。
+- **改动**：
+  1. **对比表与 SI 联合抽取**：
+     - [src/litloop/extractors/synthesis.py](../src/litloop/extractors/synthesis.py)：支持自定义 JSON Schema（`normalize_schema`）、单元格级逐字引文溯源（`{value, quote, coord, pages, verified}`）、`verify_quote_in_pages` / `verify_quote_in_si_chunks` 逐字核验、进度回调 `on_progress` 与 JSON 导出 `to_json`。
+     - [src/litloop/extractors/si_parser.py](../src/litloop/extractors/si_parser.py)（外部并行模块合入）：支持 `.xlsx` / `.docx` / `.pdf` / `.csv` / `.tsv` 补充材料解析、坐标锚点（`[SI:...]`）格式化与同目录/子目录自动发现；已接入 `synthesize_papers()` 自动联合抽取与溯源。
+  2. **两层引用核查引擎**：
+     - [src/litloop/citations/checker.py](../src/litloop/citations/checker.py)（外部并行模块合入）：解析 Markdown / LaTeX / BibTeX 手稿，第 1 层经 Crossref/OpenAlex 校验题录真伪与元数据偏差，第 2 层绑定本地 PDF 原文审查论断支撑度并做逐字摘录校验，支持 Markdown / JSON 报告导出。
+  3. **桌面后台、单篇问答与前端工作台**：
+     - [src/litloop/desktop/synthesis_jobs.py](../src/litloop/desktop/synthesis_jobs.py) 与 [src/litloop/desktop/server.py](../src/litloop/desktop/server.py)：新增会话 PDF 列表、并发抽取任务持久化（`<DATA_DIR>/syntheses/<session>.json`，同步记录于 [docs/APP_DATA.md](APP_DATA.md)）、带路径边界校验的 `/api/synthesis/page-evidence` 与 `/api/citations/check`。
+     - [src/litloop/agents/chat_agent.py](../src/litloop/agents/chat_agent.py)：内置对话引擎新增只读工具 `read_paper_pdf`，支持按作者/年份/DOI/标题定位当前会话 PDF 的最相关原文页。
+     - [app/src/components/synthesis-view.tsx](../app/src/components/synthesis-view.tsx) 与 [app/src/components/citation-checker-panel.tsx](../app/src/components/citation-checker-panel.tsx)：新增侧边栏「分析归纳」页，顶部切换「文献对比表」与「引用核查」；对比表支持点单元格在右侧抽屉高亮原文页并导出 Markdown / CSV / JSON。
+- **验证**：`app/` 下 `npm run build` 与 `npm run lint:copy` 通过；`scripts/check_release_consistency.py` 通过；新增/改动文件全部为 UTF-8 + LF；阶段 3、SI 与引用核查定向测试（`test_si_parser.py`、`test_citation_checker.py`、`test_pdf_synthesis.py`、`test_synthesis_desktop.py`、`test_source_hygiene.py`、`test_agent_chat.py`、`test_app_server.py`）`78 passed`。
+
 ## 2026-12-07：吸收可溯源数据抽取与引用核查设计，定稿「分析归纳」纲领与验收标准
 
 - **背景**：参考 Google DeepMind 为 Antigravity Scientific Literature 插件公布的 Dataset Curator / Curated Dataset Viewer / Citation Checker 实践，结合 LitLoop 独立桌面工作台与多通道订阅全文下载的差异化优势，将此前 [CHARTER.md](../CHARTER.md) 中长期悬空的「分析归纳」验收标准正式定稿，并明确写作阶段的引用核查路线。

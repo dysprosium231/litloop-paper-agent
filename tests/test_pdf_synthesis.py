@@ -186,3 +186,101 @@ def test_synthesize_papers_failure_isolation_and_exports(tmp_path):
     res_cancel = synthesis.synthesize_papers("q", papers[:1], extractor_fn=fake_extractor, stop_event=ev)
     assert res_cancel["cancelled"] is True
     assert res_cancel["rows"] == []
+
+
+def test_custom_schema_provenance_verification_and_json_export(tmp_path):
+    pdf_path = _make_pdf(
+        tmp_path / "catalyst.pdf",
+        [
+            "PtNi alloy nanoparticles were synthesized via solvothermal reduction at 180 C.",
+            "The half-wave potential reached 0.92 V vs. RHE in 0.1 M HClO4.",
+        ],
+    )
+    custom_schema = [
+        {"key": "催化剂体系", "label": "催化剂体系", "unit": "", "description": "催化材料"},
+        {"key": "半波电位", "label": "半波电位", "unit": "V vs. RHE", "description": "ORR 活性"},
+    ]
+    progress_events = []
+
+    def fake_extractor(system_prompt: str, user_prompt: str) -> str:
+        assert "半波电位" in system_prompt
+        return json.dumps(
+            {
+                "relevant": True,
+                "cells": {
+                    "催化剂体系": "PtNi 纳米颗粒",
+                    "半波电位": "0.92 V vs. RHE",
+                    "备注": "酸性介质 ORR",
+                },
+                "provenance": {
+                    "催化剂体系": {"quote": "PtNi alloy nanoparticles were synthesized", "coord": "[p.1]"},
+                    "半波电位": {"quote": "half-wave potential reached 0.92 V vs. RHE", "coord": "[p.2]"},
+                },
+            },
+            ensure_ascii=False,
+        )
+
+    res = synthesis.synthesize_papers(
+        "ORR catalyst",
+        [{"authors": ["Li"], "year": 2025, "doi": "10.1/ptni", "pdf_path": str(pdf_path)}],
+        extractor_fn=fake_extractor,
+        schema=custom_schema,
+        on_progress=progress_events.append,
+    )
+    assert res["columns"] == ["文献（作者年份）", "催化剂体系", "半波电位", "备注"]
+    assert len(progress_events) == 1 and progress_events[0]["done"] == 1
+    row = res["rows"][0]
+    assert row["provenance"]["半波电位"]["verified"] is True
+    assert row["provenance"]["半波电位"]["pages"] == [2]
+    assert row["provenance"]["催化剂体系"]["verified"] is True
+
+    exported = json.loads(synthesis.to_json(res))
+    assert exported["rows"][0]["cells"]["半波电位"] == "0.92 V vs. RHE"
+
+
+def test_synthesize_papers_discovers_and_verifies_si_xlsx(tmp_path):
+    import openpyxl
+
+    pdf_path = _make_pdf(
+        tmp_path / "Lin2025.pdf",
+        ["Main manuscript summarizes SiOC aerogel synthesis; see Supporting Information for density table."],
+    )
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Table_S1"
+    ws.append(["Sample", "Thermal Conductivity (W/mK)"])
+    ws.append(["SiOC-800", "0.029"])
+    si_path = tmp_path / "Lin2025_SI.xlsx"
+    wb.save(si_path)
+    wb.close()
+
+    seen_prompts: list[str] = []
+
+    def fake_extractor(system_prompt: str, user_prompt: str) -> str:
+        seen_prompts.append(user_prompt)
+        return json.dumps(
+            {
+                "relevant": True,
+                "cells": {
+                    "材料体系": "SiOC-800 气凝胶",
+                    "关键性能数字（带单位）": "0.029 W/mK",
+                },
+                "provenance": {
+                    "关键性能数字（带单位）": {"quote": "SiOC-800 | 0.029", "coord": ""},
+                },
+            },
+            ensure_ascii=False,
+        )
+
+    res = synthesis.synthesize_papers(
+        "SiOC thermal conductivity",
+        [{"authors": ["Lin"], "year": 2025, "doi": "10.1/lin2025", "pdf_path": str(pdf_path)}],
+        extractor_fn=fake_extractor,
+    )
+    assert seen_prompts and "[SI:Lin2025_SI.xlsx!Table_S1!A1:B2]" in seen_prompts[0]
+    row = res["rows"][0]
+    assert row["si_files"] == ["Lin2025_SI.xlsx"]
+    prov = row["provenance"]["关键性能数字（带单位）"]
+    assert prov["verified"] is True
+    assert prov.get("si_source") == "Lin2025_SI.xlsx"
+    assert "[SI:Lin2025_SI.xlsx!Table_S1!A1:B2]" in prov["coord"]

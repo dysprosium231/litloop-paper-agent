@@ -206,3 +206,10 @@ app 和 Agent 共用，由 `terms/glossary.py` 经 `store` 读写（2026-10-25 �
 - `dismissed`：用户删掉的自动建议（缩写和全称都已归一化），不再建议。
 - `disabled`：用户停用的内置条目（2026-10-25 起）：`element:<元素符号>`，或 `spelling:<美式拼写>`（这个词不再按英美拼写展开、统一）。
 - 概况文件 `glossary` 里来自内置元素表的展开带 `builtin: "element"`。
+
+### 分析归纳 `<litloop home>/syntheses/<session>.json`
+
+由 `desktop/synthesis_jobs.py` 经 `store.write_json` 加锁写入（含 `schema: store.SCHEMA`），保存该检索会话最近一次阶段 3 对比表抽取结果：
+
+- `schema_def`：本次抽取使用的字段定义（`[{key, label, unit, description}]`，默认 6 列模板或用户自定义 JSON Schema）。
+- `columns`、`rows`、`failures`、`stats`：按行保存抽取字段 `cells`、每个数据列的逐字摘录与溯源核验 `provenance[col] = {value, quote, coord, pages, verified}`，以及失败隔离记录。
