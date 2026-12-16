@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import io
 import json
 from pathlib import Path
 import re
 from typing import Any, Callable
 import urllib.parse
+import xml.etree.ElementTree as ET
+import zipfile
 
 import requests
 
@@ -35,6 +38,8 @@ _YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
 _THINK_RE = re.compile(r"<think>.*?</think>", re.S | re.I)
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 _VALID_VERDICTS = frozenset({"supported", "partial", "unsupported"})
+_DOCX_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+_W_NS = f"{{{_DOCX_NS['w']}}}"
 
 _AUDIT_SYSTEM_PROMPT = (
     "You are a strict academic citation auditor. "
@@ -695,6 +700,146 @@ def check_manuscript(
         "references": ref_results,
         "claims": claim_results,
     }
+
+
+def _extract_docx_paragraph_text(elem: ET.Element) -> str:
+    """Extract readable text from a Word <w:p> element, skipping deleted revisions."""
+    parts: list[str] = []
+    w_del = f"{_W_NS}del"
+    w_t = f"{_W_NS}t"
+    w_tab = f"{_W_NS}tab"
+    w_br = f"{_W_NS}br"
+    w_cr = f"{_W_NS}cr"
+    w_nbh = f"{_W_NS}noBreakHyphen"
+
+    def _walk(node: ET.Element) -> None:
+        if node.tag == w_del:
+            return
+        if node.tag == w_t:
+            if node.text:
+                parts.append(node.text)
+            return
+        if node.tag == w_tab:
+            parts.append(" ")
+            return
+        if node.tag in (w_br, w_cr):
+            parts.append("\n")
+            return
+        if node.tag == w_nbh:
+            parts.append("-")
+            return
+        for child in node:
+            _walk(child)
+
+    _walk(elem)
+    raw = "".join(parts)
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in raw.splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _extract_docx_block_lines(container: ET.Element) -> list[str]:
+    """Extract paragraph and table text in document order from a Word XML container."""
+    lines: list[str] = []
+    w_p = f"{_W_NS}p"
+    w_tbl = f"{_W_NS}tbl"
+    w_sdt = f"{_W_NS}sdt"
+
+    for child in list(container):
+        if child.tag == w_p:
+            txt = _extract_docx_paragraph_text(child)
+            if txt:
+                lines.extend(txt.splitlines())
+        elif child.tag == w_tbl:
+            for tr in child.findall("./w:tr", _DOCX_NS):
+                cells: list[str] = []
+                for tc in tr.findall("./w:tc", _DOCX_NS):
+                    cell_lines = _extract_docx_block_lines(tc)
+                    if cell_lines:
+                        cells.append(" ".join(cell_lines))
+                if cells:
+                    lines.append(" | ".join(cells))
+        elif child.tag == w_sdt:
+            sdt_content = child.find("w:sdtContent", _DOCX_NS)
+            if sdt_content is not None:
+                lines.extend(_extract_docx_block_lines(sdt_content))
+    return lines
+
+
+def _extract_docx_notes(zf: zipfile.ZipFile, member_name: str, note_tag: str) -> list[str]:
+    """Extract footnote or endnote text from word/footnotes.xml or word/endnotes.xml."""
+    if member_name not in zf.namelist():
+        return []
+    try:
+        root = ET.fromstring(zf.read(member_name))
+    except ET.ParseError as exc:
+        logger.debug("docx optional part %s parse failed: %s", member_name, exc)
+        return []
+
+    type_attr = f"{_W_NS}type"
+    skip_types = {"separator", "continuationSeparator", "continuationNotice"}
+    lines: list[str] = []
+    for note in root.findall(f"w:{note_tag}", _DOCX_NS):
+        if note.attrib.get(type_attr) in skip_types:
+            continue
+        note_lines = _extract_docx_block_lines(note)
+        if note_lines:
+            lines.append(" ".join(note_lines))
+    return lines
+
+
+def extract_docx_manuscript(path_or_bytes: str | Path | bytes) -> str:
+    """Extract manuscript text (paragraphs, tables, footnotes/endnotes, references) from a .docx file or bytes."""
+    zip_source: str | io.BytesIO
+    if isinstance(path_or_bytes, (bytes, bytearray)):
+        raw_bytes = bytes(path_or_bytes)
+        if not raw_bytes:
+            raise ValueError("DOCX 字节流为空")
+        zip_source = io.BytesIO(raw_bytes)
+    elif isinstance(path_or_bytes, (str, Path)):
+        if isinstance(path_or_bytes, str) and not path_or_bytes.strip():
+            raise ValueError("DOCX 文件路径为空")
+        path = Path(path_or_bytes)
+        if not path.is_file():
+            raise FileNotFoundError(f"DOCX 文件不存在：{path}")
+        zip_source = str(path)
+    else:
+        raise TypeError(f"不支持的 DOCX 输入类型：{type(path_or_bytes).__name__}")
+
+    try:
+        with zipfile.ZipFile(zip_source, "r") as zf:
+            if "word/document.xml" not in zf.namelist():
+                raise ValueError("无效的 DOCX 文件：缺少 word/document.xml")
+            try:
+                doc_root = ET.fromstring(zf.read("word/document.xml"))
+            except ET.ParseError as exc:
+                raise ValueError(f"DOCX XML 解析失败：{exc}") from exc
+
+            body = doc_root.find("w:body", _DOCX_NS)
+            body_lines = _extract_docx_block_lines(body) if body is not None else []
+            footnote_lines = _extract_docx_notes(zf, "word/footnotes.xml", "footnote")
+            endnote_lines = _extract_docx_notes(zf, "word/endnotes.xml", "endnote")
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"无效或损坏的 DOCX 文件：{exc}") from exc
+
+    notes = footnote_lines + endnote_lines
+    if notes:
+        # Insert footnotes/endnotes before the References heading when present so
+        # claims inside notes are audited while the References section stays intact.
+        ref_idx = next((i for i, ln in enumerate(body_lines) if _REF_HEADING_RE.match(ln.strip())), None)
+        if ref_idx is not None:
+            combined = body_lines[:ref_idx] + notes + body_lines[ref_idx:]
+        else:
+            combined = body_lines + notes
+    else:
+        combined = body_lines
+
+    return "\n".join(combined)
+
+
+def check_docx_manuscript(path_or_bytes: str | Path | bytes, **kw: Any) -> dict[str, Any]:
+    """Extract text from a .docx manuscript and run full two-layer citation checking."""
+    text = extract_docx_manuscript(path_or_bytes)
+    return check_manuscript(text, **kw)
 
 
 def to_markdown(report: dict[str, Any]) -> str:

@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
+import zipfile
 
 import pymupdf
+import pytest
 
 from litloop.citations.checker import (
     audit_claim_support,
+    check_docx_manuscript,
     check_manuscript,
+    extract_docx_manuscript,
     parse_manuscript,
     to_json,
     to_markdown,
@@ -247,3 +252,204 @@ def test_check_manuscript_end_to_end_with_pdf_map_and_exports(tmp_path: Path) ->
     json_out = to_json(report)
     reloaded = json.loads(json_out)
     assert reloaded["stats"] == stats
+
+
+_W_XMLNS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+
+def _xml_escape(text: str) -> str:
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
+def _make_docx_bytes(
+    *,
+    paragraphs: list[str] | None = None,
+    tables: list[list[list[str]]] | None = None,
+    sdt_paragraphs: list[str] | None = None,
+    footnotes: list[str] | None = None,
+    endnotes: list[str] | None = None,
+    deleted_text: str | None = None,
+) -> bytes:
+    body_parts: list[str] = []
+    for idx, p in enumerate(paragraphs or []):
+        del_xml = (
+            f"<w:del><w:r><w:delText>{_xml_escape(deleted_text)}</w:delText></w:r></w:del>"
+            if (deleted_text and idx == 0)
+            else ""
+        )
+        body_parts.append(f"<w:p><w:r><w:t>{_xml_escape(p)}</w:t></w:r>{del_xml}</w:p>")
+    for tbl in tables or []:
+        row_xml: list[str] = []
+        for row in tbl:
+            cell_xml = "".join(
+                f"<w:tc><w:p><w:r><w:t>{_xml_escape(cell)}</w:t></w:r></w:p></w:tc>"
+                for cell in row
+            )
+            row_xml.append(f"<w:tr>{cell_xml}</w:tr>")
+        body_parts.append(f"<w:tbl>{''.join(row_xml)}</w:tbl>")
+    if sdt_paragraphs:
+        sdt_inner = "".join(
+            f"<w:p><w:r><w:t>{_xml_escape(p)}</w:t></w:r></w:p>" for p in sdt_paragraphs
+        )
+        body_parts.append(f"<w:sdt><w:sdtContent>{sdt_inner}</w:sdtContent></w:sdt>")
+
+    doc_xml = f'<?xml version="1.0" encoding="UTF-8"?><w:document {_W_XMLNS}><w:body>{"".join(body_parts)}</w:body></w:document>'
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", doc_xml.encode("utf-8"))
+        if footnotes is not None:
+            fn_parts = [
+                '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:t>---</w:t></w:r></w:p></w:footnote>'
+            ]
+            for i, fn in enumerate(footnotes, start=1):
+                fn_parts.append(
+                    f'<w:footnote w:id="{i}"><w:p><w:r><w:t>{_xml_escape(fn)}</w:t></w:r></w:p></w:footnote>'
+                )
+            fn_xml = f'<?xml version="1.0" encoding="UTF-8"?><w:footnotes {_W_XMLNS}>{"".join(fn_parts)}</w:footnotes>'
+            zf.writestr("word/footnotes.xml", fn_xml.encode("utf-8"))
+        if endnotes is not None:
+            en_parts = [
+                '<w:endnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:t>===</w:t></w:r></w:p></w:endnote>'
+            ]
+            for i, en in enumerate(endnotes, start=1):
+                en_parts.append(
+                    f'<w:endnote w:id="{i}"><w:p><w:r><w:t>{_xml_escape(en)}</w:t></w:r></w:p></w:endnote>'
+                )
+            en_xml = f'<?xml version="1.0" encoding="UTF-8"?><w:endnotes {_W_XMLNS}>{"".join(en_parts)}</w:endnotes>'
+            zf.writestr("word/endnotes.xml", en_xml.encode("utf-8"))
+    return buf.getvalue()
+
+
+def test_extract_docx_manuscript_file_and_bytes(tmp_path: Path) -> None:
+    raw_docx = _make_docx_bytes(
+        paragraphs=[
+            "SiOC-2 achieves 485 MPa flexural strength [1].",
+        ],
+        tables=[
+            [
+                ["Sample", "Reference"],
+                ["SiBCN-1", "Oxidation stability confirmed at 1500 C [2]."],
+            ]
+        ],
+        sdt_paragraphs=[
+            "References",
+            "[1] Alice Smith. Flexural strength of SiOC-2. 2023. 10.1000/ref1",
+            "[2] Bob Lee. High-temperature oxidation of SiBCN. 2022. 10.1000/ref2",
+        ],
+        footnotes=["Footnote confirms creep rate under 1400 C [1]."],
+        endnotes=["Endnote summarizes density retention [2]."],
+        deleted_text="OBSOLETE_DELETED_TEXT",
+    )
+    docx_path = tmp_path / "manuscript.docx"
+    docx_path.write_bytes(raw_docx)
+
+    text_from_path = extract_docx_manuscript(docx_path)
+    text_from_bytes = extract_docx_manuscript(raw_docx)
+    assert text_from_path == text_from_bytes
+
+    assert "SiOC-2 achieves 485 MPa flexural strength [1]." in text_from_path
+    assert "SiBCN-1 | Oxidation stability confirmed at 1500 C [2]." in text_from_path
+    assert "Footnote confirms creep rate under 1400 C [1]." in text_from_path
+    assert "Endnote summarizes density retention [2]." in text_from_path
+    assert "OBSOLETE_DELETED_TEXT" not in text_from_path
+    assert "---" not in text_from_path
+    assert "===" not in text_from_path
+
+    # Footnotes/endnotes must appear before References so their citations are parsed as claims.
+    assert text_from_path.index("Footnote confirms") < text_from_path.index("References")
+    assert text_from_path.index("Endnote summarizes") < text_from_path.index("References")
+
+
+def test_check_docx_manuscript_end_to_end(tmp_path: Path) -> None:
+    raw_docx = _make_docx_bytes(
+        paragraphs=["Annealed SiOC-2 reaches 485 MPa flexural strength [1]."],
+        tables=[[["SiBCN", "Zero mass loss reported [2]."]]],
+        sdt_paragraphs=[
+            "References",
+            "[1] Alice Smith. Flexural strength of SiOC-2. 2023. 10.1000/ref1",
+            "[2] Ghost Author. Fabricated oxidation paper. 2025. 10.1000/fake2",
+        ],
+        footnotes=["Supplemental measurement agrees with 485 MPa [1]."],
+    )
+    docx_path = tmp_path / "paper.docx"
+    docx_path.write_bytes(raw_docx)
+
+    def _lookup(ref: dict) -> dict | None:
+        if ref["key"] == "1":
+            return {
+                "title": "Flexural strength of SiOC-2",
+                "authors": ["Alice Smith"],
+                "year": 2023,
+                "doi": "10.1000/ref1",
+            }
+        return None
+
+    def _judge(_sys: str, user_prompt: str) -> str:
+        return json.dumps(
+            {
+                "verdict": "supported",
+                "quote": "SiOC-2 reached 485 MPa after annealing.",
+                "coord": "[p.2]",
+                "reason": "Evidence directly supports 485 MPa.",
+            }
+        )
+
+    report_path = check_docx_manuscript(
+        docx_path,
+        evidence_map={"1": "SiOC-2 reached 485 MPa after annealing."},
+        lookup_fn=_lookup,
+        judge_fn=_judge,
+        max_workers=1,
+    )
+    report_bytes = check_docx_manuscript(
+        raw_docx,
+        evidence_map={"1": "SiOC-2 reached 485 MPa after annealing."},
+        lookup_fn=_lookup,
+        judge_fn=_judge,
+        max_workers=1,
+    )
+
+    assert report_path == report_bytes
+    stats = report_path["stats"]
+    assert stats["total_refs"] == 2
+    assert stats["verified"] == 1
+    assert stats["not_found"] == 1
+    assert stats["total_claims"] == 3
+    assert stats["supported"] == 2
+    assert stats["insufficient_evidence"] == 1
+
+
+def test_extract_docx_manuscript_invalid_inputs(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        extract_docx_manuscript(tmp_path / "missing.docx")
+
+    with pytest.raises(ValueError):
+        extract_docx_manuscript("   ")
+
+    with pytest.raises(ValueError):
+        extract_docx_manuscript(b"")
+
+    with pytest.raises(ValueError):
+        extract_docx_manuscript(b"not a zip archive")
+
+    # Valid zip but missing word/document.xml
+    missing_doc = io.BytesIO()
+    with zipfile.ZipFile(missing_doc, "w") as zf:
+        zf.writestr("[Content_Types].xml", "<Types/>")
+    with pytest.raises(ValueError):
+        extract_docx_manuscript(missing_doc.getvalue())
+
+    # Valid zip with malformed XML in word/document.xml
+    bad_xml = io.BytesIO()
+    with zipfile.ZipFile(bad_xml, "w") as zf:
+        zf.writestr("word/document.xml", "<w:document><unclosed></w:document>")
+    with pytest.raises(ValueError):
+        extract_docx_manuscript(bad_xml.getvalue())
+
+    with pytest.raises(TypeError):
+        extract_docx_manuscript(12345)  # type: ignore[arg-type]
