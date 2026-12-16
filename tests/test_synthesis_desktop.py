@@ -249,3 +249,62 @@ def test_citations_check_endpoint_with_session_pdf_and_mocked_audit(desktop_clie
     # Blank text returns 400
     bad = client.post("/api/citations/check", json={"text": "   "})
     assert bad.status_code == 400
+
+
+def test_citations_check_docx_endpoint_and_validation(desktop_client, monkeypatch):
+    import base64
+    import io
+    import zipfile
+    from litloop.citations import checker
+
+    client, _ = desktop_client
+    doc_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        "<w:body>"
+        "<w:p><w:r><w:t>SiOC aerogels achieved ultra-low thermal conductivity [1].</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>References</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>[1] Wei Lin. SiOC Aerogel Study. 2025. doi:10.1000/lin2025</w:t></w:r></w:p>"
+        "</w:body>"
+        "</w:document>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("word/document.xml", doc_xml)
+
+    monkeypatch.setattr(
+        checker,
+        "verify_reference",
+        lambda ref, **kw: {
+            "key": ref["key"],
+            "status": "verified",
+            "discrepancies": [],
+            "matched": {"doi": ref.get("doi"), "title": ref.get("title"), "year": ref.get("year")},
+            "source": "crossref",
+            "error": None,
+        },
+    )
+
+    payload_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    res = client.post(
+        "/api/citations/check-docx",
+        json={"filename": "draft.docx", "content_base64": payload_b64, "verify_claims": False},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["source_filename"] == "draft.docx"
+    assert data["extracted_chars"] > 20
+    assert data["stats"]["verified"] == 1
+
+    corrupt_b64 = base64.b64encode(b"not-a-valid-zip").decode("ascii")
+    corrupt_res = client.post(
+        "/api/citations/check-docx",
+        json={"filename": "corrupt.docx", "content_base64": corrupt_b64},
+    )
+    assert corrupt_res.status_code == 400
+
+    bad_b64 = client.post(
+        "/api/citations/check-docx",
+        json={"filename": "bad.docx", "content_base64": "!!!not-base64!!!"},
+    )
+    assert bad_b64.status_code == 400

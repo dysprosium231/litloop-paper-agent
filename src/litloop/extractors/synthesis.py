@@ -511,6 +511,20 @@ def synthesize_papers(
                     if si_text:
                         anchored_text = f"{anchored_text}\n\n{si_text}"
 
+        captions_count = 0
+        if pages_list:
+            try:
+                from . import figure_captions
+            except ImportError:
+                figure_captions = None  # type: ignore[assignment]
+            if figure_captions is not None:
+                captions = figure_captions.extract_captions_from_pages(pages_list)
+                captions_count = len(captions)
+                if captions:
+                    cap_text = figure_captions.format_captions_anchored_text(captions, max_chars=2500)
+                    if cap_text:
+                        anchored_text = f"{anchored_text}\n\n{cap_text}"
+
         system_prompt, user_prompt = build_extraction_prompt(
             question, label, anchored_text, criteria=criteria, schema=schema
         )
@@ -526,6 +540,8 @@ def synthesize_papers(
                 si_chunks=si_chunks,
             )
             row["si_files"] = [p.name for p in si_files]
+            if captions_count:
+                row["captions_count"] = captions_count
             return idx, row, None
         except Exception as exc:
             logger.debug("synthesis extraction failed for %s: %s", label, exc)

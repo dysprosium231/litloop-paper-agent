@@ -284,3 +284,43 @@ def test_synthesize_papers_discovers_and_verifies_si_xlsx(tmp_path):
     assert prov["verified"] is True
     assert prov.get("si_source") == "Lin2025_SI.xlsx"
     assert "[SI:Lin2025_SI.xlsx!Table_S1!A1:B2]" in prov["coord"]
+
+
+def test_synthesize_papers_injects_figure_captions(tmp_path):
+    pdf_path = _make_pdf(
+        tmp_path / "Cap2025.pdf",
+        [
+            "Polymer-derived SiOC ceramic aerogel overview.\n"
+            "Fig. 1 SEM image of porous SiOC-800 monolith with 0.029 W/mK thermal conductivity.",
+        ],
+    )
+    seen_prompts: list[str] = []
+
+    def fake_extractor(system_prompt: str, user_prompt: str) -> str:
+        seen_prompts.append(user_prompt)
+        return json.dumps(
+            {
+                "relevant": True,
+                "cells": {
+                    "材料体系": "SiOC-800",
+                    "关键性能数字（带单位）": "0.029 W/mK",
+                },
+                "provenance": {
+                    "关键性能数字（带单位）": {
+                        "quote": "Fig. 1 SEM image of porous SiOC-800 monolith with 0.029 W/mK",
+                        "coord": "[p.1]",
+                    },
+                },
+            },
+            ensure_ascii=False,
+        )
+
+    res = synthesis.synthesize_papers(
+        "SiOC thermal conductivity",
+        [{"authors": ["Lin"], "year": 2025, "doi": "10.1000/cap2025", "pdf_path": str(pdf_path)}],
+        extractor_fn=fake_extractor,
+    )
+    assert seen_prompts and "[p.1 Fig. 1]" in seen_prompts[0]
+    row = res["rows"][0]
+    assert row.get("captions_count") == 1
+    assert row["provenance"]["关键性能数字（带单位）"]["verified"] is True

@@ -7,6 +7,8 @@ import {
   LoaderIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
+  UploadIcon,
+  XIcon,
 } from "lucide-react"
 
 import { Card } from "@/components/page"
@@ -83,6 +85,8 @@ export function CitationCheckerPanel({
   availablePdfCount: number
 }) {
   const [text, setText] = React.useState("")
+  const [docxFile, setDocxFile] = React.useState<{ name: string; base64: string } | null>(null)
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const [bibText, setBibText] = React.useState("")
   const [showBib, setShowBib] = React.useState(false)
   const [bindSession, setBindSession] = React.useState(true)
@@ -92,21 +96,54 @@ export function CitationCheckerPanel({
   const [notice, setNotice] = React.useState<string | null>(null)
   const [report, setReport] = React.useState<CitationCheckReport | null>(null)
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith(".docx")) {
+      setError("请选择 .docx 格式的 Word 手稿文件。")
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : ""
+      const b64 = result.includes(",") ? result.split(",", 2)[1] : result
+      if (!b64) {
+        setError("读取 Word 文件失败，请重试。")
+        return
+      }
+      setDocxFile({ name: file.name, base64: b64 })
+      setError(null)
+    }
+    reader.onerror = () => {
+      setError("读取 Word 文件失败。")
+    }
+    reader.readAsDataURL(file)
+  }
+
   const handleCheck = async () => {
-    if (!text.trim()) {
-      setError("请先粘贴需要核查的手稿正文和参考文献列表。")
+    if (!docxFile && !text.trim()) {
+      setError("请先粘贴需要核查的手稿正文，或导入 Word（.docx）文件。")
       return
     }
     setRunning(true)
     setError(null)
     setNotice(null)
     try {
-      const res = await citationsApi.check({
-        text,
-        bib_text: bibText.trim() ? bibText : undefined,
-        session_id: bindSession && sessionId ? sessionId : undefined,
-        verify_claims: verifyClaims,
-      })
+      const res = docxFile
+        ? await citationsApi.checkDocx({
+            filename: docxFile.name,
+            content_base64: docxFile.base64,
+            bib_text: bibText.trim() ? bibText : undefined,
+            session_id: bindSession && sessionId ? sessionId : undefined,
+            verify_claims: verifyClaims,
+          })
+        : await citationsApi.check({
+            text,
+            bib_text: bibText.trim() ? bibText : undefined,
+            session_id: bindSession && sessionId ? sessionId : undefined,
+            verify_claims: verifyClaims,
+          })
       setReport(res)
     } catch (e) {
       setError(errorMessage(e))
@@ -136,10 +173,21 @@ export function CitationCheckerPanel({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".docx"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <Button type="button" size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}>
+              <UploadIcon className="mr-1.5 size-3.5" />
+              导入 Word（.docx）
+            </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setShowBib((v) => !v)}>
               {showBib ? "收起 .bib" : "附加 .bib（可选）"}
             </Button>
-            <Button type="button" size="sm" disabled={running || !text.trim()} onClick={() => void handleCheck()}>
+            <Button type="button" size="sm" disabled={running || (!docxFile && !text.trim())} onClick={() => void handleCheck()}>
               {running ? (
                 <>
                   <LoaderIcon className="mr-1.5 size-3.5 animate-spin" />
@@ -154,6 +202,38 @@ export function CitationCheckerPanel({
             </Button>
           </div>
         </div>
+
+        {docxFile && (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+            <span className="truncate font-medium text-foreground">
+              已选择 Word 手稿：{docxFile.name}（将直接提取正文与参考文献进行核查）
+            </span>
+            <button
+              type="button"
+              onClick={() => setDocxFile(null)}
+              className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+            >
+              <XIcon className="size-3.5" />
+              清除
+            </button>
+          </div>
+        )}
+
+        {docxFile && (
+          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+            <span className="truncate font-medium text-foreground">
+              已选择 Word 手稿：{docxFile.name}（将直接提取正文与参考文献进行核查）
+            </span>
+            <button
+              type="button"
+              onClick={() => setDocxFile(null)}
+              className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+            >
+              <XIcon className="size-3.5" />
+              清除
+            </button>
+          </div>
+        )}
 
         <textarea
           value={text}

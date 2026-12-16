@@ -392,3 +392,49 @@ def run_citation_check(
         "attached_pdfs": len(set(pdf_map.values())),
         "layer2_enabled": bool(verify_claims and has_model),
     }
+
+
+def run_docx_citation_check(
+    docx_bytes: bytes,
+    *,
+    filename: str = "",
+    bib_text: str | None = None,
+    session_id: str | None = None,
+    evidence_map: dict[str, str] | None = None,
+    verify_claims: bool = True,
+    max_workers: int = 3,
+) -> dict[str, Any]:
+    """Extract manuscript text from a .docx payload and run two-layer Citation Checker."""
+    from ..citations import checker
+
+    if not docx_bytes:
+        raise ValueError("上传的 Word（.docx）文件为空")
+    if len(docx_bytes) > 25 * 1024 * 1024:
+        raise ValueError("Word 文件超过 25 MB 限制")
+
+    extract_fn = getattr(checker, "extract_docx_manuscript", None)
+    if extract_fn is None:
+        raise RuntimeError("Word 手稿解析模块尚未合入，请合入 collab/work 后重试")
+
+    extracted = extract_fn(docx_bytes)
+    if isinstance(extracted, dict):
+        if extracted.get("error"):
+            raise ValueError(str(extracted["error"]))
+        text = str(extracted.get("text") or "").strip()
+    else:
+        text = str(extracted or "").strip()
+
+    if not text:
+        raise ValueError("未能从 Word（.docx）文件提取出有效正文或参考文献")
+
+    out = run_citation_check(
+        text,
+        bib_text=bib_text,
+        session_id=session_id,
+        evidence_map=evidence_map,
+        verify_claims=verify_claims,
+        max_workers=max_workers,
+    )
+    out["source_filename"] = str(filename or "").strip()
+    out["extracted_chars"] = len(text)
+    return out

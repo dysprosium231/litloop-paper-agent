@@ -1323,6 +1323,8 @@ export interface CitationCheckReport {
   json_text: string
   attached_pdfs: number
   layer2_enabled: boolean
+  source_filename?: string
+  extracted_chars?: number
 }
 
 export const citationsApi = {
@@ -1333,5 +1335,13 @@ export const citationsApi = {
     verify_claims?: boolean
     max_workers?: number
   }) => call<CitationCheckReport>("/api/citations/check", payload),
+  checkDocx: (payload: {
+    filename?: string
+    content_base64: string
+    bib_text?: string
+    session_id?: string
+    verify_claims?: boolean
+    max_workers?: number
+  }) => call<CitationCheckReport>("/api/citations/check-docx", payload),
 }
 

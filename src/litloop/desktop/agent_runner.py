@@ -780,10 +780,25 @@ def _watch_idle(run: str, proc: subprocess.Popen, data: dict[str, Any], seen: li
 
 def _kill(proc: subprocess.Popen) -> None:
     if os.name == "nt":  # the agent's own tool servers go with it
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        try:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                capture_output=True,
+                timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
     else:
-        proc.terminate()
+        try:
+            proc.terminate()
+        except OSError:
+            pass
 
 
 def _follow(run: str, proc: subprocess.Popen, prompt: str, data: dict[str, Any]) -> None:

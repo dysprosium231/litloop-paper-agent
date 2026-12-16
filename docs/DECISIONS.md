@@ -1,5 +1,14 @@
 # 决定与实验记录
 
+## 2026-12-16：阶段 3 剩余能力收口（Word `.docx` 引用核查 + PDF 图注/表注联合抽取 + `agent_runner` 终止兜底）
+
+- **背景**：通过双 Agent Git Worktree 协同模式（`main` + `collab/work` @ `799f308`）并行完成阶段 3 剩余后端与桌面端收口，并消除 Windows 下 `agent_runner` 空闲超时终止偶发卡死。
+- **改动**：
+  1. **Word（`.docx`）手稿引用核查**：[src/litloop/citations/checker.py](../src/litloop/citations/checker.py) 新增纯标准库零依赖 `extract_docx_manuscript()` 与 `check_docx_manuscript()`（提取正文段落、表格、内容控件与脚注/尾注）；[src/litloop/desktop/synthesis_jobs.py](../src/litloop/desktop/synthesis_jobs.py) 与 [src/litloop/desktop/server.py](../src/litloop/desktop/server.py) 新增 `POST /api/citations/check-docx`；[app/src/lib/api.ts](../app/src/lib/api.ts) 与 [app/src/components/citation-checker-panel.tsx](../app/src/components/citation-checker-panel.tsx) 新增桌面端「导入 Word（`.docx`）」流程。
+  2. **PDF 图注/表注抽取与联合对比表**：新增 [src/litloop/extractors/figure_captions.py](../src/litloop/extractors/figure_captions.py)（`CaptionItem`、`extract_captions_from_pages`、`format_captions_anchored_text`、`locate_relevant_captions`），并在 [src/litloop/extractors/synthesis.py](../src/litloop/extractors/synthesis.py) `synthesize_papers()` 中自动将提取到的 `[p.N Fig./Table ...]` 锚点图注并入抽取上下文，记录 `captions_count`。
+  3. **Windows 进程终止兜底**：[src/litloop/desktop/agent_runner.py](../src/litloop/desktop/agent_runner.py) `_kill()` 为 `taskkill` 增加 `timeout=5` 异常捕获并在进程仍存活时回退 `proc.kill()`。
+- **验证**：`tests/test_citation_checker.py`、`tests/test_figure_captions.py`、`tests/test_pdf_synthesis.py`、`tests/test_synthesis_desktop.py`、`tests/test_si_parser.py`、`tests/test_agent_runner.py`、`tests/test_source_hygiene.py`、`tests/test_app_server.py` 全部通过；`app/` 下 `npm run build` 与 `npm run lint:copy` 通过；`scripts/check_release_consistency.py` 与全文件 LF 检查通过。
+
 ## 2026-12-07：完成阶段 3「分析归纳」（可溯源对比表 + SI 解析 + 单篇 PDF 问答）与两层「引用核查」
 
 - **背景**：按同日定稿的 [CHARTER.md](../CHARTER.md)「分析归纳」与「引用核查」验收标准，独立并行开发并合入多格式补充材料解析与引用核查引擎，在不依赖真机人工操作的情况下完成端到端后端、桌面端 UI 与离线自动化测试。

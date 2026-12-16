@@ -1687,6 +1687,40 @@ def create_app(token: str) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    @app.post("/api/citations/check-docx")
+    def citations_check_docx(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        import base64
+        import binascii
+        from . import synthesis_jobs
+
+        raw_b64 = str(body.get("content_base64") or "").strip()
+        if not raw_b64:
+            raise HTTPException(400, "缺少 Word 文件 Base64 内容")
+        if "," in raw_b64 and raw_b64.startswith("data:"):
+            raw_b64 = raw_b64.split(",", 1)[1]
+        try:
+            docx_bytes = base64.b64decode(raw_b64, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(400, "Word 文件 Base64 编码无效") from exc
+
+        bib_text = body.get("bib_text")
+        session_id = body.get("session_id")
+        verify_claims = body.get("verify_claims", True)
+        max_workers = int(body.get("max_workers") or 3)
+        try:
+            return synthesis_jobs.run_docx_citation_check(
+                docx_bytes,
+                filename=str(body.get("filename") or ""),
+                bib_text=str(bib_text) if bib_text is not None else None,
+                session_id=str(session_id) if session_id is not None else None,
+                verify_claims=bool(verify_claims),
+                max_workers=max_workers,
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(501, str(exc)) from exc
+
     return app
 
 
