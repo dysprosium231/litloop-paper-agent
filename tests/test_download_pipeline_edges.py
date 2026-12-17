@@ -265,3 +265,138 @@ def test_abstracts_scopus_stops_on_401_and_encodes_doi(monkeypatch):
     # Second call must not hit network
     assert scopus.get("10.1016/j.bar", 5.0) is None
     assert len(seen_urls) == 1
+
+
+def test_fast_lane_persists_identifier_doi_index_and_cache_immediately(tmp_path, monkeypatch):
+    import json
+    from litloop import cache, sources
+    from litloop.download import pipeline
+
+    custom_dir = tmp_path / "custom_out"
+    default_dir = tmp_path / "default_out"
+    cache_dir = tmp_path / "cache"
+    custom_dir.mkdir()
+    default_dir.mkdir()
+    cache_dir.mkdir()
+
+    cfg = {
+        "output_dir": str(default_dir),
+        "cache_dir": str(cache_dir),
+        "download_strategy": "fastest",
+        "oa_browser_fallback": True,
+        "oa_browser_fallback_timeout": 5,
+    }
+
+    def fake_download_url(url, out, ident, headers, proxies):
+        if ident == "10.1038/s41467-025-58240-4":
+            p = out / f"{pipeline._safe_name(ident)}"
+            p.write_bytes(b"%PDF-1.7\n" + b"a" * 12000)
+            return p
+        return None
+
+    def fake_browser_download(url, out_path, config, timeout=25):
+        out_path.write_bytes(b"%PDF-1.7\n" + b"b" * 12000)
+        return True
+
+    monkeypatch.setattr(pipeline, "_download_url", fake_download_url)
+    monkeypatch.setattr(sources, "_auto_rename", lambda *a, **kw: None)
+    monkeypatch.setattr("litloop.browser.engine.download_pdf_via_browser", fake_browser_download)
+
+    entries = [
+        pipeline.QueueEntry(identifier="10.1038/s41467-025-58240-4", oa_url="oa-direct"),
+        pipeline.QueueEntry(identifier="10.1146/annurev-matsci-081320-031236", oa_url="oa-browser"),
+    ]
+    rows = pipeline._run_fast_lane(entries, custom_dir, cfg, workers=2, progress=None)
+    assert len(rows) == 2
+    by_doi = {r["doi"]: r for r in rows}
+
+    # Both oa_url and oa_browser include identifier and are written to cache_set.
+    assert by_doi["10.1038/s41467-025-58240-4"]["source"] == "oa_url"
+    assert by_doi["10.1038/s41467-025-58240-4"]["identifier"] == "10.1038/s41467-025-58240-4"
+    assert by_doi["10.1146/annurev-matsci-081320-031236"]["source"] == "oa_browser"
+    assert by_doi["10.1146/annurev-matsci-081320-031236"]["identifier"] == "10.1146/annurev-matsci-081320-031236"
+
+    for doi in ("10.1038/s41467-025-58240-4", "10.1146/annurev-matsci-081320-031236"):
+        cached = cache.cache_get(doi, cfg)
+        assert cached is not None and cached.get("success") is True
+        assert cached.get("identifier") == doi
+        assert Path(cached["file"]).is_file()
+
+    # Both custom_dir and global default_dir .doi_index.json contain the entries.
+    for d in (custom_dir, default_dir):
+        idx = json.loads((d / ".doi_index.json").read_text(encoding="utf-8"))
+        assert "10.1038/s41467-025-58240-4" in idx
+        assert "10.1146/annurev-matsci-081320-031236" in idx
+        assert idx["10.1038/s41467-025-58240-4"]["source"] == "oa_url"
+        assert idx["10.1146/annurev-matsci-081320-031236"]["source"] == "oa_browser"
+
+
+def test_zotero_push_falls_back_to_doi_index_and_file_path(tmp_path, monkeypatch):
+    import json
+    from litloop import server as mcp_server
+
+    out_dir = tmp_path / "papers"
+    cache_dir = tmp_path / "cache"
+    out_dir.mkdir()
+    cache_dir.mkdir()
+
+    indexed_pdf = out_dir / "indexed.pdf"
+    indexed_pdf.write_bytes(b"%PDF-1.4\n" + b"x" * 1000)
+    (out_dir / ".doi_index.json").write_text(
+        json.dumps({"10.1038/s41467-025-58240-4": {"file": str(indexed_pdf), "source": "oa_url", "ts": 1}}),
+        encoding="utf-8",
+    )
+
+    explicit_pdf = tmp_path / "manual.pdf"
+    explicit_pdf.write_bytes(b"%PDF-1.4\n" + b"y" * 1000)
+
+    seen: list[tuple[str, Path | None]] = []
+
+    def fake_push(doi, pdf_path, cfg, collections=None, tags=None):
+        seen.append((doi, pdf_path))
+        return {"success": True, "doi": doi, "file": str(pdf_path)}
+
+    monkeypatch.setattr(mcp_server, "load_config", lambda: {"output_dir": str(out_dir), "cache_dir": str(cache_dir)})
+    monkeypatch.setattr("litloop.zotero.client.push_via_zotero_mcp", fake_push)
+
+    # Fallback via .doi_index.json when cache miss
+    r1 = json.loads(mcp_server.litloop_zotero_push("10.1038/s41467-025-58240-4"))
+    assert r1["success"] is True
+    assert seen[-1] == ("10.1038/s41467-025-58240-4", indexed_pdf)
+
+    # Fallback via explicit file_path when neither cache nor index has it
+    r2 = json.loads(mcp_server.litloop_zotero_push("10.1146/annurev-matsci-081320-031236", file_path=str(explicit_pdf)))
+    assert r2["success"] is True
+    assert seen[-1] == ("10.1146/annurev-matsci-081320-031236", explicit_pdf)
+
+    # Missing everywhere returns original error
+    r3 = json.loads(mcp_server.litloop_zotero_push("10.9999/not-here"))
+    assert r3["success"] is False
+    assert "Paper not found in cache" in r3["error"]
+
+
+def test_batch_download_adds_split_hint_over_four_papers(tmp_path, monkeypatch):
+    import json
+    from litloop import server as mcp_server
+
+    monkeypatch.setattr(
+        mcp_server,
+        "load_config",
+        lambda: {"output_dir": str(tmp_path), "cache_dir": str(tmp_path), "batch_default_lanes": True},
+    )
+    monkeypatch.setattr(
+        "litloop.download.pipeline.run_scihub_then_single",
+        lambda entries, out_dir, **kw: [
+            {"doi": e.identifier, "identifier": e.identifier, "success": True, "source": "oa_url"}
+            for e in entries
+        ],
+    )
+    monkeypatch.setattr("litloop.sources._write_download_results", lambda *a, **kw: None)
+
+    dois = [f"10.1000/paper{i}" for i in range(5)]
+    res = json.loads(mcp_server._batch_download_impl(dois))
+    assert "hint" in res
+    assert "≤4" in res["hint"]
+
+    res_small = json.loads(mcp_server._batch_download_impl(dois[:4]))
+    assert "hint" not in res_small

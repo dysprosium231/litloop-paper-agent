@@ -203,7 +203,7 @@ def _batch_download_impl(
             for e in dropped
         ]
         succeeded = sum(1 for r in raw if r.get("success"))
-        summary = {
+        summary: dict[str, Any] = {
             "total": len(identifiers),
             "unique": len(all_entries),
             "succeeded": succeeded,
@@ -214,6 +214,11 @@ def _batch_download_impl(
             "batch_id": batch_id or "lanes",
             "mode": "lanes",
         }
+        if len(entries) > 4:
+            summary["hint"] = (
+                f"本次共 {len(entries)} 篇；闭源浏览器通道单篇约 40–60 秒，建议单批拆分为 ≤4 篇以免触发 MCP 超时。"
+                "已完成的论文会逐篇即时写入缓存与 DOI 索引，后续重跑可秒命中 cached: true。"
+            )
         _write_download_results(raw, out_dir)
         return json.dumps(summary, ensure_ascii=False)
 
@@ -1006,25 +1011,47 @@ def litloop_zotero_push(
     identifier: str,
     collections: list[str] | None = None,
     tags: list[str] | None = None,
+    file_path: str | None = None,
 ) -> str:
-    """Push a downloaded paper and its PDF to Zotero (via zotero-mcp).
-
-    Args:
-        identifier: DOI/arXiv ID of a downloaded paper
-        collections: existing collections
-        tags: tags
-    """
-    from .identifiers import normalize_doi
+    """Push a downloaded paper PDF to Zotero via zotero-mcp (cached, indexed, or file_path)."""
+    from .identifiers import is_arxiv_identifier, normalize_doi
+    from .sources._index import _index_entry
     from .zotero.client import push_via_zotero_mcp
     config = load_config()
 
-    # Check if paper is in cache
-    cached = cache_get(identifier, config)
-    if not cached or not cached.get("success"):
-        return json.dumps({"success": False, "error": "Paper not found in cache. Download it first."})
+    doi = identifier.strip() if is_arxiv_identifier(identifier) else normalize_doi(identifier)
+    pdf_path: Path | None = None
 
-    doi = cached.get("doi", normalize_doi(identifier))
-    pdf_path = Path(cached.get("file", "")) if cached.get("file") else None
+    cached = cache_get(identifier, config) or cache_get(doi, config)
+    if cached and cached.get("success"):
+        doi = cached.get("doi") or doi
+        if cached.get("file"):
+            candidate = Path(cached["file"])
+            if candidate.is_file():
+                pdf_path = candidate
+
+    # Fallback 1: explicit file_path
+    if pdf_path is None and file_path:
+        candidate = Path(file_path)
+        if candidate.is_file():
+            pdf_path = candidate
+
+    # Fallback 2: local .doi_index.json in configured output_dir (covers legacy oa_url/oa_browser files)
+    if pdf_path is None and config.get("output_dir"):
+        idx_file = Path(config["output_dir"]) / ".doi_index.json"
+        if idx_file.exists():
+            try:
+                idx = json.loads(idx_file.read_text(encoding="utf-8"))
+                entry = _index_entry(idx.get(doi) or idx.get(identifier))
+                if entry and entry.get("file"):
+                    candidate = Path(entry["file"])
+                    if candidate.is_file():
+                        pdf_path = candidate
+            except Exception:
+                pass
+
+    if pdf_path is None:
+        return json.dumps({"success": False, "error": "Paper not found in cache. Download it first."})
 
     result = push_via_zotero_mcp(doi, pdf_path, config, collections, tags)
     return json.dumps(result, ensure_ascii=False)

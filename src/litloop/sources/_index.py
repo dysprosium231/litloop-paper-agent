@@ -7,7 +7,9 @@ re-exported by ``sources/__init__.py``.
 from __future__ import annotations
 
 import json
+import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -115,6 +117,9 @@ def _same_dir(a: Path, b: Path) -> bool:
         return str(a) == str(b)
 
 
+_DOI_INDEX_LOCK = threading.Lock()
+
+
 def _update_doi_index(
     target_dir: Path,
     doi: str,
@@ -124,7 +129,7 @@ def _update_doi_index(
     strategy: str = "",
     config: dict[str, Any] | None = None,
 ) -> None:
-    """Update the DOI→file index for dedup.
+    """Update the DOI→file index for dedup (thread-safe, atomic replace).
 
     Records carry provenance (``source``/``strategy``) and a timestamp so
     stale or channel-mismatched entries can be invalidated by TTL and by
@@ -133,23 +138,30 @@ def _update_doi_index(
     (e.g. a rename that just moves the file).
     """
     doi_index = target_dir / ".doi_index.json"
+    tmp_path = target_dir / f".doi_index.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
-        idx: dict[str, Any] = {}
-        if doi_index.exists():
-            idx = json.loads(doi_index.read_text(encoding="utf-8"))
-        existing = _index_entry(idx.get(doi)) if doi in idx else None
-        if existing:
-            source = source or existing["source"]
-            strategy = strategy or existing["strategy"]
-        idx[doi] = {
-            "file": str(file_path),
-            "source": source or "",
-            "strategy": strategy or (config or {}).get("download_strategy", "") or "",
-            "ts": time.time(),
-        }
-        doi_index.write_text(json.dumps(idx, indent=2, ensure_ascii=False), encoding="utf-8")
+        with _DOI_INDEX_LOCK:
+            target_dir.mkdir(parents=True, exist_ok=True)
+            idx: dict[str, Any] = {}
+            if doi_index.exists():
+                idx = json.loads(doi_index.read_text(encoding="utf-8"))
+            existing = _index_entry(idx.get(doi)) if doi in idx else None
+            if existing:
+                source = source or existing["source"]
+                strategy = strategy or existing["strategy"]
+            idx[doi] = {
+                "file": str(file_path),
+                "source": source or "",
+                "strategy": strategy or (config or {}).get("download_strategy", "") or "",
+                "ts": time.time(),
+            }
+            tmp_path.write_text(json.dumps(idx, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp_path, doi_index)
     except Exception:
-        pass
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _auto_rename(result: dict[str, Any], identifier: str, config: dict[str, Any], doi: str = "", target_dir: Path | None = None) -> None:

@@ -596,16 +596,8 @@ def run_scihub_then_single(
         _progress.update(phase="开放获取")
         for e in fast:
             _progress.item_stage(e.identifier, "正在下载开放获取全文")
-        from ..sources import _auto_rename, _update_doi_index
         for r in _run_fast_lane(fast, out, config, workers=min(8, len(fast)), progress=None):
             if r.get("success"):
-                # as a single download leaves it: indexed (the app sees it) and renamed
-                try:
-                    _update_doi_index(out, r["doi"], Path(r["file"]), source=r.get("source") or "",
-                                      strategy=config.get("download_strategy", ""), config=config)
-                    _auto_rename(r, r["doi"], config, doi=r["doi"], target_dir=out)
-                except Exception:
-                    pass
                 results[r["doi"]] = r
                 _progress.advance(True, current=r["doi"])
                 _progress.item_result(r["doi"], r)
@@ -1069,6 +1061,37 @@ def _fetch_si_for_results(results: list[dict[str, Any]], out: Path, config: dict
 _OA_BROWSER_LOCK = threading.Lock()
 
 
+def _persist_fast_lane_result(
+    result: dict[str, Any],
+    out: Path,
+    config: dict[str, Any],
+) -> None:
+    """Persist a successful fast-lane download to DOI index(es) and global cache immediately."""
+    if not result.get("success") or not result.get("doi"):
+        return
+    doi = str(result["doi"]).strip()
+    result.setdefault("identifier", doi)
+    try:
+        from ..cache import cache_set
+        from ..sources import _auto_rename, _same_dir, _update_doi_index
+
+        _auto_rename(result, doi, config, doi=doi, target_dir=out)
+        file_str = str(result.get("file") or "")
+        if file_str:
+            file_path = Path(file_str)
+            strategy = str(config.get("download_strategy", "") or "")
+            src = str(result.get("source") or "")
+            _update_doi_index(out, doi, file_path, source=src, strategy=strategy, config=config)
+            default_out = config.get("output_dir")
+            if default_out:
+                default_dir = Path(default_out)
+                if default_dir.exists() and not _same_dir(out, default_dir):
+                    _update_doi_index(default_dir, doi, file_path, source=src, strategy=strategy, config=config)
+        cache_set(doi, result, config)
+    except Exception as exc:
+        logger.debug("fast lane persist skipped for %s: %s", doi, exc)
+
+
 def _run_fast_lane(
     entries: list[QueueEntry],
     out: Path,
@@ -1168,7 +1191,11 @@ def _run_fast_lane(
             try:
                 r = fut.result()
             except Exception as exc:
-                r = {"success": False, "doi": entry.identifier, "error": str(exc)}
+                r = {"success": False, "doi": entry.identifier, "identifier": entry.identifier, "error": str(exc)}
+            if r.get("success"):
+                _persist_fast_lane_result(r, out, config)
+            else:
+                r.setdefault("identifier", entry.identifier)
             if progress is not None:
                 progress.advance(bool(r.get("success")), current=entry.identifier)
             results.append(r)
