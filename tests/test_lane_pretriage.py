@@ -149,7 +149,7 @@ class TestBatchDefaultLanes:
         import litloop.sources as sources_mod
         monkeypatch.setattr(
             sources_mod, "_write_download_results",
-            lambda results, out: written.append(results))
+            lambda results, out, **kw: written.append(results))
 
         ids = [f"10.1234/z{i}" for i in range(4)]
         raw = server._batch_download_impl(ids, str(tmp_path))

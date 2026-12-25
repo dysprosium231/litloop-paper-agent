@@ -598,6 +598,8 @@ def run_scihub_then_single(
             _progress.item_stage(e.identifier, "正在下载开放获取全文")
         for r in _run_fast_lane(fast, out, config, workers=min(8, len(fast)), progress=None):
             if r.get("success"):
+                # Safety net when _run_fast_lane is replaced or returns an unindexed hit.
+                _persist_fast_lane_result(r, out, config, skip_if_indexed=True)
                 results[r["doi"]] = r
                 _progress.advance(True, current=r["doi"])
                 _progress.item_result(r["doi"], r)
@@ -1065,12 +1067,23 @@ def _persist_fast_lane_result(
     result: dict[str, Any],
     out: Path,
     config: dict[str, Any],
+    *,
+    skip_if_indexed: bool = False,
 ) -> None:
     """Persist a successful fast-lane download to DOI index(es) and global cache immediately."""
     if not result.get("success") or not result.get("doi"):
         return
     doi = str(result["doi"]).strip()
     result.setdefault("identifier", doi)
+    if skip_if_indexed:
+        idx_file = out / ".doi_index.json"
+        if idx_file.exists():
+            try:
+                existing = json.loads(idx_file.read_text(encoding="utf-8"))
+                if doi in existing:
+                    return
+            except (OSError, ValueError):
+                pass
     try:
         from ..cache import cache_set
         from ..sources import _auto_rename, _same_dir, _update_doi_index

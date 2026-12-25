@@ -150,7 +150,7 @@ def test_mcp_tool_docstrings_within_200_chars_and_param_validation(monkeypatch):
                 tool_count += 1
                 raw_doc = ast.get_docstring(node, clean=False) or ""
                 assert len(raw_doc) <= 200, f"{node.name} docstring exceeds 200 chars ({len(raw_doc)})"
-    assert tool_count == 21
+    assert tool_count == 22
 
     # 2. litloop_search parameter bounds
     r_year = json.loads(server.litloop_search("sic", year_from=2025, year_to=2020))
