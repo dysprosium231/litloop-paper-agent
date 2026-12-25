@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -10,9 +11,64 @@ import requests
 
 from ..log import get_logger
 from ..network import fetch_json, polite_delay, USER_AGENT, request_timeout, proxy_dict, select_proxy_for_url
-from ..download.pdf import download_pdf, is_plausible_pdf_url, is_pdf_file, success, _response_looks_pdf
+from ..download.pdf import dedupe, download_pdf, is_plausible_pdf_url, is_pdf_file, success, _response_looks_pdf
 
 logger = get_logger()
+
+_SD_PII_RE = re.compile(
+    r"https?://(?:www\.)?sciencedirect\.com/science/article/(?:abs/)?pii/([A-Za-z0-9]+)",
+    re.I,
+)
+
+
+def _sciencedirect_pdfft(url: str) -> str | None:
+    """Derive ScienceDirect /pdfft direct PDF link from an OA article PII URL."""
+    m = _SD_PII_RE.search(url or "")
+    if not m:
+        return None
+    return f"https://www.sciencedirect.com/science/article/pii/{m.group(1)}/pdfft"
+
+
+def extract_openalex_oa_candidates(payload: dict[str, Any]) -> list[str]:
+    """Collect plausible PDF URLs from an OpenAlex OA work, including all locations and Elsevier /pdfft."""
+    oa = payload.get("open_access") or {}
+    if not oa.get("is_oa"):
+        return []
+
+    pdf_urls: list[str] = []
+    sd_urls: list[str] = []
+
+    def _consider(url: Any, *, allow_direct: bool = True) -> None:
+        if not isinstance(url, str) or not url.strip():
+            return
+        u = url.strip()
+        if allow_direct and is_plausible_pdf_url(u):
+            pdf_urls.append(u)
+        pdfft = _sciencedirect_pdfft(u)
+        if pdfft:
+            sd_urls.append(pdfft)
+
+    best = payload.get("best_oa_location")
+    if isinstance(best, dict):
+        _consider(best.get("pdf_url"))
+        _consider(best.get("landing_page_url"), allow_direct=False)
+
+    _consider(oa.get("oa_url"))
+
+    primary = payload.get("primary_location")
+    if isinstance(primary, dict):
+        _consider(primary.get("pdf_url"))
+        _consider(primary.get("landing_page_url"), allow_direct=False)
+
+    locations = payload.get("locations")
+    if isinstance(locations, list):
+        for loc in locations:
+            if not isinstance(loc, dict):
+                continue
+            _consider(loc.get("pdf_url"))
+            _consider(loc.get("landing_page_url"), allow_direct=False)
+
+    return dedupe(pdf_urls + sd_urls)
 
 
 def try_openalex_oa(doi: str, output_path: Path, config: dict[str, Any]) -> dict[str, Any] | None:
@@ -31,15 +87,9 @@ def try_openalex_oa(doi: str, output_path: Path, config: dict[str, Any]) -> dict
         payload = fetch_json(url, config)
         if not payload:
             return None
-        oa = payload.get("open_access", {})
-        if not oa.get("is_oa"):
-            return None
-        pdf_url = oa.get("oa_url") or ""
-        if not pdf_url:
-            primary = payload.get("primary_location", {})
-            if isinstance(primary, dict):
-                pdf_url = primary.get("pdf_url") or ""
-        if pdf_url and is_plausible_pdf_url(pdf_url):
+        candidates = extract_openalex_oa_candidates(payload)
+        max_candidates = int(config.get("max_openalex_oa_candidates", 5))
+        for pdf_url in candidates[:max_candidates]:
             polite_delay(config)
             result = download_pdf(pdf_url, output_path, config, "OpenAlexOA")
             if result:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,18 @@ from typing import Any
 from ..config import DEFAULT_CONFIG
 from ..network import fetch, polite_delay
 from ..download.pdf import download_pdf, is_plausible_pdf_url, dedupe, fail
+
+_SD_PII_RE = re.compile(
+    r"https?://(?:www\.)?sciencedirect\.com/science/article/(?:abs/)?pii/([A-Za-z0-9]+)",
+    re.I,
+)
+
+
+def _sciencedirect_pdfft(url: str) -> str | None:
+    m = _SD_PII_RE.search(url or "")
+    if not m:
+        return None
+    return f"https://www.sciencedirect.com/science/article/pii/{m.group(1)}/pdfft"
 
 
 def _is_placeholder_email(email: str) -> bool:
@@ -29,6 +42,16 @@ def extract_unpaywall_pdf_candidates(payload: dict[str, Any]) -> list[str]:
     """
     repo_urls: list[str] = []
     publisher_urls: list[str] = []
+    sd_pdfft_urls: list[str] = []
+    is_oa = bool(payload.get("is_oa"))
+
+    def _maybe_sd(loc: dict[str, Any]) -> None:
+        if not is_oa:
+            return
+        for field in ("url_for_pdf", "url_for_landing_page", "url"):
+            pdfft = _sciencedirect_pdfft(str(loc.get(field) or ""))
+            if pdfft and pdfft not in sd_pdfft_urls:
+                sd_pdfft_urls.append(pdfft)
 
     # best_oa_location first
     best = payload.get("best_oa_location")
@@ -39,6 +62,7 @@ def extract_unpaywall_pdf_candidates(payload: dict[str, Any]) -> list[str]:
                 publisher_urls.append(url)
             else:
                 repo_urls.append(url)
+        _maybe_sd(best)
 
     # Separate by host_type
     all_locations = payload.get("oa_locations", [])
@@ -46,6 +70,7 @@ def extract_unpaywall_pdf_candidates(payload: dict[str, Any]) -> list[str]:
         for loc in all_locations:
             if not isinstance(loc, dict):
                 continue
+            _maybe_sd(loc)
             url = loc.get("url_for_pdf") or ""
             if not is_plausible_pdf_url(url):
                 continue
@@ -57,8 +82,8 @@ def extract_unpaywall_pdf_candidates(payload: dict[str, Any]) -> list[str]:
                 if url not in repo_urls:
                     repo_urls.append(url)
 
-    # Repository URLs first (more likely free), then publisher URLs
-    return dedupe(repo_urls + publisher_urls)
+    # Repository URLs first (more likely free), then publisher URLs and derived ScienceDirect /pdfft
+    return dedupe(repo_urls + publisher_urls + sd_pdfft_urls)
 
 
 def try_unpaywall(doi: str, output_path: Path, config: dict[str, Any]) -> dict[str, Any] | None:
@@ -106,7 +131,7 @@ def try_unpaywall(doi: str, output_path: Path, config: dict[str, Any]) -> dict[s
         return None
 
     candidates = extract_unpaywall_pdf_candidates(payload)
-    for pdf_url in candidates[: int(config.get("max_unpaywall_candidates", 2))]:
+    for pdf_url in candidates[: int(config.get("max_unpaywall_candidates", 4))]:
         polite_delay(config)
         result = download_pdf(pdf_url, output_path, config, "Unpaywall")
         if result:

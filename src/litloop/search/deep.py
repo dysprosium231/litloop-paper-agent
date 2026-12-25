@@ -244,9 +244,15 @@ def _budget_ok(credits0: int) -> bool:
     return remaining is None or remaining > RESERVE_CREDITS
 
 
+def _time_exceeded(deadline: float | None, reserve_s: float = 0.0) -> bool:
+    """True when wall-clock time has reached the soft deadline minus ``reserve_s``."""
+    return deadline is not None and time.time() >= (deadline - reserve_s)
+
+
 def _cites_refs_on_topic(ref_ids: list[str], core_terms: list[str], years: list[str],
                          max_records: int = 1000, credits0: int | None = None,
                          glossary_alts: dict[str, list[str]] | None = None,
+                         deadline: float | None = None,
                          ) -> tuple[list[dict[str, Any]], set[str]]:
     """Works citing any of ``ref_ids`` whose title/abstract mentions every core term.
 
@@ -256,8 +262,8 @@ def _cites_refs_on_topic(ref_ids: list[str], core_terms: list[str], years: list[
     was a separate search and a paper matching any one was kept, which let
     27,000 drug-delivery papers without rare earths into one pool.)
     ``ref_ids`` come most important first. Returns the works and the references
-    actually asked about: once the round's credit budget is spent, the rest
-    are left for a later round.
+    actually asked about: once the round's credit budget or soft time budget is
+    spent, the rest are left for a later round.
     """
     from .. import quota
     credits0 = quota.spent("openalex") if credits0 is None else credits0
@@ -279,7 +285,7 @@ def _cites_refs_on_topic(ref_ids: list[str], core_terms: list[str], years: list[
     _step(0, len(ref_ids))
     try:
         while jobs:  # a query over the cap is split in halves; a few jobs at a time, budget permitting
-            if not _budget_ok(credits0):
+            if not _budget_ok(credits0) or _time_exceeded(deadline, reserve_s=5.0):
                 break
             wave, jobs = jobs[:WORKERS * 2], jobs[WORKERS * 2:]
             again = []
@@ -408,6 +414,114 @@ def _add(pool: dict[str, dict], rec: dict[str, Any], via: str) -> None:
             have[field] = rec[field]
     if via != "metadata" and via not in have["via"]:  # a metadata lookup is not a way of finding it
         have["via"].append(via)
+
+
+_PREPRINT_VENUE_MARKERS = (
+    "ssrn", "research square", "arxiv", "chemrxiv", "biorxiv", "medrxiv", "preprint",
+)
+
+
+def _is_preprint_record(rec: dict[str, Any]) -> bool:
+    from ..terms.text import plain
+    from .quick import _is_preprint
+    if _is_preprint(rec):
+        return True
+    if str(rec.get("type") or "").strip().lower() == "preprint":
+        return True
+    journal_norm = plain(rec.get("journal") or "")
+    return any(marker in journal_norm for marker in _PREPRINT_VENUE_MARKERS)
+
+
+def _first_author_surname(rec: dict[str, Any]) -> str:
+    from ..terms.text import STOPWORDS, ascii_dashes, plain
+    authors = rec.get("authors") or []
+    first = authors[0] if authors else ""
+    if isinstance(first, dict):
+        first = first.get("family") or first.get("name") or ""
+    tokens = re.findall(r"[a-z]+", plain(ascii_dashes(str(first))))
+    meaningful = [t for t in tokens if t not in STOPWORDS]
+    return meaningful[-1] if meaningful else (tokens[-1] if tokens else "")
+
+
+def _years_close(y1: Any, y2: Any) -> bool:
+    try:
+        if y1 is None or y2 is None or y1 == "" or y2 == "":
+            return True
+        return abs(int(y1) - int(y2)) <= 1
+    except (TypeError, ValueError):
+        return True
+
+
+def _dedupe_pool(pool: dict[str, dict[str, Any]], *, protected_keys: set[str] | None = None) -> int:
+    """Secondary deduplication by title_key + first-author surname (+ year within 1).
+
+    Prefers formal journal publications over SSRN / Research Square / arXiv / preprint
+    duplicates and folds missing metadata and ``via`` provenance into the surviving entry.
+    """
+    from ..terms.text import ascii_dashes, title_key
+    protected = protected_keys or set()
+    groups: dict[tuple[str, str], list[str]] = {}
+    for k, rec in pool.items():
+        tkey = title_key(ascii_dashes(rec.get("title") or ""))
+        surname = _first_author_surname(rec)
+        if len(tkey) < 16 or not surname:
+            continue
+        groups.setdefault((tkey, surname), []).append(k)
+
+    removed = 0
+    for keys in groups.values():
+        if len(keys) < 2:
+            continue
+        clusters: list[list[str]] = []
+        for k in keys:
+            yr = pool[k].get("year")
+            placed = False
+            for cl in clusters:
+                if any(_years_close(yr, pool[ck].get("year")) for ck in cl):
+                    cl.append(k)
+                    placed = True
+                    break
+            if not placed:
+                clusters.append([k])
+
+        for cl in clusters:
+            if len(cl) < 2:
+                continue
+
+            def _rank_key(k: str) -> tuple[int, int, int, int, int, int]:
+                rec = pool[k]
+                return (
+                    0 if _is_preprint_record(rec) else 1,
+                    1 if rec.get("doi") else 0,
+                    1 if rec.get("journal") else 0,
+                    int(rec.get("cited_by_count") or 0),
+                    1 if rec.get("abstract") else 0,
+                    1 if k in protected else 0,
+                )
+
+            winner_key = max(cl, key=_rank_key)
+            winner = pool[winner_key]
+            for loser_key in cl:
+                if loser_key == winner_key or loser_key in protected:
+                    continue
+                loser = pool.pop(loser_key, None)
+                if loser is None:
+                    continue
+                removed += 1
+                for field in ("abstract", "journal", "openalex", "refs", "year", "issn", "authors"):
+                    if not winner.get(field) and loser.get(field):
+                        winner[field] = loser[field]
+                winner["cited_by_count"] = max(
+                    int(winner.get("cited_by_count") or 0),
+                    int(loser.get("cited_by_count") or 0),
+                )
+                winner_via = winner.setdefault("via", [])
+                for v in loser.get("via") or []:
+                    if v not in winner_via:
+                        winner_via.append(v)
+                if _is_preprint_record(loser) and loser.get("doi"):
+                    winner.setdefault("preprint_doi", loser["doi"])
+    return removed
 
 
 def _score(state: dict[str, Any]) -> None:
@@ -630,7 +744,7 @@ def _save(state: dict[str, Any]) -> None:
     db.save_pool_state(state)
 
 
-def _expand(state: dict[str, Any], new_seed_keys: list[str]) -> int:
+def _expand(state: dict[str, Any], new_seed_keys: list[str], *, deadline: float | None = None) -> int:
     """Add citation-route candidates for new seeds; returns how many records were added."""
     pool = state["pool"]
     years = _year_filter(state.get("year_from"), state.get("year_to"))
@@ -650,16 +764,29 @@ def _expand(state: dict[str, Any], new_seed_keys: list[str]) -> int:
     _phase("expand", len(new_refs))
     try:
         if new_refs:
-            for rec in _by_filter("openalex", new_refs, years):
-                _add(pool, rec, "seed_reference")
-            got, asked = _cites_refs_on_topic(new_refs, state["core_terms"], years, credits0=credits0,
-                                              glossary_alts=state.get("glossary_alts"))
-            for rec in got:
-                _add(pool, rec, "cites_seed_references")
+            if _time_exceeded(deadline, reserve_s=5.0):
+                state["budget_trimmed"] = True
+            else:
+                for rec in _by_filter("openalex", new_refs, years):
+                    _add(pool, rec, "seed_reference")
+                if _time_exceeded(deadline, reserve_s=5.0):
+                    state["budget_trimmed"] = True
+                else:
+                    got, asked = _cites_refs_on_topic(
+                        new_refs, state["core_terms"], years, credits0=credits0,
+                        glossary_alts=state.get("glossary_alts"), deadline=deadline,
+                    )
+                    for rec in got:
+                        _add(pool, rec, "cites_seed_references")
+                    if len(asked) < len(new_refs) and _time_exceeded(deadline, reserve_s=5.0):
+                        state["budget_trimmed"] = True
         seed_ids = [s["openalex"] for s in seeds if s.get("openalex")]
         if seed_ids and _budget_ok(credits0):
-            for rec in _citing(seed_ids, years):
-                _add(pool, rec, "cites_seed")
+            if _time_exceeded(deadline, reserve_s=5.0):
+                state["budget_trimmed"] = True
+            else:
+                for rec in _citing(seed_ids, years):
+                    _add(pool, rec, "cites_seed")
     except BaseException as exc:
         partial = getattr(exc, "_partial_expand", None)
         if partial:
@@ -701,13 +828,15 @@ def _core_term_notes(core_terms: list[str]) -> list[str]:
 def start(question: str, queries: list[str], seeds: list[str], core_terms: list[str], *,
           criteria: list[str] | None = None, must_find: list[str] | None = None,
           year_from: int | None = None, year_to: int | None = None,
-          batch_size: int = 20, cap: int = 200) -> dict[str, Any]:
+          batch_size: int = 20, cap: int = 200,
+          time_budget_s: float = 90.0) -> dict[str, Any]:
     """Build the pool and return the first batch to screen."""
     if not queries:
         raise ValueError("give 4-8 English queries")
     if not seeds:
         raise ValueError("give 1-3 seed DOIs (papers the user already knows are on topic)")
     t0 = time.time()
+    deadline = (t0 + float(time_budget_s)) if (time_budget_s and float(time_budget_s) > 0) else None
     from .. import __version__
     session = screening.save(question, [], criteria=criteria, query=" | ".join(queries), mode="deep",
                              search_params={"core_terms": core_terms, "seeds": seeds,
@@ -716,7 +845,7 @@ def start(question: str, queries: list[str], seeds: list[str], core_terms: list[
     _run.progress = store.Progress(session, "start")
     try:
         return _start(session, t0, question, queries, seeds, core_terms, must_find, year_from, year_to,
-                      batch_size, cap)
+                      batch_size, cap, deadline=deadline)
     except BaseException as exc:
         _run.progress.finish("failed", error=str(exc) or type(exc).__name__)
         raise
@@ -726,11 +855,12 @@ def start(question: str, queries: list[str], seeds: list[str], core_terms: list[
 
 def _start(session: str, t0: float, question: str, queries: list[str], seeds: list[str],
            core_terms: list[str], must_find: list[str] | None, year_from: int | None, year_to: int | None,
-           batch_size: int, cap: int) -> dict[str, Any]:
+           batch_size: int, cap: int, *, deadline: float | None = None) -> dict[str, Any]:
     query_variants, glossary_alts, glossary_used = _glossary_expansions(queries, core_terms)
     all_queries = list(dict.fromkeys(queries + [v for q in queries for v in query_variants.get(q, [])]))
     years = _year_filter(year_from, year_to)
     pool: dict[str, dict] = {}
+    budget_trimmed = False
     seed_recs = _by_filter("doi", [canonical_doi(s) for s in seeds])
     for rec in seed_recs:
         _add(pool, rec, "seed")
@@ -739,10 +869,12 @@ def _start(session: str, t0: float, question: str, queries: list[str], seeds: li
     # See docs/DECISIONS.md; keep it for experiments until the scorer can tell the hits apart.
     exact_terms = _exact_terms(queries, core_terms) if load_config().get("deep_exact_queries") else []
     _phase("keywords", len(all_queries) + len(exact_terms))
-    if exact_terms:
+    if exact_terms and not _time_exceeded(deadline, reserve_s=10.0):
         for term, rows in _exact_candidates(exact_terms, year_from, year_to).items():
             for rec in rows:
                 _add(pool, rec, f"exact: {term}")
+    elif exact_terms:
+        budget_trimmed = True
     for q, rows in _keyword_candidates(all_queries, year_from, year_to).items():
         for r in rows:
             _add(pool, {"openalex": None, "doi": canonical_doi(r.get("doi")) or None,
@@ -752,21 +884,40 @@ def _start(session: str, t0: float, question: str, queries: list[str], seeds: li
                         "refs": None}, f"query: {q}")
     # Keyword hits come without reference lists; fetch them so coupling can count.
     missing = [k for k, r in pool.items() if r.get("refs") is None and r.get("doi")]
-    for rec in _by_filter("doi", missing):
-        _add(pool, rec, "metadata")
+    if deadline is None:
+        for rec in _by_filter("doi", missing):
+            _add(pool, rec, "metadata")
+    else:
+        for chunk in _chunks(missing):
+            if _time_exceeded(deadline, reserve_s=10.0):
+                budget_trimmed = True
+                break
+            for rec in _by_filter("doi", chunk):
+                _add(pool, rec, "metadata")
+    seed_keys = [_key(r) for r in seed_recs]
     state = {"session": session, "question": question, "queries": queries, "core_terms": core_terms,
-             "orig_seeds": [_key(r) for r in seed_recs],
+             "orig_seeds": seed_keys,
              "year_from": year_from, "year_to": year_to, "batch_size": batch_size, "cap": cap,
              "must_find": [canonical_doi(d) for d in (must_find or [])], "seeds": [], "seed_refs": [],
              "queried_refs": [], "served": [], "rounds": [], "pool": pool,
              "query_variants": query_variants, "glossary_alts": glossary_alts, "glossary_used": glossary_used}
     _save(state)
-    _expand(state, [_key(r) for r in seed_recs])
+    if _time_exceeded(deadline, reserve_s=8.0):
+        budget_trimmed = True
+        state["budget_trimmed"] = True
+        for k in seed_keys:
+            if k not in state["seeds"]:
+                state["seeds"].append(k)
+    else:
+        _expand(state, seed_keys, deadline=deadline)
+    _dedupe_pool(state["pool"], protected_keys=set(state["seeds"]) | set(seed_keys))
     _score(state)
     state["rounds"].append({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "event": "start",
                             "pool": len(pool), "seconds": round(time.time() - t0, 1)})
     _save(state)
-    out = _next_batch(state)
+    out = _next_batch(state, deadline=deadline)
+    if budget_trimmed or state.get("budget_trimmed"):
+        out["budget_trimmed"] = True
     notes = _core_term_notes(core_terms)
     if notes:
         out["core_term_notes"] = notes
@@ -865,6 +1016,9 @@ def _next_round(session: str, force: bool = False) -> dict[str, Any]:
             if not filling.done():
                 _phase("abstracts", len(todo))
             found = filling.result()
+    if added:
+        served_keys = {k for b in state.get("served") or [] for k in b}
+        _dedupe_pool(state["pool"], protected_keys=set(state["seeds"]) | served_keys)
     if added or found or not state.get("rounds"):
         _score(state)
     t1 = time.time()
@@ -886,11 +1040,32 @@ def _next_round(session: str, force: bool = False) -> dict[str, Any]:
     return out
 
 
+_RELEVANCE_ALIASES: dict[str, str] = {
+    "high": "高",
+    "medium": "中",
+    "med": "中",
+    "low": "低",
+    "irrelevant": "不相关",
+    "none": "不相关",
+    "not_relevant": "不相关",
+    "not relevant": "不相关",
+}
+
+
+def _normalize_relevance(raw: Any) -> str:
+    val = str(raw or "").strip()
+    if val in screening.RELEVANCE:
+        return val
+    return _RELEVANCE_ALIASES.get(val.lower(), val)
+
+
 def rate(session: str, ratings: list[dict[str, Any]]) -> dict[str, Any]:
     """Save the agent's ratings for the latest batch by number: [{"n": 3, "relevance": "高", "reason": "..."}].
 
     Title, DOI, year and journal come from the batch, so the agent writes only
-    its judgement. Nothing is saved if any number or relevance is invalid.
+    its judgement. Accepts Chinese labels (高/中/低/不相关) and case-insensitive
+    English aliases (high/medium/med/low/irrelevant/none/not_relevant). Nothing
+    is saved if any number or relevance is invalid.
     """
     state = _load(session)
     batch = state.get("last_batch") or []
@@ -902,7 +1077,7 @@ def rate(session: str, ratings: list[dict[str, Any]]) -> dict[str, Any]:
             n = int(r.get("n"))
         except (TypeError, ValueError):
             n = 0
-        rel = str(r.get("relevance") or "").strip()
+        rel = _normalize_relevance(r.get("relevance"))
         if not 1 <= n <= len(batch) or rel not in screening.RELEVANCE:
             bad.append(r)
             continue
@@ -910,8 +1085,11 @@ def rate(session: str, ratings: list[dict[str, Any]]) -> dict[str, Any]:
         items.append({**{f: b.get(f) for f in _BATCH_FIELDS},
                       "relevance": rel, "reason": str(r.get("reason") or rel), "abstract_zh": r.get("abstract_zh")})
     if bad:
-        raise ValueError(f"nothing saved: invalid entries {bad[:3]}; n is 1-{len(batch)}, "
-                         f"relevance one of {'/'.join(screening.RELEVANCE)}")
+        raise ValueError(
+            f"nothing saved: invalid entries {bad[:3]}; n is 1-{len(batch)}, "
+            f"relevance one of {'/'.join(screening.RELEVANCE)} "
+            "(or English aliases: high/medium/med/low/irrelevant/none/not_relevant)"
+        )
     saved = screening.save("", items, session=session, mode="deep")
     done = {int(r["n"]) for r in ratings}
     out = {"session": session, "saved": len(items), "total": saved["total"], "by_relevance": saved["by_relevance"],
@@ -1152,7 +1330,7 @@ def _write_summary(state: dict[str, Any], rated: dict[str, str], stop: dict[str,
 
 
 def _next_batch(state: dict[str, Any], rated: dict[str, str] | None = None, force: bool = False,
-                prefilled: bool = False) -> dict[str, Any]:
+                prefilled: bool = False, *, deadline: float | None = None) -> dict[str, Any]:
     from .abstracts import clean_abstract, fill_abstracts
     from .quick import _add_journal_rank, _flag_retractions
     rated = rated if rated is not None else _ratings(state)
@@ -1160,8 +1338,11 @@ def _next_batch(state: dict[str, Any], rated: dict[str, str] | None = None, forc
     _log_stop(state, rated, stop)
     go_on = force or not stop["stop_suggested"]
     if go_on:
-        if not prefilled and _prefill_abstracts(state, rated):
-            _score(state)
+        if not prefilled:
+            if _time_exceeded(deadline, reserve_s=3.0):
+                state["budget_trimmed"] = True
+            elif _prefill_abstracts(state, rated):
+                _score(state)
         _phase("rank")
         state["ranked_by"] = _rerank(state, rated)
     served_before = {k for b in state["served"] for k in b}

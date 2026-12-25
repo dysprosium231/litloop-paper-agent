@@ -86,6 +86,25 @@ def _reconstruct_abstract(inverted_index: dict | None) -> str:
     return " ".join(w for _, w in word_positions)
 
 
+_SLASH_COMPOUND_RE = re.compile(
+    r'(?<!["\w/:.])(?=[A-Za-z0-9/]*[A-Za-z])[A-Za-z0-9]+(?:/[A-Za-z0-9]+)+(?!["\w/:.])'
+)
+
+
+def protect_slash_compounds(query: str) -> str:
+    """Wrap unquoted A/B material/chemical compounds (e.g. SiC/Al, Ti/Al, SiCp/Al) in double quotes.
+
+    Leaves already-quoted spans, URLs (http://...), DOIs (10.xxxx/...), and pure numeric
+    ratios untouched so OpenAlex does not split composite material tokens.
+    """
+    if not query or "/" not in query:
+        return query
+    parts = re.split(r'("[^"]*")', query)
+    for i in range(0, len(parts), 2):
+        parts[i] = _SLASH_COMPOUND_RE.sub(lambda m: f'"{m.group(0)}"', parts[i])
+    return "".join(parts)
+
+
 def _search_openalex(
     query: str, limit: int = 10,
     year_from: int | None = None, year_to: int | None = None,
@@ -104,7 +123,8 @@ def _search_openalex(
             # Title + abstract only: `search=` also matches full text and, with
             # no API key, answers 429 ("Anonymous search is temporarily
             # rate-limited") often enough that a fresh install searches nothing.
-            filters.append("title_and_abstract.search:" + query.replace(",", " "))
+            q_safe = protect_slash_compounds(query.replace(",", " "))
+            filters.append("title_and_abstract.search:" + q_safe)
         if year_from or year_to:
             y_from = year_from or 1900
             y_to = year_to or (time.localtime().tm_year + 1)

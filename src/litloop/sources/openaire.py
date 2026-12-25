@@ -20,6 +20,20 @@ from ..download.pdf import download_pdf
 logger = get_logger()
 
 _WEBRESOURCE_RE = re.compile(r"<webresource>\s*<url>([^<]+)</url>", re.I)
+_PROBE_TIMEOUT_CAP = 5.0
+
+
+def _probe_timeout(config: dict[str, Any] | None) -> float:
+    """Tight metadata probe timeout (<= 5s) so slow OA aggregators never stall a paper."""
+    cfg = config or {}
+    raw = cfg.get("oa_probe_timeout", cfg.get("read_timeout", _PROBE_TIMEOUT_CAP))
+    try:
+        val = float(raw) if raw is not None else _PROBE_TIMEOUT_CAP
+    except (TypeError, ValueError):
+        val = _PROBE_TIMEOUT_CAP
+    if val <= 0:
+        val = _PROBE_TIMEOUT_CAP
+    return min(_PROBE_TIMEOUT_CAP, val)
 
 
 def extract_openaire_fulltext_urls(payload: Any) -> list[str]:
@@ -65,6 +79,7 @@ def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[st
     # XML is the proven shape: webresource URLs nest under results. The
     # format=json variant does not expose url keys in a walkable way.
     candidates: list[str] = []
+    probe_t = _probe_timeout(config)
     xml_url = f"https://api.openaire.eu/search/publications?doi={quote(doi, safe='')}"
     try:
         import requests
@@ -77,7 +92,7 @@ def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[st
                 xml_url,
                 headers={"User-Agent": USER_AGENT},
                 proxies=proxy_dict(select_proxy_for_url(xml_url, config or {})),
-                timeout=20,
+                timeout=probe_t,
             )
             if r.status_code == 200:
                 candidates = _extract_from_xml(r.text)
@@ -86,9 +101,15 @@ def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[st
 
     if not candidates:
         # Fallback: the format=json response (structure varies) — walk it.
+        cfg = config or {}
+        probe_cfg = {
+            **cfg,
+            "connect_timeout": min(int(cfg.get("connect_timeout", 3) or 3), 3),
+            "read_timeout": max(1, int(probe_t)),
+        }
         payload = fetch_json(
             f"{xml_url}&format=json",
-            config,
+            probe_cfg,
         )
         if payload:
             candidates = extract_openaire_fulltext_urls(payload)

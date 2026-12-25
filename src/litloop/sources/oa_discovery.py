@@ -17,6 +17,21 @@ from ..network import polite_delay, USER_AGENT, request_timeout, proxy_dict, sel
 logger = get_logger()
 from ..download.pdf import download_pdf, is_plausible_pdf_url
 
+_PROBE_TIMEOUT_CAP = 5.0
+
+
+def _probe_timeout(config: dict[str, Any] | None) -> float:
+    """Tight metadata probe timeout (<= 5s) for OpenAIRE / DOAJ discovery calls."""
+    cfg = config or {}
+    raw = cfg.get("oa_probe_timeout", cfg.get("read_timeout", _PROBE_TIMEOUT_CAP))
+    try:
+        val = float(raw) if raw is not None else _PROBE_TIMEOUT_CAP
+    except (TypeError, ValueError):
+        val = _PROBE_TIMEOUT_CAP
+    if val <= 0:
+        val = _PROBE_TIMEOUT_CAP
+    return min(_PROBE_TIMEOUT_CAP, val)
+
 
 def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[str, Any] | None:
     """Try OpenAIRE API for OA PDF.
@@ -32,7 +47,7 @@ def try_openaire(doi: str, output_path: Path, config: dict[str, Any]) -> dict[st
         try:
             s.trust_env = False
             s.headers.update({"User-Agent": USER_AGENT})
-            resp = s.get(url, timeout=request_timeout(config),
+            resp = s.get(url, timeout=_probe_timeout(config),
                          proxies=proxy_dict(select_proxy_for_url(url, config)))
         finally:
             close_fn = getattr(s, "close", None)
@@ -113,7 +128,7 @@ def try_doaj(doi: str, output_path: Path, config: dict[str, Any]) -> dict[str, A
         try:
             s.trust_env = False
             s.headers.update({"User-Agent": USER_AGENT})
-            resp = s.get(url, timeout=request_timeout(config),
+            resp = s.get(url, timeout=_probe_timeout(config),
                          proxies=proxy_dict(select_proxy_for_url(url, config)))
         finally:
             close_fn = getattr(s, "close", None)
