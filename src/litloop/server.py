@@ -171,6 +171,7 @@ def _batch_download_impl(
                 pass
 
     cfg = load_config()
+    auth_warning = _check_webvpn_auth_warning(cfg, use_vpnsci=use_vpnsci)
     use_lanes = (
         (lanes if lanes is not None else bool(cfg.get("batch_default_lanes", True)))
         # Short lists take run_scihub_then_single below (one paper included, so
@@ -216,10 +217,12 @@ def _batch_download_impl(
         }
         if len(entries) > 4:
             summary["hint"] = (
-                f"本次共 {len(entries)} 篇；闭源浏览器通道单篇约 40–60 秒，建议单批拆分为 ≤4 篇以免触发 MCP 超时。"
+                f"本次共 {len(entries)} 篇；闭源浏览器通道单篇约 40–60 秒，建议传 async_mode=true 配合 litloop_batch_status 查询进度，或拆分为 ≤4 篇以免触发 MCP 超时。"
                 "已完成的论文会逐篇即时写入缓存与 DOI 索引，后续重跑可秒命中 cached: true。"
             )
-        _write_download_results(raw, out_dir)
+        if auth_warning:
+            summary["auth_warning"] = auth_warning
+        _write_download_results(raw, out_dir, batch_id=batch_id or "lanes")
         return json.dumps(summary, ensure_ascii=False)
 
     result = batch_download(
@@ -228,6 +231,8 @@ def _batch_download_impl(
         batch_id=batch_id, resume=resume,
         progress_callback=_progress_report,
     )
+    if auth_warning:
+        result["auth_warning"] = auth_warning
 
     # Add agent hint if any paywall failures detected
     failed_results = [r for r in result.get("results", []) if not r.get("success")]
@@ -252,6 +257,52 @@ def _without_attempts(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{k: v for k, v in r.items() if k != "attempts"} if isinstance(r, dict) else r for r in results]
 
 
+def _check_webvpn_auth_warning(cfg: dict[str, Any], *, use_vpnsci: bool = False) -> str | None:
+    """Warn early when WebVPN is requested/enabled but local cookie session is invalid."""
+    if not (use_vpnsci or cfg.get("vpnsci_enabled")):
+        return None
+    try:
+        from .sources.vpnsci import _validate_session, vpnsci_cookie_path
+        cookie_path = vpnsci_cookie_path(cfg)
+        if not cookie_path.exists() or not _validate_session(cfg):
+            return "WebVPN 会话未登录或已失效，请先调用 litloop_login(kind='webvpn') 刷新登录态，否则机构下载可能超时或失败。"
+    except Exception:
+        return None
+    return None
+
+
+_COMPACT_DROP_FIELDS = frozenset({
+    "raw", "referenced_works", "concepts", "mesh_terms", "authors_full", "attempts",
+})
+
+
+def _trim_paper_list(
+    items: list[dict[str, Any]],
+    *,
+    compact: bool = False,
+    abstract_chars: int | None = None,
+) -> list[dict[str, Any]]:
+    """Trim abstract length and verbose metadata fields to avoid client output truncation."""
+    if not compact and abstract_chars is None:
+        return items
+    limit = abstract_chars if abstract_chars is not None else (300 if compact else None)
+    if limit is not None:
+        limit = max(0, int(limit))
+    trimmed: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            trimmed.append(item)
+            continue
+        row = {k: v for k, v in item.items() if k not in _COMPACT_DROP_FIELDS} if compact else dict(item)
+        if limit is not None:
+            for field in ("abstract", "abstract_zh"):
+                val = row.get(field)
+                if isinstance(val, str) and len(val) > limit:
+                    row[field] = "" if limit == 0 else (val[:limit].rstrip() + "…")
+        trimmed.append(row)
+    return trimmed
+
+
 @mcp_app.tool()
 def litloop_search(
     query: str = "",
@@ -267,8 +318,10 @@ def litloop_search(
     max_jcr_quartile: int | None = None,
     exclude_warning: bool = False,
     exclude_retracted: bool = False,
+    compact: bool = False,
+    abstract_chars: int | None = None,
 ) -> str:
-    """Search papers by English keywords/author; sort=cited|date; journal filters (max_cas_zone / max_cas_sub_zone / max_jcr_quartile) are off unless set. out_file queues."""
+    """Search papers by English keywords/author; sort=cited|date; journal filters optional; compact/abstract_chars trim output; out_file queues."""
     if year_from is not None and year_to is not None and year_from > year_to:
         return json.dumps({"error": f"year_from ({year_from}) cannot be greater than year_to ({year_to})"}, ensure_ascii=False)
     for field_name, val in (("max_cas_zone", max_cas_zone), ("max_cas_sub_zone", max_cas_sub_zone), ("max_jcr_quartile", max_jcr_quartile)):
@@ -295,6 +348,7 @@ def litloop_search(
     )
     filtered = {k: v for k, v in stats.items() if v}
     extra = {**({"filtered": filtered} if filtered else {}), **({"glossary": expansions} if expansions else {})}
+    out_results = _trim_paper_list(results, compact=compact, abstract_chars=abstract_chars)
     if out_file and results:
         from .download.pipeline import QueueEntry, predict_channel, write_queue
 
@@ -309,11 +363,11 @@ def litloop_search(
         ]
         path = write_queue(qe, out_file)
         return _with_update_notice(json.dumps(
-            {"results": results, "queue_file": str(path), "queued": len(qe),
+            {"results": out_results, "queue_file": str(path), "queued": len(qe),
              **extra},
             ensure_ascii=False,
         ))
-    return _with_update_notice(json.dumps({"results": results, **extra}, ensure_ascii=False))
+    return _with_update_notice(json.dumps({"results": out_results, **extra}, ensure_ascii=False))
 
 
 def _with_update_notice(out: str) -> str:
@@ -456,8 +510,11 @@ def litloop_deep_search(
     batch_size: int = 20,
     session: str | None = None,
     ratings: list[dict] | None = None,
+    compact: bool = False,
+    abstract_chars: int | None = None,
+    time_budget_s: float = 90.0,
 ) -> str:
-    """Deep search: start (question, 4-8 queries, seed DOIs and/or a Zotero seed_collection, core_terms), rate (ratings=[{n, relevance, reason}]), next, status."""
+    """Deep search: start (question, 4-8 queries, seeds/seed_collection required, core_terms), rate (高/中/低/不相关 or high/medium/low/irrelevant), next, status; compact trims."""
     from .search import deep as deep_search
     try:
         if action == "start":
@@ -474,7 +531,8 @@ def litloop_deep_search(
                 from_zotero = {"path": got["path"], "seeds": len(got["dois"]), "without_doi": got["without_doi"]}
             out = deep_search.start(question, queries or [], seeds or [], core_terms or [],
                                     criteria=criteria, must_find=must_find, year_from=year_from,
-                                    year_to=year_to, batch_size=max(5, min(batch_size, 60)))
+                                    year_to=year_to, batch_size=max(5, min(batch_size, 60)),
+                                    time_budget_s=time_budget_s)
             if from_zotero:
                 out["seed_collection"] = from_zotero
         elif action in ("next", "status", "rate"):
@@ -486,6 +544,10 @@ def litloop_deep_search(
                 out = deep_search.next_batch(session) if action == "next" else deep_search.status(session)
         else:
             return json.dumps({"error": f"unknown action {action!r}; use start|rate|next|status"})
+        if isinstance(out, dict) and (compact or abstract_chars is not None):
+            for list_key in ("batch", "unrated"):
+                if isinstance(out.get(list_key), list):
+                    out[list_key] = _trim_paper_list(out[list_key], compact=compact, abstract_chars=abstract_chars)
         return json.dumps(out, ensure_ascii=False)
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
         return json.dumps({"error": str(exc)}, ensure_ascii=False)
@@ -1739,8 +1801,38 @@ def litloop_batch_download(
     resume: bool = True,
     resolve_titles: bool = True,
     lanes: bool | None = None,
+    async_mode: bool = False,
 ) -> str:
-    """Batch download: identifiers OR file (txt/csv/xlsx/BibTeX/APA); auto DOI resolution; resumable batch_id; >=3 items default to lane scheduling (fast->grey->institutional); lanes=false for racing."""
+    """Batch download (identifiers or file); >=3 items use lanes (lanes=false races); async_mode=true returns batch_id for litloop_batch_status."""
+    if async_mode:
+        if file or not identifiers:
+            return json.dumps({"error": "async_mode=true currently requires identifiers[]"}, ensure_ascii=False)
+        from .download import mcp_batches
+        cfg = load_config()
+        out_dir = output_dir or cfg.get("output_dir") or str(Path.cwd())
+        bid = batch_id or mcp_batches.make_batch_id()
+        auth_warning = _check_webvpn_auth_warning(cfg, use_vpnsci=use_vpnsci)
+
+        def _runner(on_item_done: Any) -> dict[str, Any]:
+            raw_json = _batch_download_impl(
+                identifiers=identifiers, output_dir=out_dir, scihub_enabled=scihub_enabled,
+                use_tor=use_tor, use_vpnsci=use_vpnsci, batch_id=bid, resume=resume,
+                lanes=lanes,
+            )
+            data = json.loads(raw_json)
+            if isinstance(data, dict):
+                return data
+            return {"results": []}
+
+        started = mcp_batches.start_async_batch(
+            bid,
+            list(identifiers),
+            output_dir=out_dir,
+            runner_fn=_runner,
+            auth_warning=auth_warning,
+        )
+        return _with_update_notice(json.dumps(started, ensure_ascii=False))
+
     if file:
         suffix = Path(file).suffix.lower()
         if suffix == ".bib":
@@ -1756,6 +1848,13 @@ def litloop_batch_download(
         use_tor=use_tor, use_vpnsci=use_vpnsci, batch_id=batch_id, resume=resume,
         lanes=lanes,
     ))
+
+
+@mcp_app.tool()
+def litloop_batch_status(batch_id: str = "") -> str:
+    """Check async MCP batch download status and per-paper progress by batch_id (empty lists recent batches)."""
+    from .download import mcp_batches
+    return json.dumps(mcp_batches.get_batch_status(batch_id), ensure_ascii=False)
 
 
 @mcp_app.tool()

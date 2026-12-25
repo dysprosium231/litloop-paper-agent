@@ -14,6 +14,7 @@ from litloop.server import (
 
 EXPECTED = {
     "litloop_batch_download",
+    "litloop_batch_status",
     "litloop_cache_clear",
     "litloop_cancel",
     "litloop_channel_status",
@@ -40,7 +41,7 @@ EXPECTED = {
 def test_tool_surface_matches_expected():
     tools = asyncio.run(mcp_app.list_tools())
     assert {t.name for t in tools} == EXPECTED
-    assert len(tools) == 21
+    assert len(tools) == 22
 
 
 def test_tool_descriptions_are_diet_sized():

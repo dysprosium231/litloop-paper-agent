@@ -20,16 +20,17 @@ description: >
 
 ## 概述
 
-litloop 是一个 MCP 服务器，提供 **21 个高层工具**，覆盖学术论文的搜索、下载（开放获取 / 灰色源 / 机构渠道）、发现与队列准备、引文导出和诊断排障。下载引擎支持 13+ 数据源并行竞速、100+ 中国高校 WebVPN。
+litloop 是一个 MCP 服务器，提供 **22 个高层工具**，覆盖学术论文的搜索、下载（开放获取 / 灰色源 / 机构渠道）、发现与队列准备、引文导出和诊断排障。下载引擎支持 13+ 数据源并行竞速、100+ 中国高校 WebVPN。
 
-## MCP 工具参考（21 个）
+## MCP 工具参考（22 个）
 
 ### 下载
 
 | 工具 | 功能 | 关键参数 |
 |------|------|----------|
 | `litloop_download` | 单篇下载（OA/灰色源/机构级联） | `identifier`（必需）、`strategy`（可覆盖全局策略）、`markdown`/`bibtex`/`download_si`（可选） |
-| `litloop_batch_download` | 批量下载 | `identifiers`（必需）、`scihub_enabled`、`batch_id`（断点续传）、`resume`（默认 true） |
+| `litloop_batch_download` | 批量下载 | `identifiers`（必需）、`scihub_enabled`、`batch_id`（断点续传）、`resume`（默认 true）、`async_mode`（设 `true` 异步启动并返回 `batch_id`） |
+| `litloop_batch_status` | 查询异步批量下载进度 | `batch_id`（省略则列出最近任务） |
 | `litloop_cache_clear` | 清理下载缓存 | `identifier`（可选，省略清全部） |
 
 **identifier 格式**：DOI（`10.1038/nature12373`）、DOI URL、arXiv ID（`2301.00001`）。

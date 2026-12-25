@@ -67,6 +67,8 @@
 13. [x] **`v1.18.4` 双安装包与发布功能真机验收**（2026-11-23 已在 GitHub Actions `windows-latest` 干净 Windows 虚拟机完成，见 DECISIONS）：Defender 扫描通过；MSI 中文蓝色品牌向导与 NSIS 向导 GUI 截图已归档核验；MSI 装入 `D:\LitLoopCustom` 10.1s、`1.18.3 -> 1.18.4` 覆盖升级 23.3s（ARP 只剩 1 份 `1.18.4`）、嵌入式 Python `smoke_app.py` 与 `diagnostics.write_bundle()` 正常、开着 `litloop-app.exe` 卸载 17.2s 自动关进程且保留 `~/.litloop`；NSIS 15.9s 安装并注册 `HKCR\litloop` 深度链接，静默卸载（`/SD IDNO`）保留 `~/.litloop`。还剩：在界面点一次「可选组件 → 版面分析」安装与点击 `litloop://` 唤起窗口的交互可随日常使用顺带看一眼。
 14. [x] **OpenAlex 无 Key 的首次引导**（2026-11-23 已实测，见 DECISIONS）：空配置下检测 0.6s 显示黄色提示「无法连接 OpenAlex：这个网络出口的匿名额度已经用完。填一个免费 Key 就能用，或换个网络再试」；填 Key 后 2.6s 变绿显示「可用，今日剩余 9535 / 10000 积分」。
 15. [x] **内置 Agent（后端 B）真 Key 实测**（2026-11-23 已用 `deepseek-v4-pro` + `deepseek-v4.1-flash` 实测通过并顺手修复 3 项连接/配置问题，见 DECISIONS）：`test_model` 工具调用（3.8s / 10.2s）、`POST /api/searches/plan` 检索方案生成（6.85s）、快速查找（116.25s，24 篇评分）与深度检索首批（208.14s，30 篇评分）均跑通。
+16. [ ] **阶段 3「分析归纳」与「引用核查」桌面端真机实测**（2026-12-07 / 2026-12-16 已合入，见 DECISIONS）：自定义 JSON Schema 抽取、SI（`.xlsx`/`.docx`/`.pdf`）与 PDF 图注/表注联合抽取、点单元格高亮原 PDF 页码、对话栏 `read_paper_pdf` 单篇原文问答、以及 Markdown / LaTeX / BibTeX / Word `.docx` 两层引用核查（含绑定当前会话本地 PDF）。
+17. [ ] **MCP 22 工具与 42 篇高压反馈项回归**（2026-12-20 / 2026-12-25 已合入，见 DECISIONS）：`litloop_batch_download(async_mode=true)` + `litloop_batch_status` 异步轮询、`download_results.json` 增量合并与 `in_progress` 委托、WebVPN 失效启动前预警（`auth_warning`）、浏览器槽位 210s 看门狗自动回收、Elsevier Gold OA（JMRT / Materials & Design）`/pdfft` 直链命中率、历史 OA PDF 经 `.doi_index.json` / `file_path` 推 Zotero、`SiC/Al` 斜杠复合词检索精度、英文 `relevance` 映射、`time_budget_s=90` 限流早停与 `compact`/`abstract_chars` 输出裁剪。
 
 ## 待办池
 

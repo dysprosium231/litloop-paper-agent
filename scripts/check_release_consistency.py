@@ -11,7 +11,7 @@ Asserts that the version is identical across:
 - app/src-tauri/tauri.conf.json (the installer's file name and version)
 - server.json (the MCP registry entry, when present)
 
-and that the MCP tool surface is still 21 tools and the skill no longer
+and that the MCP tool surface is still 22 tools and the skill no longer
 references retired tool names. Exit code 1 with a diff report on any mismatch.
 
 Usage (from the repo root):
@@ -57,7 +57,7 @@ RETIRED_TOOLS = (
     "litloop_ezproxy_status",
 )
 
-EXPECTED_TOOL_COUNT = 21
+EXPECTED_TOOL_COUNT = 22
 
 
 def _read_version_sources() -> list[tuple[str, str]]:

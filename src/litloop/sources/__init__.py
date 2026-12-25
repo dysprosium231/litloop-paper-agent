@@ -622,6 +622,16 @@ def _run_tiers_parallel(
 # timeout while the server is still racing sources) used to start a second,
 # parallel browser task for the same paper — the "infinite popup" experience.
 _INFLIGHT_LOCK = threading.Lock()
+_INFLIGHT_STARTED: dict[str, float] = {}
+
+
+def _single_download_watchdog_s(config: dict[str, Any] | None = None) -> float:
+    raw = (config or {}).get("single_download_watchdog_s", 210.0)
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return 210.0
+    return val if val > 0 else 0.0
 # The papers in flight are the DownloadAttempts registered in sources.attempt.
 
 class _RecentSet:
@@ -835,22 +845,66 @@ def download(
             return fail(key, "DOI is not registered at doi.org", error_type="doi_not_found",
                         action="check the DOI for typos")
     gen = getattr(_DL_TLS, "gen", None)
+    try:
+        wd_cfg = load_config()
+    except Exception:
+        wd_cfg = {}
+    watchdog_s = _single_download_watchdog_s(wd_cfg)
+    reclaim_since: float | None = None
     with _INFLIGHT_LOCK:
         if _attempt.get(key) is not None:
-            log.info(f"   Single-flight: download already in progress for {key}")
-            return fail(
-                key,
-                reason="download already in progress for this identifier",
-                error_type="in_progress",
-                action="wait for the in-flight attempt to finish (it is still "
-                       "racing sources); retry in a minute only if it failed",
-            )
+            started_at = _INFLIGHT_STARTED.get(key)
+            elapsed = (time.perf_counter() - started_at) if started_at is not None else 0.0
+            if watchdog_s > 0 and started_at is not None and elapsed >= watchdog_s:
+                log.warning(f"   Watchdog: reclaiming stale in-flight slot for {key} ({elapsed:.1f}s >= {watchdog_s:.0f}s)")
+                _attempt.end(key)
+                _SETTLED.add(key)
+                _INFLIGHT_STARTED.pop(key, None)
+                reclaim_since = started_at
+            else:
+                log.info(f"   Single-flight: download already in progress for {key} ({elapsed:.1f}s)")
+                res = fail(
+                    key,
+                    reason="download already in progress for this identifier",
+                    error_type="in_progress",
+                    action="wait for the in-flight attempt to finish (it is still "
+                           "racing sources); retry in a minute only if it failed",
+                )
+                res["delegated_to_active_task"] = True
+                res["active_elapsed_s"] = round(elapsed, 1)
+                return res
         if key in _SKIPPED:  # the user skipped it while it was queued
             _SKIPPED.discard(key)  # used up: a later retry of the paper runs
             return fail(key, "skipped by user", error_type="skipped", action="none")
         _attempt.begin(key, gen if gen is not None else _CANCEL_GEN[0])
         _SETTLED.discard(key)
-    t0 = time.perf_counter()  # same clock as browser_backend._remember
+        t0 = time.perf_counter()  # same clock as browser_backend._remember
+        _INFLIGHT_STARTED[key] = t0
+    if reclaim_since is not None:
+        try:
+            from ..browser.backend import close_browsers_since
+            close_browsers_since(reclaim_since, owner=key)
+        except Exception as exc:
+            log.info(f"   Watchdog: browser cleanup skipped: {exc}")
+
+    def _on_watchdog() -> None:
+        with _INFLIGHT_LOCK:
+            if _INFLIGHT_STARTED.get(key) != t0:
+                return
+            _SETTLED.add(key)
+        log.warning(f"   Watchdog: single download for {key} exceeded {watchdog_s:.0f}s; closing its browser(s)")
+        try:
+            from ..browser.backend import close_browsers_since
+            close_browsers_since(t0, owner=key)
+        except Exception as exc:
+            log.debug("Watchdog browser cleanup skipped for %s: %s", key, exc)
+
+    watchdog_timer: threading.Timer | None = None
+    if watchdog_s > 0:
+        watchdog_timer = threading.Timer(watchdog_s, _on_watchdog)
+        watchdog_timer.daemon = True
+        watchdog_timer.start()
+
     prev_key = getattr(_DL_TLS, "key", None)
     _DL_TLS.key = key
     prev_gen = getattr(_DL_TLS, "gen", None)
@@ -894,9 +948,13 @@ def download(
             pass
         if prev_gen is None:
             _DL_TLS.gen = None
+        if watchdog_timer is not None:
+            watchdog_timer.cancel()
         with _INFLIGHT_LOCK:
             _attempt.end(key)
             _SETTLED.add(key)
+            if _INFLIGHT_STARTED.get(key) == t0:
+                _INFLIGHT_STARTED.pop(key, None)
         # Racing returns on the first success but waived sources keep their
         # browser windows open. Close what this download launched (its own
         # browsers only, so a concurrent download keeps its windows).

@@ -1,5 +1,16 @@
 # 决定与实验记录
 
+## 2026-12-25：完成第 2 轮并行修复（42 篇实测 8 项痛点，新增第 22 个 MCP 工具 `litloop_batch_status`）
+
+- **背景**：基于 2026-12-20 42 篇 SiC/Al 文献真实高压测试反馈（`litloop_issues_log.md`），通过双 Agent Worktree（`main` + `collab/work` @ `a7e1a75`）并行修复全部 8 项问题。
+- **改动**：
+  1. **#1 异步批量下载 + 第 22 个 MCP 工具**：新增 [src/litloop/download/mcp_batches.py](../src/litloop/download/mcp_batches.py)（状态持久化于 `<DATA_DIR>/mcp_batches/<batch_id>.json`）；[src/litloop/server.py](../src/litloop/server.py) 中 `litloop_batch_download` 支持 `async_mode=True`，新增 `litloop_batch_status(batch_id)`；同步更新 [scripts/check_release_consistency.py](../scripts/check_release_consistency.py)、[tests/test_mcp_surface.py](../tests/test_mcp_surface.py)、[skills-src/reference.md](../skills-src/reference.md) 及生成产物、[docs/LAYOUT.md](LAYOUT.md) 与 [docs/APP_DATA.md](APP_DATA.md)。
+  2. **#2 按批存档、增量合并与 `in_progress` 优化**：[src/litloop/sources/_batch.py](../src/litloop/sources/_batch.py) `_write_download_results` 新增线程锁、原子写入 `download_results_<batch_id>.json` 并按 DOI 增量合并至 `download_results.json`（保留既有 `success=True`）；[src/litloop/sources/__init__.py](../src/litloop/sources/__init__.py) 为 `in_progress` 附加 `delegated_to_active_task: true` 与 `active_elapsed_s`。
+  3. **#3 看门狗回收 + WebVPN 失效预警 + 短超时**：`sources.download()` 增加默认 `210s` 单篇看门狗自动关闭挂起浏览器并回收超时槽位；`server.py` 启动前检测 `session_valid=False` 并附带 `auth_warning`；合入 `collab/work` @ `a7e1a75` 将 [openaire.py](../src/litloop/sources/openaire.py) 与 [oa_discovery.py](../src/litloop/sources/oa_discovery.py) 探测超时收紧至 ≤5s。
+  4. **#4 Elsevier Gold OA 高速直链**（合入 `a7e1a75`）：[openalex.py](../src/litloop/sources/openalex.py) 与 [unpaywall.py](../src/litloop/sources/unpaywall.py) 扩展遍历全部 OA `locations` / `oa_locations` 并推导 ScienceDirect PII `/pdfft` 直链。
+  5. **#5–#8 检索枚举、去重、时间预算与输出裁剪**（合入 `a7e1a75` + 主线接线）：[deep.py](../src/litloop/search/deep.py) `rate()` 兼容英文相关度映射、`start()` 增加 `time_budget_s=90.0` 软时间预算守卫（`server.py` 已透传）、排序前按 `title_key` + 第一作者 + 年份差 ≤1 做跨预印本二次去重；[quick.py](../src/litloop/search/quick.py) 自动保护 `SiC/Al` 等未加引号斜杠复合词；`litloop_search` / `litloop_deep_search` 新增 `compact` / `abstract_chars` 并完善 `litloop_deep_search` 描述（≤200 字符）。
+- **验证**：`scripts/check_release_consistency.py` 通过（22 MCP tools, skills clean），全部联合回归单测与 UTF-8 + LF 检查通过。
+
 ## 2026-12-20：修复快车道批量下载即时落盘 DOI 索引/缓存与 `litloop_zotero_push` 兜底查找
 
 - **背景**：通过 `oa_url` / `oa_browser` 等快车道批量下载完成的 PDF 此前缺少 `identifier` 且未逐篇写入 `cache_set`，导致随后调用 `litloop_zotero_push` 报 `Paper not found in cache. Download it first.`；同时 `run_scihub_then_single` 在整批快车道结束后才写 `.doi_index.json`（且早于 `_auto_rename`）。

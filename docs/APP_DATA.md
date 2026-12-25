@@ -213,3 +213,9 @@ app 和 Agent 共用，由 `terms/glossary.py` 经 `store` 读写（2026-10-25 �
 
 - `schema_def`：本次抽取使用的字段定义（`[{key, label, unit, description}]`，默认 6 列模板或用户自定义 JSON Schema）。
 - `columns`、`rows`、`failures`、`stats`：按行保存抽取字段 `cells`、每个数据列的逐字摘录与溯源核验 `provenance[col] = {value, quote, coord, pages, verified}`，以及失败隔离记录。
+
+### MCP 异步批量下载 `<litloop home>/mcp_batches/<batch_id>.json`
+
+由 `download/mcp_batches.py` 经 `store.write_json` 加锁写入（含 `schema: store.SCHEMA`），用于 `litloop_batch_download(async_mode=true)` 与 `litloop_batch_status(batch_id)` 跨调用查询后台进度：
+
+- `batch_id`、`state`（`running` / `done` / `failed`）、`output_dir`、`total`、`done`、`succeeded`、`failed`、`pending`、`in_progress`、`results`（已移除 `attempts`）、`failed_dois`、`auth_warning`、`started_at`、`updated_at`、`finished_at`、`error`。

@@ -10,7 +10,7 @@ from litloop.sources import oa_discovery, openaire, openalex, unpaywall
 _SD_HOST = "www." + "sciencedirect.com"
 _SD_PREFIX = "https://" + _SD_HOST + "/science/article"
 _REPO_PDF = "https://" + "repo.local/files/paper.pdf"
-_EPMC_PDF = "https://" + "epmc.local/articles/PMC12345?pdf=render"
+_EPMC_PDF = "https://" + "epmc.local/articles/PMC12345.pdf"
 
 
 class _DummyResp:

@@ -7,6 +7,8 @@ re-exports all symbols defined here so callers, tests, and monkeypatches remain 
 from __future__ import annotations
 
 import json
+import os
+import re
 import sys
 import threading
 import time
@@ -132,36 +134,101 @@ def _school_routes_each(failed_dois, output_dir, config, batch_id, results_map, 
         _pkg()._save_progress(batch_id, doi, result)
 
 
+_RESULTS_LOCK = threading.Lock()
+
+
+def _result_key(entry: dict[str, Any]) -> str:
+    return str(entry.get("doi") or entry.get("identifier") or "").strip().lower()
+
+
+def _entry_from_result(r: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "identifier": r.get("identifier") or r.get("doi") or "",
+        "doi": r.get("doi") or "",
+        "success": bool(r.get("success")),
+        "source": r.get("source") or "",
+        "file": r.get("file") or "",
+        "cached": bool(r.get("cached")),
+        "preprint_fallback": r.get("preprint_fallback") or "",
+        "error_type": r.get("error_type") or "",
+        "reason": r.get("reason") or r.get("error") or "",
+    }
+
+
+def _atomic_write_json(target: Path, payload: dict[str, Any]) -> None:
+    tmp = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(target)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def _write_download_results(results: list[dict[str, Any]], output_dir: str | Path | None, **extra: Any) -> None:
-    """Persist batch outcomes as download_results.json for scansci-find reconcile."""
+    """Persist per-batch archive and incrementally merge outcomes into download_results.json."""
     try:
         out = Path(output_dir) if output_dir else Path(_pkg().load_config().get("output_dir", "."))
         out.mkdir(parents=True, exist_ok=True)
+        new_entries = [_entry_from_result(r) for r in results if r]
+        batch_id = str(extra.get("batch_id") or "").strip()
         report: dict[str, Any] = {
             "service": "litloop",
-            "total": len(results),
-            "succeeded": sum(1 for r in results if r and r.get("success")),
-            "entries": [
-                {
-                    "identifier": r.get("identifier") or r.get("doi") or "",
-                    "doi": r.get("doi") or "",
-                    "success": bool(r.get("success")),
-                    "source": r.get("source") or "",
-                    "file": r.get("file") or "",
-                    "cached": bool(r.get("cached")),
-                    "preprint_fallback": r.get("preprint_fallback") or "",
-                    "error_type": r.get("error_type") or "",
-                    "reason": r.get("reason") or r.get("error") or "",
-                }
-                for r in results
-                if r
-            ],
+            "total": len(new_entries),
+            "succeeded": sum(1 for e in new_entries if e.get("success")),
+            "entries": new_entries,
         }
         report.update(extra)
-        target = out / "download_results.json"
-        tmp = out / "download_results.json.tmp"
-        tmp.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(target)
+
+        with _RESULTS_LOCK:
+            if batch_id:
+                safe_bid = re.sub(r"[^\w.-]+", "_", batch_id).strip("._") or "batch"
+                _atomic_write_json(out / f"download_results_{safe_bid}.json", report)
+
+            target = out / "download_results.json"
+            merged: dict[str, dict[str, Any]] = {}
+            order: list[str] = []
+            if target.exists():
+                try:
+                    prev = json.loads(target.read_text(encoding="utf-8"))
+                    for e in prev.get("entries") or []:
+                        if not isinstance(e, dict):
+                            continue
+                        k = _result_key(e)
+                        if not k:
+                            continue
+                        if k not in merged:
+                            order.append(k)
+                        merged[k] = e
+                except (OSError, ValueError):
+                    pass
+
+            for e in new_entries:
+                k = _result_key(e)
+                if not k:
+                    continue
+                if k not in merged:
+                    order.append(k)
+                    merged[k] = e
+                else:
+                    # Preserve an earlier success if a later overlapping batch only failed / hit in_progress.
+                    if merged[k].get("success") and not e.get("success"):
+                        continue
+                    merged[k] = e
+
+            merged_entries = [merged[k] for k in order]
+            agg: dict[str, Any] = {
+                "service": "litloop",
+                "total": len(merged_entries),
+                "succeeded": sum(1 for e in merged_entries if e.get("success")),
+                "entries": merged_entries,
+            }
+            if batch_id:
+                agg["last_batch_id"] = batch_id
+            _atomic_write_json(target, agg)
     except Exception:
         pass
 
