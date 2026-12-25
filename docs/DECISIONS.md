@@ -1,5 +1,14 @@
 # 决定与实验记录
 
+## 2026-12-20：修复快车道批量下载即时落盘 DOI 索引/缓存与 `litloop_zotero_push` 兜底查找
+
+- **背景**：通过 `oa_url` / `oa_browser` 等快车道批量下载完成的 PDF 此前缺少 `identifier` 且未逐篇写入 `cache_set`，导致随后调用 `litloop_zotero_push` 报 `Paper not found in cache. Download it first.`；同时 `run_scihub_then_single` 在整批快车道结束后才写 `.doi_index.json`（且早于 `_auto_rename`）。
+- **改动**（合入 `collab/work` @ `9bb107f`）：
+  1. [src/litloop/sources/_index.py](../src/litloop/sources/_index.py)：`_update_doi_index` 增加 `_DOI_INDEX_LOCK` 线程锁，并改为临时文件 + `os.replace` 原子替换。
+  2. [src/litloop/download/pipeline.py](../src/litloop/download/pipeline.py)：新增 `_persist_fast_lane_result()`，在 `_run_fast_lane` 的 `as_completed` 循环中每成功一篇立刻补齐 `identifier`、执行 `_auto_rename`、更新目标目录及默认全局 `output_dir` 的 `.doi_index.json`，并写入 `cache_set`；移除 `run_scihub_then_single` 末尾重复逻辑。
+  3. [src/litloop/server.py](../src/litloop/server.py)：`litloop_zotero_push` 新增可选 `file_path` 参数，查找顺序改为 `cache_get` → 显式 `file_path` → 全局 `output_dir/.doi_index.json`（docstring 保持 ≤200 字符）；`_batch_download_impl` 在 `len(entries) > 4` 时返回 `hint` 建议拆分以免触发 MCP 超时。
+- **验证**：`tests/test_download_pipeline_edges.py`、`tests/test_doi_index.py`、`tests/test_zotero.py`、`tests/test_mcp_surface.py`、`tests/test_source_hygiene.py` 共 `47 passed`（11.88s）；`scripts/check_release_consistency.py` 与 LF 检查均通过。
+
 ## 2026-12-16：阶段 3 剩余能力收口（Word `.docx` 引用核查 + PDF 图注/表注联合抽取 + `agent_runner` 终止兜底）
 
 - **背景**：通过双 Agent Git Worktree 协同模式（`main` + `collab/work` @ `799f308`）并行完成阶段 3 剩余后端与桌面端收口，并消除 Windows 下 `agent_runner` 空闲超时终止偶发卡死。
