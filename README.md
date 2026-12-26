@@ -7,14 +7,14 @@
 
   <a href="https://pypi.org/project/litloop/"><img alt="PyPI" src="https://img.shields.io/pypi/v/litloop?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-0F766E?style=flat-square" /></a>
-  <a href="https://modelcontextprotocol.io"><img alt="MCP" src="https://img.shields.io/badge/MCP-21%20tools-111827?style=flat-square" /></a>
+  <a href="https://modelcontextprotocol.io"><img alt="MCP" src="https://img.shields.io/badge/MCP-22%20tools-111827?style=flat-square" /></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/status-in%20development-F59E0B?style=flat-square" />
 
   [Website](https://litloop.net/en/) · [Download](https://litloop.net/en/download/) · [Docs](https://litloop.net/en/docs/getting-started/) · [Screenshots](#screenshots) · [Why](#why-litloop) · [One full run](#one-full-run) · [The four screens](#the-four-screens) · [Deep search](#deep-search-how-it-gets-the-whole-topic) · [Downloading](#downloading-how-it-gets-the-pdf) · [Install](#install-and-run) · [Optional: external agents & MCP](#optional-using-with-external-agents--mcp) · [Status](#project-status) · [Changelog](CHANGELOG.md)
 </div>
 
-> **Still in development.** LitLoop is a **standalone desktop literature tool**: search → screening → download → Zotero works end to end inside the app and has been checked against real topics and a small test set. Its built-in agent supports Anthropic / OpenAI-compatible APIs with per-task models, and Windows installers are provided. Optional MCP (21 tools) and CLI integration are also kept for external agents such as Claude Code, WorkBuddy, DeepSeek Harness and Codex. Systematic-review support stops at flow counts and export; analysis and synthesis are not built yet. See [Project status](#project-status).
+> **Still in development.** LitLoop is a **standalone desktop literature tool**: search → screening → download → Zotero → analysis & synthesis (provenance comparison matrix, SI & figure captions, PDF Q&A) and two-layer citation verification (incl. Word `.docx`) all live inside the app. Its built-in agent supports Anthropic / OpenAI-compatible APIs with per-task models, and Windows installers ship with auto-update. Optional MCP (22 tools, including async batch polling) and CLI integration remain available for Claude Code, WorkBuddy, DeepSeek Harness and Codex. See [Project status](#project-status).
 >
 > LitLoop is an independent derivative of [Rimagination/scansci-pdf](https://github.com/Rimagination/scansci-pdf) (Apache-2.0), maintained by [dysprosium231](https://github.com/dysprosium231); it is not affiliated with the original author. Most of the download and institutional-access machinery comes from that project; LitLoop's changes are listed in [NOTICE](NOTICE).
 
@@ -222,7 +222,7 @@ Every configuration key is in [docs/CONFIG.md](docs/CONFIG.md).
 
 ## Optional: using with external agents & MCP
 
-For users who already rely on external AI coding assistants, LitLoop keeps a full MCP server (21 tools) and CLI. After one-click sync in Settings → Agent (or manual setup) into Claude Code, WorkBuddy, DeepSeek Harness or Codex, the whole flow can also run from a single sentence:
+For users who already rely on external AI coding assistants, LitLoop keeps a full MCP server (22 tools, including async batch download & `litloop_batch_status`) and CLI. After one-click sync in Settings → Agent (or manual setup) into Claude Code, WorkBuddy, DeepSeek Harness or Codex, the whole flow can also run from a single sentence:
 
 ```text
 Find papers from the last five years on urban heat islands and green-space cooling, CAS zone 2 or better, no retractions
@@ -266,7 +266,7 @@ The full MCP tool list, manual MCP configuration (Claude Desktop, Cursor, Cline 
 
 ## Project status
 
-November 2026: in development, used by the maintainer, feedback welcome. Every change runs the full test suite on Linux, Windows and macOS across Python 3.11–3.13.
+December 2026: in development, used by the maintainer, feedback welcome. Every change runs the full test suite on Linux, Windows and macOS across Python 3.11–3.13.
 
 ### Working today
 
@@ -274,12 +274,13 @@ Run end to end on a real topic (precursor-derived SiBCN ceramics for insulation 
 
 | Step | State |
 |---|---|
-| Search | OpenAlex (Crossref when there is no key, Semantic Scholar when a key is set); searches glossary variants — abbreviations, full names, British/American spellings, element symbols — at once; filters off-topic and junk records; folds preprints into the published version; completes and cleans abstracts; flags retractions and expressions of concern; sorts by citations or date; caches quick-search hits for 7 days |
-| Screening | The AI scores each paper and explains why, you choose, with batch actions, in-list filters, and multi-step undo; records stay in SQLite and become a download queue |
-| Deep search | Multiple query variants plus co-citation build the pool, batch screening, re-ranking from your scores, high-relevance papers snowball, search plan preview/editing, and resume after interruption |
-| Download | Open access, publisher sites, campus routes in turn; WebVPN, CARSI, EZProxy; DOI in the file name, one paper per file; preprints are marked `_preprint` |
-| Zotero | Local writing, a few seconds per paper; checks for empty attachments |
-| Desktop app | Screening, downloads, Zotero, settings and quota, built-in agent (with per-task models), watched searches, and diagnostic bundle export all work; published on PyPI (`litloop`) and shipped as Windows NSIS (~96 MiB) and MSI (~121 MiB) installers with embedded Python; auto-update and code signing are still missing |
+| Search | OpenAlex (Crossref when there is no key, Semantic Scholar when a key is set); protects slash compounds (`SiC/Al`); searches glossary variants at once; filters off-topic and junk records; folds preprints into the published version; completes and cleans abstracts; flags retractions and expressions of concern; sorts by citations or date; caches quick-search hits for 7 days |
+| Screening | The AI scores each paper and explains why, you choose, with batch actions, in-list filters, multi-step undo, blind review packs & Cohen's κ arbitration; records stay in SQLite and become a download queue |
+| Deep search | Multiple query variants plus co-citation build the pool, cross-preprint dedupe, batch screening (Chinese or English relevance aliases), re-ranking from your scores, `time_budget_s` soft guard, search plan preview/editing, and resume after interruption |
+| Download | Open access (incl. Gold OA `/pdfft` derivation), publisher sites, campus routes in turn; WebVPN, CARSI, EZProxy; DOI in the file name, one paper per file; preprints are marked `_preprint`; async MCP batch downloads with `litloop_batch_status`, incremental `download_results.json` merge, WebVPN expiry warning & 210s browser watchdog |
+| Zotero | Local writing (plus one-click isolated `zotero-mcp` install), a few seconds per paper; checks for empty attachments; cache / `file_path` / `.doi_index.json` fallback push |
+| Analysis & Citation Check | Custom JSON Schema comparison matrix with cell-level verbatim provenance, SI (`.xlsx`/`.docx`/`.pdf`/`.csv`/`.tsv`) & PDF figure/table caption extraction, click-cell PDF page highlighting, single-paper `read_paper_pdf` Q&A, and two-layer Citation Checker (Markdown / LaTeX / BibTeX / Word `.docx`) |
+| Desktop app | Screening, downloads, Zotero, Analysis & Synthesis, watched searches (with one-click merge & score), academic route benchmark, persistent rotated logs, Tauri v2 auto-update, built-in agent (`Ctrl+L` floating chat + confirmation cards), and diagnostic bundle export; published on PyPI (`litloop`) and shipped as Windows NSIS (~96 MiB) and MSI (~121 MiB) installers |
 
 ### Known limits
 
@@ -293,12 +294,11 @@ Run end to end on a real topic (precursor-derived SiBCN ceramics for insulation 
 
 In planned order; progress is tracked in [TODO.md](TODO.md).
 
-1. **Desktop app & built-in agent primary path**: streamline standalone onboarding (switch the default backend to the built-in agent, move model setup into the first-run guide, add provider presets, show token/cost estimates, add session-level natural-language steering, speed up scoring with concurrent mini-batches, and benchmark model quality on the test set); add auto-update and installer signing.
-2. **Systematic-review support**: flow counts (identified, deduplicated, included, excluded, with reasons), Markdown export, and resuming an interrupted deep search are done; fuller review reporting and checks remain.
-3. **Watched searches**: saving a query, checking when the app opens, notifying, and listing the new papers with a one-click "add to downloads" are done; feeding those papers straight into a screening session is not.
-4. **Analysis and synthesis**: PDF to Markdown exists; extracting findings from full text, building comparison tables and drafting a review are next.
-5. **Chinese literature**: CNKI and Wanfang.
-6. **Publishing the quartile plugin**: the data is licensed, so it must be opened up to user-supplied data first.
+1. **Live `v1.19.0` verification & release**: complete final real-environment checks across the updated onboarding, Stage 3 synthesis/citation checker, and 22-tool MCP async batch pipeline, then sign/publish `v1.19.0` and verify in-app auto-update.
+2. **Quality & benchmarking**: benchmark built-in scoring models on the test sets and calibrate deep-search stopping rules as more data accumulates.
+3. **Optional domain extraction**: evaluate isolated `ChemDataExtractor2` integration for chemistry/materials entities if needed.
+4. **Chinese literature**: CNKI and Wanfang.
+5. **Publishing the quartile plugin**: the data is licensed, so it must be opened up to user-supplied data first.
 
 ## Credits
 

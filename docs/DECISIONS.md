@@ -1,5 +1,14 @@
 # 决定与实验记录
 
+## 2026-12-26：完成 `v1.19.0` 发版前全部离线文档、官网与桌面端边界单测收口
+
+- **背景**：按 `TODO.md` 在统一真机实测前先收口所有离线工作，通过双 Agent Worktree（`main` + `collab/work` @ `c180318`）并行完成。
+- **改动**：
+  1. **仓库文档与 MCP 目录元数据对齐**：更新 [README.md](../README.md)、[README.zh-CN.md](../README.zh-CN.md)、[docs/AGENT.md](AGENT.md)、[docs/DIRECTORIES.md](DIRECTORIES.md) 与 [server.json](../server.json) 至 **22 个 MCP 工具**、异步批量与阶段 3「分析归纳 / 引用核查」；在 [CHANGELOG.md](../CHANGELOG.md) 顶部起草 `v1.19.0` 变更日志；在 `docs/DIRECTORIES.md` 追加 **90 秒演示 GIF 分镜脚本**。
+  2. **`litloop.net` 官网与双语文档同步**（合入 `collab/work` @ `c180318`）：更新 `DownloadView.astro`、`HomeView.astro` 及中英文 `external-agents-mcp.md`、`search-and-screening.md`。
+  3. **桌面端边界单测补齐与小修复**：合入 `c180318` 新增 [tests/test_desktop_round3_edges.py](../tests/test_desktop_round3_edges.py)（11 条全离线用例，覆盖 `settings.py`、`translate.py`、`download_jobs.py`）；顺手修复 [src/litloop/desktop/download_jobs.py](../src/litloop/desktop/download_jobs.py) `retry_failed()` 连续重试标题叠加 `（重试）（重试）` 的细节。
+- **验证**：`tests/test_desktop_round3_edges.py` 及相关桌面/卫生测试全部通过；`website/` 构建与 `scripts/check_release_consistency.py` 通过；全文件 UTF-8 + LF 检查通过。
+
 ## 2026-12-25：完成第 2 轮并行修复（42 篇实测 8 项痛点，新增第 22 个 MCP 工具 `litloop_batch_status`）
 
 - **背景**：基于 2026-12-20 42 篇 SiC/Al 文献真实高压测试反馈（`litloop_issues_log.md`），通过双 Agent Worktree（`main` + `collab/work` @ `a7e1a75`）并行修复全部 8 项问题。

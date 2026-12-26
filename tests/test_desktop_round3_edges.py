@@ -12,7 +12,7 @@ import pytest
 import requests
 
 from litloop import config, server, store
-from litloop.agent import client as agent_client
+from litloop.agents import client as agent_client
 from litloop.desktop import download_jobs, settings as app_settings, translate
 from litloop.download import progress as progress_reporter
 from litloop.search import screening
@@ -191,7 +191,7 @@ def test_translate_builtin_strips_thinking_and_rejects_unconfigured(monkeypatch:
             {"translation_provider": "builtin", "builtin_agent_model": ""},
         )
 
-    def fake_chat(messages, tools=None, *, config=None, model=None, timeout=90, reasoning_effort="off"):
+    def fake_chat(messages, tools=None, **kw):
         return {"text": "<think>internal reasoning</think>\n这是清洗后的中文摘要。", "tool_calls": []}
 
     monkeypatch.setattr(agent_client, "chat", fake_chat)

@@ -259,7 +259,8 @@ def retry_failed(job: str) -> dict[str, Any]:
     ]
     if not failed_papers:
         raise ValueError("这个任务里没有下载失败的文献")
-    title = f"{data.get('title') or job}（重试）"
+    base_title = str(data.get("title") or job)
+    title = base_title if base_title.endswith("（重试）") else f"{base_title}（重试）"
     return start(
         failed_papers,
         title,

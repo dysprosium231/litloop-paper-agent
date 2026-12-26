@@ -103,7 +103,7 @@
   - [ ] 发布下一版签名安装包并实测一次端到端自动更新升级。
 
 ### 测试
-- [~] 补测试空洞（评审 14）：已补 `schools`、`resolver`、`session_broker`、PDF 归属校验、`publisher_pdf_router`、`session_store`、`publisher_access`；2026-11-05 又补 `bib_import`、`bibtex_crossref`、`http_utils`、`europepmc`、`oa_discovery`、`models`、`pdf_extractor`、`profile_health`、`remote_assist`、`camofox_api`、`cloakbrowser_compat`、`cli/commands` 的辅助函数、`extractors` 的 HTML 路由（7 家出版商 + 兜底 + 大小写不敏感，11 个）与通用适配器 `publisher_adapters/generic.py`（标题/摘要/正文/图注/参考文献/作者的回退顺序，14 个）。顺手修了四个真 bug（citekey 撞键、`to_text` 多空行、PDF 段落分隔被拼掉、远程协助页面 500）。还剩 `desktop/` 的一些分支。
+- [x] 补测试空洞（评审 14）：已补 `schools`、`resolver`、`session_broker`、PDF 归属校验、`publisher_pdf_router`、`session_store`、`publisher_access`、`bib_import`、`bibtex_crossref`、`http_utils`、`europepmc`、`oa_discovery`、`models`、`pdf_extractor`、`profile_health`、`remote_assist`、`camofox_api`、`cloakbrowser_compat`、`cli/commands`、`extractors` HTML 路由与 `publisher_adapters/generic.py`；2026-12-26 补齐 `tests/test_desktop_round3_edges.py`（11 条覆盖 `settings.py`、`translate.py`、`download_jobs.py` 边界分支）。
 
 ### 分析归纳与引用核查
 - [x] **后端抽取协议升级（2026-12-07）**：[src/litloop/extractors/synthesis.py](src/litloop/extractors/synthesis.py) 支持抽取前自定义 JSON Schema（保留 6 列材料/化学默认模板）、单元格级原文逐字摘录（`quote`）与精确坐标（页码/SI 单元格）及逐字核验（`verify_quote_in_pages` / `verify_quote_in_si_chunks`）。
@@ -130,10 +130,10 @@
 **现在卡在用户这边的两件事**：① Smithery / Glama / mcp.so / PulseMCP 账号（提交目录用）；② 录屏用的真机运行（90 秒 GIF，或由我起草分镜你来录）。
 
 ### 1. 能被搜到
-- [ ] 90 秒演示 GIF 放 README 顶部（一句话 → 30 篇 → 下载 → Zotero），替换现在 4 张静态截图的位置（另：GitHub 社交预览图待补）。
+- [ ] 90 秒演示 GIF 放 README 顶部（分镜脚本已于 2026-12-26 写入 [docs/DIRECTORIES.md](docs/DIRECTORIES.md)，待真机录屏；另：GitHub 社交预览图待补）。
 
 ### 2. MCP 生态（当下最大的杠杆）
-- [ ] 提交到 Smithery、Glama、mcp.so、PulseMCP、awesome-mcp-servers（素材见 [docs/DIRECTORIES.md](docs/DIRECTORIES.md)，定位一句话：「Search, screen, download, and file papers into Zotero — 21 tools」）。
+- [ ] 提交到 Smithery、Glama、mcp.so、PulseMCP、awesome-mcp-servers（素材见 [docs/DIRECTORIES.md](docs/DIRECTORIES.md)，定位一句话：「Search, screen, download, synthesize, verify citations, and file papers into Zotero — 22 MCP tools」）。
 
 ### 3. 中文社区种草（决定早期用户量）
 - [ ] 小红书：「一句话查全一个课题」录屏 + 前后对比，标题打痛点（读不完 300 篇摘要）。

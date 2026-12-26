@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.dysprosium231/litloop",
-  "description": "Academic literature agent: search, screen, download PDFs, file into Zotero.",
+  "description": "Academic literature workbench: search, screen, download PDFs, synthesize with provenance, verify citations, and file into Zotero (22 tools).",
   "title": "LitLoop",
-  "websiteUrl": "https://github.com/dysprosium231/litloop-paper-agent",
+  "websiteUrl": "https://litloop.net/",
   "repository": {
     "url": "https://github.com/dysprosium231/litloop-paper-agent",
     "source": "github"

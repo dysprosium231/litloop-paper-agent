@@ -1,5 +1,23 @@
 # 更新日志
 
+## [Unreleased]（v1.19.0 预备）
+
+### 新增功能
+
+- **阶段 3「分析归纳」与交互式溯源查看器**：新增桌面端「分析归纳」页，支持自定义 JSON Schema 对比表抽取、单元格级逐字引文溯源（点击单元格在右侧抽屉高亮原 PDF 页码）、Markdown / CSV / JSON 导出，以及对话栏只读工具 `read_paper_pdf` 单篇原文页定位问答。
+- **补充材料（SI）与 PDF 图注 / 表注联合抽取**：新增 `extractors/si_parser.py`（`.xlsx` / `.docx` / `.pdf` / `.csv` / `.tsv` 坐标锚点解析与自动发现）与 `extractors/figure_captions.py`（中英文图注 / 表注抽取），自动并入对比表抽取上下文。
+- **两层「引用核查」（Citation Checker，含 Word `.docx` 导入）**：新增 `citations/checker.py` 与桌面端「引用核查」面板，支持 Markdown / LaTeX / BibTeX / `.docx` 手稿导入，第 1 层校验 Crossref/OpenAlex 题录真伪与元数据偏差，第 2 层绑定当前会话 PDF 审查论断支撑度并做逐字摘录校验。
+- **第 22 个 MCP 工具 `litloop_batch_status` 与异步批量下载**：`litloop_batch_download` 支持 `async_mode=true` 后台执行并持久化进度至 `mcp_batches/<batch_id>.json`，配合 `litloop_batch_status(batch_id)` 轮询彻底规避 MCP 3 分钟同步超时。
+- **Tauri v2 应用内自动更新与持久化轮转日志**：接入 `tauri-plugin-updater` / `tauri-plugin-process` 与 Ed25519 签名公钥；日志支持 5 MB × 5 轮转与凭据脱敏，诊断包自动包含持久化日志。
+- **学术站点分流测速与一键隔离安装 `zotero-mcp`**：网络设置与首次引导内置 15 站直连/代理测速与 `host_proxy_hosts` 动态推荐；接入 `truststore` 信任操作系统根证书；支持在「可选组件 / Zotero」一键隔离安装 `zotero-mcp`。
+- **定期追踪并回评分与系统综述双人盲评仲裁**：追踪检查抓到的新文献支持一键并回原筛选会话并评分；历史页支持复现存档、导出盲评包、导入双人对比计算 Cohen's κ 与分歧仲裁。
+
+### 改进与修复
+
+- **批量下载与高压稳定性（来自 42 篇实测反馈）**：快车道下载逐篇即时写入缓存与原子化 `.doi_index.json`；`litloop_zotero_push` 新增 `file_path` 与 `.doi_index.json` 兜底查找；`download_results.json` 改为按批次单独归档并按 DOI 增量合并（保留既有成功记录）；`in_progress` 附带 `delegated_to_active_task`；新增 210s 浏览器槽位单篇看门狗与 WebVPN 失效启动前预警（`auth_warning`）；OpenAIRE / DOAJ 探测超时收紧至 ≤5s；OpenAlex / Unpaywall 补充 Gold OA ScienceDirect `/pdfft` 直链推导。
+- **检索精度、枚举兼容与防截断**：`quick.py` 自动对 `SiC/Al` 等未加引号斜杠复合词加双引号保护；`deep.py` 新增跨预印本二次去重、`rate()` 英文 `relevance` 别名映射（`high`/`medium`/`low`/`irrelevant`）及 `time_budget_s=90.0` 软时间预算守卫；`litloop_search` / `litloop_deep_search` 新增 `compact` / `abstract_chars` 输出裁剪参数。
+- **桌面端引导与交互优化**：完成第 1–3 批实测发现的 50+ 项体验修复（宽屏布局、DeepSeek 新预设与思考等级切换、密钥直显输入框、悬浮 AI 助手窗、短清单按篇流水线推进、Windows `agent_runner._kill` 兜底回退）。
+
 ## v1.18.5 (2026-11-23)
 
 ### 新增功能

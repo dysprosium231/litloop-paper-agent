@@ -7,14 +7,14 @@
 
   <a href="https://pypi.org/project/litloop/"><img alt="PyPI" src="https://img.shields.io/pypi/v/litloop?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-0F766E?style=flat-square" /></a>
-  <a href="https://modelcontextprotocol.io"><img alt="MCP" src="https://img.shields.io/badge/MCP-21%20tools-111827?style=flat-square" /></a>
+  <a href="https://modelcontextprotocol.io"><img alt="MCP" src="https://img.shields.io/badge/MCP-22%20tools-111827?style=flat-square" /></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/%E7%8A%B6%E6%80%81-%E5%BC%80%E5%8F%91%E4%B8%AD-F59E0B?style=flat-square" />
 
   [官网](https://litloop.net/) · [下载](https://litloop.net/download/) · [文档](https://litloop.net/docs/getting-started/) · [截图](#截图) · [为什么用它](#为什么用它) · [一次完整的流程](#一次完整的流程) · [app 的四个页面](#app-的四个页面) · [深度检索](#深度检索怎么查全) · [下载](#下载怎么拿到全文) · [安装与启动](#安装与启动) · [可选：搭配外部 Agent 与 MCP 使用](#可选搭配外部-agent-与-mcp-使用) · [项目状态](#项目状态) · [更新日志](CHANGELOG.md)
 </div>
 
-> **项目还在开发中。** LitLoop 是一个**独立桌面文献工具**：检索、筛选、下载、存进 Zotero 全流程可在桌面端独立走完，并在真实课题和测试集上验收过；内置 Agent 支持 Anthropic / OpenAI 兼容接口及分任务选模，也能自己打 Windows 安装包。如需在 Claude Code、WorkBuddy、DeepSeek Harness 或 Codex 等外部 Agent 中使用，也保留了可选的 MCP（21 个工具）与 CLI 联动。系统综述目前只做到流程统计和导出，分析归纳还没做。详见[项目状态](#项目状态)。
+> **项目还在开发中。** LitLoop 是一个**独立桌面文献工具**：检索、筛选、下载、存进 Zotero、分析归纳（自定义 Schema 对比表 + SI / 图注联合抽取 + 单篇 PDF 问答）与两层引用核查（含 Word `.docx` 导入）全流程可在桌面端独立走完；内置 Agent 支持 Anthropic / OpenAI 兼容接口及分任务选模，Windows 安装包已接通自动更新。如需在 Claude Code、WorkBuddy、DeepSeek Harness 或 Codex 等外部 Agent 中使用，也保留了可选的 MCP（22 个工具，含异步批量进度查询）与 CLI 联动。详见[项目状态](#项目状态)。
 >
 > LitLoop 是 [Rimagination/scansci-pdf](https://github.com/Rimagination/scansci-pdf)（Apache-2.0）的独立衍生项目，由 [dysprosium231](https://github.com/dysprosium231) 维护，与原作者无隶属关系。下载和机构通道的大部分能力来自原项目，LitLoop 的改动见 [NOTICE](NOTICE)。
 
@@ -221,7 +221,7 @@ python scripts/build_release.py --bundle
 
 ## 可选：搭配外部 Agent 与 MCP 使用
 
-面向已经在使用外部 AI 编程工具的用户，LitLoop 仍完整保留 MCP 服务器（21 个工具）与命令行接口。在「设置 → Agent」一键同步（或手动配置）进 Claude Code、WorkBuddy、DeepSeek Harness、Codex 后，也可以不打开 app 或与 app 配合，用一句话走完流程：
+面向已经在使用外部 AI 编程工具的用户，LitLoop 仍完整保留 MCP 服务器（22 个工具，含异步批量下载与 `litloop_batch_status`）与命令行接口。在「设置 → Agent」一键同步（或手动配置）进 Claude Code、WorkBuddy、DeepSeek Harness、Codex 后，也可以不打开 app 或与 app 配合，用一句话走完流程：
 
 ```text
 找一下近五年城市热岛和绿地降温的论文，只要中科院 2 区以上，排除撤稿
@@ -265,7 +265,7 @@ MCP 工具全表、手动配置 MCP（Claude Desktop、Cursor、Cline 等）、�
 
 ## 项目状态
 
-2026 年 11 月：开发中，维护者自己在用，也欢迎试用和反馈。每次改动都在 Linux、Windows、macOS × Python 3.11–3.13 上跑全部测试。
+2026 年 12 月：开发中，维护者自己在用，也欢迎试用和反馈。每次改动都在 Linux、Windows、macOS × Python 3.11–3.13 上跑全部测试。
 
 ### 已经可用
 
@@ -273,12 +273,13 @@ MCP 工具全表、手动配置 MCP（Claude Desktop、Cursor、Cline 等）、�
 
 | 环节 | 状态 |
 |---|---|
-| 检索 | 查 OpenAlex（没有 Key 时用 Crossref，设了 Key 可加 Semantic Scholar）；按术语表同时搜缩写、全称、英美拼写和元素符号；过滤离题结果和垃圾记录；预印本并入正式版；补全并清洗摘要；标出撤稿和关注声明；可按被引数或年份排序；快速检索支持 7 天结果缓存 |
-| 筛选 | AI 逐篇给相关度和理由，你挑选，支持批量操作、列表内筛选和多步撤销；记录存在本机 SQLite，可直接生成下载队列 |
-| 深度检索 | 多组检索词 + 共同引用建池，分批筛选，按评分持续重新排序，高相关文章自动滚雪球，支持检索计划预览与中断续跑 |
-| 下载 | 开放获取、出版商官网、学校通道依次尝试；WebVPN、CARSI、EZProxy；文件名带 DOI，不会把一篇论文的 PDF 当成另一篇；只拿到预印本时文件名加 `_preprint` |
-| Zotero | 本地写入，几秒一篇；检查附件是不是空的 |
-| 桌面 app | 筛选、下载、Zotero、设置与额度、内置 Agent（支持分任务选模型）、追踪与诊断包导出已能用；已上架 PyPI（`litloop`），并提供 Windows NSIS（约 96 MiB）和 MSI（约 121 MiB）安装包（自带 Python 运行时）；还差自动更新和签名 |
+| 检索 | 查 OpenAlex（没有 Key 时用 Crossref，设了 Key 可加 Semantic Scholar）；保护斜杠复合词（如 `SiC/Al`）；按术语表同时搜缩写、全称、英美拼写和元素符号；过滤离题结果和垃圾记录；预印本并入正式版；补全并清洗摘要；标出撤稿和关注声明；可按被引数或年份排序；快速检索支持 7 天结果缓存 |
+| 筛选 | AI 逐篇给相关度和理由，你挑选，支持批量操作、列表内筛选、多步撤销、双人盲评包与 Cohen's κ 分歧仲裁；记录存在本机 SQLite，可直接生成下载队列 |
+| 深度检索 | 多组检索词 + 共同引用建池，跨预印本二次去重，分批筛选（兼容中英文 `relevance` 别名），按评分持续重新排序，`time_budget_s` 软预算守卫，支持检索计划预览与中断续跑 |
+| 下载 | 开放获取（含 Gold OA `/pdfft` 推导）、出版商官网、学校通道依次尝试；WebVPN、CARSI、EZProxy；文件名带 DOI；预印本加 `_preprint`；支持 MCP 异步批量下载 + `litloop_batch_status`、`download_results.json` 增量合并、WebVPN 失效预警与 210s 浏览器看门狗 |
+| Zotero | 本地写入（支持一键隔离安装 `zotero-mcp`），几秒一篇；检查附件是不是空的；支持缓存 / `file_path` / `.doi_index.json` 兜底推送 |
+| 分析归纳与引用核查 | 自定义 JSON Schema 对比表与单元格级逐字溯源、SI（`.xlsx`/`.docx`/`.pdf`/`.csv`/`.tsv`）与 PDF 图注/表注联合抽取、点单元格高亮原 PDF 页码、对话栏 `read_paper_pdf` 单篇问答，以及两层引用核查（Markdown / LaTeX / BibTeX / Word `.docx`） |
+| 桌面 app | 筛选、下载、Zotero、分析归纳、定期追踪（一键并回评分）、学术站点分流测速、持久化轮转日志、Tauri v2 自动更新、内置 Agent（右下角 `Ctrl+L` 悬浮对话与确认卡）与诊断包导出已就绪；已上架 PyPI（`litloop`），提供 Windows NSIS（约 96 MiB）和 MSI（约 121 MiB）安装包 |
 
 ### 已知限制
 
@@ -292,12 +293,11 @@ MCP 工具全表、手动配置 MCP（Claude Desktop、Cursor、Cline 等）、�
 
 按计划顺序排列，详细进度见 [TODO.md](TODO.md)。
 
-1. **桌面端与内置 Agent 主路径**：完善独立工具开箱体验（默认后端切换为内置 Agent、模型配置前置首次引导、常见服务商一键预设、Token 与费用透明、会话级自然语言纠偏、摘要并发评分提速以及测试集评分质量对比）；补全安装包自动更新与签名。
-2. **系统综述支持**：检索流程统计（命中、去重、纳入、排除及理由）、Markdown 导出与深度检索断点续跑已经做了；还差更完整的综述报告与核查项。
-3. **定期追踪**：保存检索式、app 打开时自动检查并通知、检查后列出新文献并一键加入下载都已经做了；还差把这些新文献直接并进某次检索的筛选列表。
-4. **分析归纳**：PDF 转 Markdown 已经有了；下一步从全文抽取要点、做对比表、起草综述。
-5. **中文文献**：接入知网、万方。
-6. **期刊分区插件公开**：分区数据有版权，公开前要改成由用户自己提供数据。
+1. **`v1.19.0` 发版前真机验收与发布**：完成新版引导、阶段 3 分析归纳/引用核查与 22 个 MCP 工具异步批量的统一实测，发布签名安装包并验证一次应用内自动更新。
+2. **质量与基准评估**：在测试集上比较各内置模型评分质量，并持续校准深度检索停止规则。
+3. **可选化学/材料实体抽取**：按需以隔离环境子进程接入 `ChemDataExtractor2`。
+4. **中文文献**：接入知网、万方。
+5. **期刊分区插件公开**：分区数据有版权，公开前要改成由用户自己提供数据。
 
 ## 致谢
 
