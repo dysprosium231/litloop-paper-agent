@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { PYPI_URL, REPO_URL, SITE_URL, UPSTREAM_URL, type Lang } from "../lib/i18n";
 import fallbackRelease from "../data/release-fallback.json";
+import schoolsData from "../data/schools.json";
 
 interface Props {
   lang: Lang;
@@ -10,160 +11,406 @@ interface Props {
 const { lang } = Astro.props;
 const prefix = lang === "zh" ? "" : "/en";
 
-const copy = lang === "zh"
+const synthesisDemo = lang === "zh"
   ? {
-      title: "LitLoop — 内置 AI Agent 的独立桌面文献研究工作台",
-      desc: "内置 AI Agent 的独立桌面文献研究工作台：检索、筛选、下载、归档 Zotero、分析归纳与引用核查一体完成（可选联动外部 Agent / MCP）。数据保存在本机，Apache-2.0 开源。",
-      heroSub: "内置 AI Agent 的独立桌面文献研究工作台 — 检索、筛选、下载、归档 Zotero、分析归纳与引用核查一体完成（可选联动外部 Agent / MCP）。",
-      heroNote: "当前桌面安装包面向 Windows 10/11（64 位）；macOS / Linux 可通过 CLI 与 MCP 使用。项目仍在持续迭代中。",
-      ctaPrimary: `下载 Windows 安装包（${fallbackRelease.tag}）`,
-      ctaDocs: "阅读文档",
-      ctaGithub: "GitHub 仓库",
-      painHeading: "文献调研常见的四个卡点",
-      pains: [
+      colPaper: "文献（作者年份）",
+      colSystem: "材料体系",
+      colMethod: "制备工艺",
+      colMetric: "关键性能（原文单位）",
+      drawerHeading: "原文溯源核验",
+      drawerHint: "点击左侧任意数据单元格，即时定位对应的原 PDF 页码或补充材料锚点。",
+      verifiedText: "逐字匹配已核验",
+      rows: [
         {
-          title: "查全去噪",
-          body: "合并去重、过滤离题标题和垃圾记录，预印本并入正式版；每条记录附带清洗后的完整摘要、真实被引数，以及撤稿与关注声明标记。",
+          id: "lin2025",
+          paper: "Lin et al., 2025",
+          journal: "Journal of Advanced Ceramics",
+          system: {
+            val: "SiOC 陶瓷气凝胶",
+            coord: "[p.1]",
+            file: "Lin2025_SiOC_Aerogel.pdf",
+            page: "第 1 页",
+            before: "We report a lightweight ",
+            hit: "polymer-derived SiOC ceramic aerogel",
+            after: " exhibiting exceptional thermal insulation above 1200 °C in argon.",
+          },
+          method: {
+            val: "冷冻干燥热解",
+            coord: "[p.2]",
+            file: "Lin2025_SiOC_Aerogel.pdf",
+            page: "第 2 页",
+            before: "Cross-linked gels were formed via ",
+            hit: "directional freeze drying followed by pyrolysis at 1100 °C",
+            after: " under flowing nitrogen for 2 h.",
+          },
+          metric: {
+            val: "0.029 W/mK",
+            coord: "[p.2]",
+            file: "Lin2025_SiOC_Aerogel.pdf",
+            page: "第 2 页",
+            before: "Steady-state measurements confirmed an ultra-low ",
+            hit: "thermal conductivity of 0.029 W/mK at room temperature",
+            after: ", outperforming conventional porous silica monoliths.",
+          },
         },
         {
-          title: "AI 读摘要评分与持续重排",
-          body: "Agent 逐篇评为高 / 中 / 低 / 不相关并给出理由；你修改的评分优先于模型判断，并持续驱动深度检索的后续批次重排。",
+          id: "zhang2024",
+          paper: "Zhang et al., 2024",
+          journal: "Materials & Design",
+          system: {
+            val: "SiC/Al 复合材料",
+            coord: "[p.1]",
+            file: "Zhang2024_SiC_Al.pdf",
+            page: "第 1 页",
+            before: "High-volume-fraction ",
+            hit: "SiC particle reinforced 6061 Al composites",
+            after: " were prepared for thermal management substrates.",
+          },
+          method: {
+            val: "无压浸渗",
+            coord: "[p.3]",
+            file: "Zhang2024_SiC_Al.pdf",
+            page: "第 3 页",
+            before: "Dense billets were consolidated through ",
+            hit: "pressureless melt infiltration at 850 °C",
+            after: " with Mg-assisted interfacial wetting.",
+          },
+          metric: {
+            val: "620 MPa",
+            coord: "[SI:Table S1]",
+            file: "Zhang2024_SI.xlsx",
+            page: "补充材料 Table S1 · C4",
+            before: "Average tensile test over five specimens (Sheet S1, Row 4): ",
+            hit: "ultimate tensile strength 620 MPa (SD ±14 MPa)",
+            after: " after T6 peak aging.",
+          },
         },
         {
-          title: "多通道全链路下载",
-          body: "按开放获取 → 出版商官网 → 高校 WebVPN / CARSI / EZProxy 顺序尝试；遇到校内登录或人机验证时提醒并等待你本人操作。",
-        },
-        {
-          title: "规范命名与 Zotero 7 归档",
-          body: "按「作者年份_标题_DOI.pdf」命名，免 API Key 本地授权写入 Zotero 7，库内已有条目自动复用，支持空附件体检与一键修复。",
+          id: "wang2025",
+          paper: "Wang et al., 2025",
+          journal: "Acta Materialia",
+          system: {
+            val: "层状 SiBCN/Al",
+            coord: "[p.2]",
+            file: "Wang2025_SiBCN_Al.pdf",
+            page: "第 2 页",
+            before: "Bio-inspired ",
+            hit: "nacre-like lamellar SiBCN/Al architectures",
+            after: " suppress brittle fracture under high-cycle bending.",
+          },
+          method: {
+            val: "放电等离子烧结",
+            coord: "[p.3]",
+            file: "Wang2025_SiBCN_Al.pdf",
+            page: "第 3 页",
+            before: "Stacked preforms were densified by ",
+            hit: "spark plasma sintering at 580 °C and 50 MPa",
+            after: " with a heating rate of 100 °C/min.",
+          },
+          metric: {
+            val: "18.4 MPa·m½",
+            coord: "[p.6]",
+            file: "Wang2025_SiBCN_Al.pdf",
+            page: "第 6 页",
+            before: "Single-edge notched beam tests revealed a ",
+            hit: "fracture toughness reaching 18.4 MPa·m1/2",
+            after: ", driven by crack deflection along ductile interfaces.",
+          },
         },
       ],
-      shotsHeading: "桌面端实机界面",
-      shotsHint: "点击标签切换界面，点击截图可放大查看。",
+    }
+  : {
+      colPaper: "Paper (author, year)",
+      colSystem: "Material system",
+      colMethod: "Preparation method",
+      colMetric: "Key metric (verbatim unit)",
+      drawerHeading: "Verbatim provenance",
+      drawerHint: "Select any cell on the left to jump to its PDF page or Supporting Information anchor.",
+      verifiedText: "Exact match verified",
+      rows: [
+        {
+          id: "lin2025",
+          paper: "Lin et al., 2025",
+          journal: "Journal of Advanced Ceramics",
+          system: {
+            val: "SiOC ceramic aerogel",
+            coord: "[p.1]",
+            file: "Lin2025_SiOC_Aerogel.pdf",
+            page: "Page 1",
+            before: "We report a lightweight ",
+            hit: "polymer-derived SiOC ceramic aerogel",
+            after: " exhibiting exceptional thermal insulation above 1200 °C in argon.",
+          },
+          method: {
+            val: "Freeze drying & pyrolysis",
+            coord: "[p.2]",
+            file: "Lin2025_SiOC_Aerogel.pdf",
+            page: "Page 2",
+            before: "Cross-linked gels were formed via ",
+            hit: "directional freeze drying followed by pyrolysis at 1100 °C",
+            after: " under flowing nitrogen for 2 h.",
+          },
+          metric: {
+            val: "0.029 W/mK",
+            coord: "[p.2]",
+            file: "Lin2025_SiOC_Aerogel.pdf",
+            page: "Page 2",
+            before: "Steady-state measurements confirmed an ultra-low ",
+            hit: "thermal conductivity of 0.029 W/mK at room temperature",
+            after: ", outperforming conventional porous silica monoliths.",
+          },
+        },
+        {
+          id: "zhang2024",
+          paper: "Zhang et al., 2024",
+          journal: "Materials & Design",
+          system: {
+            val: "SiC/Al composite",
+            coord: "[p.1]",
+            file: "Zhang2024_SiC_Al.pdf",
+            page: "Page 1",
+            before: "High-volume-fraction ",
+            hit: "SiC particle reinforced 6061 Al composites",
+            after: " were prepared for thermal management substrates.",
+          },
+          method: {
+            val: "Pressureless infiltration",
+            coord: "[p.3]",
+            file: "Zhang2024_SiC_Al.pdf",
+            page: "Page 3",
+            before: "Dense billets were consolidated through ",
+            hit: "pressureless melt infiltration at 850 °C",
+            after: " with Mg-assisted interfacial wetting.",
+          },
+          metric: {
+            val: "620 MPa",
+            coord: "[SI:Table S1]",
+            file: "Zhang2024_SI.xlsx",
+            page: "SI Table S1 · C4",
+            before: "Average tensile test over five specimens (Sheet S1, Row 4): ",
+            hit: "ultimate tensile strength 620 MPa (SD ±14 MPa)",
+            after: " after T6 peak aging.",
+          },
+        },
+        {
+          id: "wang2025",
+          paper: "Wang et al., 2025",
+          journal: "Acta Materialia",
+          system: {
+            val: "Lamellar SiBCN/Al",
+            coord: "[p.2]",
+            file: "Wang2025_SiBCN_Al.pdf",
+            page: "Page 2",
+            before: "Bio-inspired ",
+            hit: "nacre-like lamellar SiBCN/Al architectures",
+            after: " suppress brittle fracture under high-cycle bending.",
+          },
+          method: {
+            val: "Spark plasma sintering",
+            coord: "[p.3]",
+            file: "Wang2025_SiBCN_Al.pdf",
+            page: "Page 3",
+            before: "Stacked preforms were densified by ",
+            hit: "spark plasma sintering at 580 °C and 50 MPa",
+            after: " with a heating rate of 100 °C/min.",
+          },
+          metric: {
+            val: "18.4 MPa·m½",
+            coord: "[p.6]",
+            file: "Wang2025_SiBCN_Al.pdf",
+            page: "Page 6",
+            before: "Single-edge notched beam tests revealed a ",
+            hit: "fracture toughness reaching 18.4 MPa·m1/2",
+            after: ", driven by crack deflection along ductile interfaces.",
+          },
+        },
+      ],
+    };
+
+const copy = lang === "zh"
+  ? {
+      title: "LitLoop | 本机桌面文献研究工作台",
+      desc: "内置 AI Agent 的独立桌面文献研究工作台，将检索、筛选、多通道下载、Zotero 归档、可溯源对比表与引用核查留在本地完成。Apache-2.0 开源。",
+      heroTitle: "把文献调研收进一套本机桌面工作台",
+      heroSub: "内置 AI Agent，将检索、筛选、多通道下载、Zotero 归档、可溯源对比表与引用核查全部留在本地完成。",
+      ctaPrimary: "下载 Windows 安装包",
+      ctaSecondary: "阅读文档 →",
+      heroMeta: `${fallbackRelease.tag} · Apache-2.0 · Windows 10/11 桌面端，macOS 与 Linux 支持 CLI 及 22 个 MCP 工具`,
+      shotsLabel: "桌面端界面与交互演示",
+      zoomHint: "点击截图可放大查看",
       shots: [
         {
           id: "screening",
           tab: "筛选工作台",
           src: "/assets/screenshots/screening.png",
-          alt: "LitLoop 筛选工作台截图",
-          caption: "左侧按批展示文献与评分理由，右侧查看完整摘要、按需中文翻译、期刊分区与被引数；支持 ↑/↓、1–4、空格键盘速筛与 Ctrl+L AI 助手。",
+          alt: "LitLoop 筛选工作台界面",
+          caption: "左侧按批列出文献与评分理由，右侧呈现清洗摘要、按需翻译、期刊分区与被引数，支持键盘速筛与 Ctrl+L 对话抽屉。",
         },
         {
           id: "downloads",
           tab: "下载队列",
           src: "/assets/screenshots/downloads.png",
-          alt: "LitLoop 下载队列截图",
-          caption: "跨检索汇总待下载文献，逐篇显示当前阶段与最终来源；需要登录学校账号或通过人机验证时顶部弹出琥珀色提示。",
+          alt: "LitLoop 下载队列界面",
+          caption: "跨检索汇总待下载文献，逐篇显示阶段与来源；需要校园登录或人机验证时弹出琥珀色提示等待你本人操作。",
         },
         {
           id: "zotero",
           tab: "Zotero 归档",
           src: "/assets/screenshots/zotero.png",
-          alt: "LitLoop Zotero 归档截图",
-          caption: "按下载批次一键推送至 Zotero 7 指定分类（不存在则自动新建），并可对任意分类执行缺失/空 PDF 附件体检与修复。",
+          alt: "LitLoop Zotero 归档界面",
+          caption: "按下载批次免 API Key 本地写入 Zotero 7 指定分类，已有条目自动复用，支持缺失或空 PDF 附件体检与修复。",
+        },
+        {
+          id: "synthesis",
+          tab: "分析归纳与溯源",
+          interactive: true,
+          caption: "演示交互：基于自定义 Schema 从正文、图注与补充材料（SI）抽取数据，点击任意单元格即可定位原 PDF 页码并高亮逐字摘录。",
         },
         {
           id: "settings",
           tab: "设置与检测",
           src: "/assets/screenshots/settings.png",
-          alt: "LitLoop 设置页截图",
-          caption: "内置 9 家模型服务商预设、15 站学术分流测速、高校认证与 Zotero 一键配置，每组设置均提供独立「检测」按钮。",
+          alt: "LitLoop 设置与检测界面",
+          caption: "内置 9 家模型服务商预设、15 站学术分流测速、高校认证与 Zotero 一键隔离安装，每组配置均带独立检测按钮。",
         },
       ],
-      flowHeading: "一次完整的科研工作流",
-      steps: [
-        { n: "01", title: "提出问题", desc: "填写研究课题与纳入标准，预览并微调英文检索词与核心概念。" },
-        { n: "02", title: "Agent 检索评分", desc: "快速检索数秒出结果；深度检索建候选池后每批 30 篇并发评分。" },
-        { n: "03", title: "键盘高效筛选", desc: "↑/↓ 切换、1–4 改判、空格加入下载，配合 Ctrl+L 助手纠偏续跑。" },
-        { n: "04", title: "逐篇通道下载", desc: "开放获取、出版商官网与高校通道自动衔接，需人工操作时清晰提醒。" },
-        { n: "05", title: "推送 Zotero 7", desc: "按下载批次免 API Key 本地写入分类，已有条目复用、附带 PDF。" },
-        { n: "06", title: "分析归纳、引用核查与追踪", desc: "生成可溯源对比表（支持 SI 与图注）、核查手稿与 Word（.docx）引用，导出 PRISMA 与 BibTeX / RIS 并定期追踪新文献。" },
+      capHeading: "解决文献调研里的核心卡点",
+      capSub: "不堆砌复杂配置，把查全、速筛、取全文和溯源归纳连成一条可靠链路。",
+      capLink: "了解完整功能 →",
+      caps: [
+        {
+          title: "查全去噪，保留可靠摘要与风险标记",
+          body: "多源合并去重并过滤离题记录，预印本优先折入正式发表版，每条结果附带清洗后的摘要、被引数以及撤稿与关注声明提示。",
+        },
+        {
+          title: "人工拍板驱动后续批次持续重排",
+          body: "内置 Agent 逐篇评出高、中、低或不相关并写明一句理由；你修改的评分始终覆盖模型判断，并实时调整深度检索的下一批排序。",
+        },
+        {
+          title: "多通道合规衔接，需要验证时清晰提醒",
+          body: "依次尝试开放获取、出版商官网与高校 WebVPN、CARSI 或 EZProxy 通道；遇校内登录或人机验证时留在你自己的浏览器里等待操作。",
+        },
+        {
+          title: "归档 Zotero、生成溯源表与核查手稿引用",
+          body: "规范命名 PDF 并免 API Key 写入 Zotero 7；阶段 3 支持 SI 与图注联合抽取对比表，并核查 Markdown、LaTeX 与 Word（.docx）引用真伪。",
+        },
       ],
-      trustHeading: "设计原则与开源声明",
+      flowHeading: "从课题到成稿的完整闭环",
+      flowSub: "每一步都有明确的输入输出与可撤销记录，支持随时中断续跑。",
+      steps: [
+        { n: "1", title: "定义课题与标准", desc: "填写研究问题和纳入标准，预览并微调英文检索词与核心概念。" },
+        { n: "2", title: "检索并并发评分", desc: "快速检索数秒返回；深度检索建立候选池后按批并发阅读摘要并评分。" },
+        { n: "3", title: "键盘高效筛选", desc: "使用方向键切换、数字键 1–4 改判、空格加入下载，配合 Ctrl+L 对话纠偏。" },
+        { n: "4", title: "多通道获取全文", desc: "开放获取、出版商官网与高校认证自动衔接，需人工验证时清晰提醒。" },
+        { n: "5", title: "写入 Zotero 7", desc: "按下载批次本地写入目标分类，库内已有 DOI 自动复用并附加 PDF。" },
+        { n: "6", title: "归纳、核查与追踪", desc: "生成带逐字溯源的对比表，核查手稿引用真伪，导出 PRISMA 并定期追踪新文献。" },
+      ],
+      trustHeading: "克制透明的本地工具原则",
       principles: [
-        { title: "你来拍板", desc: "Agent 只提供评分与理由，纳入哪篇、下载哪篇由你决定；你的评分覆盖 Agent 的评分。" },
-        { title: "登录在你自己的浏览器里完成", desc: "校园账号、密码与人机验证全部由你本人操作，LitLoop 不保存密码，也不绕过验证码。" },
-        { title: "数据保存在本机", desc: "筛选记录、下载历史与 PDF 均保存在 ~/.litloop/ 和你指定的文件夹；没有账号系统，不上报遥测。" },
-        { title: "接口额度透明可见", desc: "各外部数据库的官方限额集中记录在文档中，设置页可随时查看当日请求用量与剩余额度。" },
+        { title: "判断权始终在你手里", desc: "Agent 只提供评分与依据，纳入哪篇、下载哪篇由你决定，人工修改优先于模型。" },
+        { title: "登录留在你自己的浏览器", desc: "校园账号密码与人机验证全程由你本人完成，LitLoop 不保存密码，也不绕过验证码。" },
+        { title: "数据与记录保存在本机", desc: "筛选历史、下载任务与 PDF 均保存在 ~/.litloop/ 和你指定的文件夹，无账号系统、无遥测。" },
+        { title: "接口额度公开可查", desc: "各外部学术数据库的官方限额集中记录在文档里，设置页可随时查看当日用量。" },
       ],
       licenseText: "LitLoop 采用 Apache-2.0 开源协议，由 dysprosium231 独立维护，是 Rimagination/scansci-pdf（Apache-2.0）的独立衍生项目，与原作者无隶属关系。下载与机构通道的核心基础来自原项目，衍生改动记录于仓库 NOTICE 文件。",
+      schoolsCta: `查询内置支持的 ${schoolsData.length} 所高校 →`,
+      closingTitle: "把时间留给研究本身",
+      closingSub: "桌面端面向 Windows 10/11（64 位）；macOS 与 Linux 可通过命令行和 MCP 使用。",
+      closingPrimary: "下载 LitLoop",
+      closingSecondary: "查看 CLI 与 MCP 安装 →",
+      lightboxClose: "关闭（Esc）",
     }
   : {
-      title: "LitLoop — Standalone Desktop Literature Workbench with a Built-in AI Agent",
-      desc: "Standalone desktop literature workbench with a built-in AI agent: search, screen, download, file into Zotero, synthesize evidence, and verify citations end to end (optional external agent / MCP support). Local-first, Apache-2.0.",
-      heroSub: "A standalone desktop literature workbench with a built-in AI agent — search, screen, download, file into Zotero, synthesize evidence, and verify citations end to end (optional external agent / MCP support).",
-      heroNote: "Desktop installers target Windows 10/11 (64-bit); macOS and Linux are supported via CLI and MCP. Actively in development.",
-      ctaPrimary: `Download for Windows (${fallbackRelease.tag})`,
-      ctaDocs: "Read Docs",
-      ctaGithub: "GitHub",
-      painHeading: "Four Bottlenecks LitLoop Addresses",
-      pains: [
-        {
-          title: "Comprehensive Search, Less Noise",
-          body: "Deduplicates across sources, filters off-topic records, folds preprints into published versions, and attaches cleaned abstracts, citation counts, and retraction flags.",
-        },
-        {
-          title: "AI Abstract Scoring & Active Re-ranking",
-          body: "Scores each paper high / medium / low / irrelevant with one sentence of reasoning; your ratings override the agent and re-rank subsequent deep-search batches.",
-        },
-        {
-          title: "Multi-Route Full-Text Download",
-          body: "Tries open access, publisher websites, and campus WebVPN / CARSI / EZProxy in sequence, alerting you and waiting whenever login or human verification is needed.",
-        },
-        {
-          title: "Clean Naming & Local Zotero 7 Filing",
-          body: "Names PDFs as author-year_title_DOI.pdf, writes locally to Zotero 7 without an API key, reuses existing items, and checks collections for missing or empty attachments.",
-        },
-      ],
-      shotsHeading: "Desktop Interface Preview",
-      shotsHint: "Switch tabs to inspect each screen, or click an image to enlarge.",
+      title: "LitLoop | Local-First Desktop Literature Workbench",
+      desc: "Standalone desktop literature workbench with a built-in AI agent for search, screening, multi-route downloads, Zotero filing, traceable synthesis, and citation auditing. Apache-2.0 open source.",
+      heroTitle: "One desktop workbench for literature research.",
+      heroSub: "Built-in AI agent for search, screening, multi-route downloads, Zotero filing, traceable synthesis, and citation auditing. Local-first and open source.",
+      ctaPrimary: "Download for Windows",
+      ctaSecondary: "Read docs →",
+      heroMeta: `${fallbackRelease.tag} · Apache-2.0 · Windows 10/11 desktop app; macOS and Linux via CLI & 22 MCP tools`,
+      shotsLabel: "Desktop workspace & interactive demo",
+      zoomHint: "Click screenshot to enlarge",
       shots: [
         {
           id: "screening",
           tab: "Screening",
           src: "/assets/screenshots/screening.png",
-          alt: "LitLoop Screening Workspace",
-          caption: "Batch list with AI ratings on the left; cleaned abstract, on-demand translation, journal rank, and citations on the right. Keyboard shortcuts (↑/↓, 1–4, Space) and Ctrl+L assistant.",
+          alt: "LitLoop screening workspace",
+          caption: "Batch list with AI ratings on the left; cleaned abstract, on-demand translation, journal rank, and citations on the right with keyboard shortcuts and Ctrl+L drawer.",
         },
         {
           id: "downloads",
           tab: "Downloads",
           src: "/assets/screenshots/downloads.png",
-          alt: "LitLoop Download Queue",
-          caption: "Collects selected papers across searches and shows live stage and final source per paper, with an amber banner whenever login or captcha input is needed.",
+          alt: "LitLoop download queue",
+          caption: "Collects selected papers across searches and shows live stage and final source per paper, with an amber alert whenever login or human verification is needed.",
         },
         {
           id: "zotero",
           tab: "Zotero",
           src: "/assets/screenshots/zotero.png",
-          alt: "LitLoop Zotero Filing",
-          caption: "Push downloaded batches straight into Zotero 7 collections via local write authorization, plus collection-wide attachment health check and repair.",
+          alt: "LitLoop Zotero filing",
+          caption: "Push downloaded batches straight into Zotero 7 collections via local write authorization, plus attachment health checks and repair.",
+        },
+        {
+          id: "synthesis",
+          tab: "Synthesis & Provenance",
+          interactive: true,
+          caption: "Interactive preview: extract structured tables from PDFs, captions, and Supporting Information. Select any cell to inspect its verbatim source highlight.",
         },
         {
           id: "settings",
           tab: "Settings",
           src: "/assets/screenshots/settings.png",
-          alt: "LitLoop Settings",
-          caption: "9 model provider presets, 15-site academic route benchmark, university authentication, and one-click Zotero bridge install — each group has its own Test button.",
+          alt: "LitLoop settings and diagnostics",
+          caption: "9 model provider presets, 15-site academic route benchmark, university authentication, and one-click Zotero bridge install with per-group checks.",
         },
       ],
-      flowHeading: "One Complete Literature Workflow",
+      capHeading: "Built for real literature bottlenecks",
+      capSub: "Skip fragile scripts and keep discovery, screening, full-text access, and provenance inside one coherent tool.",
+      capLink: "Explore features →",
+      caps: [
+        {
+          title: "Comprehensive recall with retraction safety",
+          body: "Merges multi-source hits, filters off-topic noise, folds preprints into published versions, and attaches cleaned abstracts, citation counts, and retraction flags.",
+        },
+        {
+          title: "Your judgments actively re-rank every batch",
+          body: "The built-in agent scores abstracts high, medium, low, or irrelevant with a short reason; your overrides take priority and steer subsequent deep-search rounds.",
+        },
+        {
+          title: "Compliant multi-route full-text retrieval",
+          body: "Tries open access, publisher pages, and campus WebVPN, CARSI, or EZProxy in sequence, waiting cleanly inside your own browser whenever login is needed.",
+        },
+        {
+          title: "Zotero filing, synthesis, and citation auditing",
+          body: "Files named PDFs into Zotero 7 without an API key, builds traceable tables with SI and captions, and verifies Markdown, LaTeX, and Word (.docx) citations.",
+        },
+      ],
+      flowHeading: "One complete workflow from question to draft",
+      flowSub: "Every step leaves structured local state you can inspect, export, pause, and resume.",
       steps: [
-        { n: "01", title: "Ask the Question", desc: "Enter your topic and inclusion criteria, preview and edit queries and core terms." },
-        { n: "02", title: "Search & Score", desc: "Quick search answers in seconds; deep search builds a pool and scores 30 papers per batch." },
-        { n: "03", title: "Keyboard Screening", desc: "Move with ↑/↓, score with 1–4, queue downloads with Space, steer with Ctrl+L." },
-        { n: "04", title: "Multi-Route Download", desc: "Open access, publisher pages, and campus routes run seamlessly with clear prompts." },
-        { n: "05", title: "File into Zotero 7", desc: "Push each download batch into local Zotero 7 collections with PDF attachments." },
-        { n: "06", title: "Synthesis, Citations & Tracking", desc: "Build traceable synthesis tables with SI and figure/table captions, verify manuscript and Word (.docx) citations, export PRISMA/BibTeX/RIS, and watch for new papers." },
+        { n: "1", title: "Define topic & criteria", desc: "Enter your research question and inclusion rules; preview and edit English queries." },
+        { n: "2", title: "Search & score batches", desc: "Quick search answers in seconds; deep search builds a pool and scores batches concurrently." },
+        { n: "3", title: "Screen by keyboard", desc: "Navigate with arrows, re-rate with 1–4, queue downloads with Space, steer with Ctrl+L." },
+        { n: "4", title: "Retrieve full texts", desc: "Open access, publisher pages, and campus routes chain smoothly with clear login prompts." },
+        { n: "5", title: "File into Zotero 7", desc: "Write each batch locally into collections, reusing existing DOIs with PDF attachments." },
+        { n: "6", title: "Synthesize, verify & watch", desc: "Build verbatim-backed tables, audit manuscript citations, export PRISMA, and track new papers." },
       ],
-      trustHeading: "Principles & Open Source",
+      trustHeading: "Quiet, local-first engineering principles",
       principles: [
-        { title: "You Decide", desc: "The agent only scores and explains; you choose what to include or download, and your score takes precedence." },
-        { title: "Logins Stay in Your Browser", desc: "Campus credentials and human checks happen directly in your browser. LitLoop stores no passwords and does not bypass verification." },
-        { title: "Local-First Data", desc: "Screening records, download history, and PDFs live in ~/.litloop/ and your chosen folder. No user accounts and no telemetry." },
-        { title: "Visible API Quotas", desc: "Official rate limits are documented openly, and the Settings screen displays your current daily usage." },
+        { title: "You make the call", desc: "The agent only scores and explains. You decide what enters your review, and your rating overrides the model." },
+        { title: "Logins stay in your browser", desc: "Institutional credentials and human verification remain in your own browser. No passwords stored, no captchas bypassed." },
+        { title: "Data stays on your machine", desc: "Screening records, download history, and PDFs live in ~/.litloop/ and your chosen folder with zero telemetry." },
+        { title: "Transparent API limits", desc: "Official rate limits are documented openly, and Settings displays live daily usage where available." },
       ],
-      licenseText: "LitLoop is released under the Apache-2.0 license and maintained independently by dysprosium231. It is an independent derivative of Rimagination/scansci-pdf (Apache-2.0) and is not affiliated with the original authors. See NOTICE in the repository for attribution and changes.",
+      licenseText: "LitLoop is licensed under Apache-2.0 and maintained independently by dysprosium231. It is an independent derivative of Rimagination/scansci-pdf (Apache-2.0) and is not affiliated with the original authors. See NOTICE in the repository for attribution.",
+      schoolsCta: `Browse ${schoolsData.length} built-in universities →`,
+      closingTitle: "Spend your time on the research itself.",
+      closingSub: "Windows 10/11 (64-bit) desktop installers, plus CLI and MCP support for macOS and Linux.",
+      closingPrimary: "Download LitLoop",
+      closingSecondary: "CLI & MCP setup →",
+      lightboxClose: "Close (Esc)",
     };
 
 const jsonLd = {
@@ -179,168 +426,349 @@ const jsonLd = {
   sameAs: [REPO_URL, PYPI_URL],
   description: copy.desc,
 };
+
+const defaultProv = synthesisDemo.rows[0].metric;
 ---
 
-<BaseLayout title={copy.title} description={copy.desc} lang={lang} jsonLd={jsonLd}>
-  <!-- Hero -->
-  <section class="border-b border-border bg-canvas/50">
-    <div class="mx-auto max-w-5xl px-4 py-14 text-center sm:px-6 sm:py-20">
-      <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
-        <img src="/assets/brand/litloop-icon.svg" alt="" class="h-4 w-4 rounded-sm" width="16" height="16" />
-        <span>LitLoop {fallbackRelease.tag}</span>
-        <span>·</span>
-        <span>Apache-2.0</span>
-      </div>
-      <h1 class="mx-auto max-w-3xl text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.15]">
-        {lang === "zh" ? "把文献检索、筛选、下载与 Zotero 归档连成一条桌面工作流" : "Search, Screen, Download, and File Papers into Zotero — End to End"}
-      </h1>
-      <p class="mx-auto mt-5 max-w-2xl text-base text-muted-foreground sm:text-lg">
-        {copy.heroSub}
-      </p>
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <a
-          href={`${prefix}/download`}
-          class="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground no-underline transition-opacity hover:opacity-90"
-        >
-          {copy.ctaPrimary}
-        </a>
-        <a
-          href={`${prefix}/docs/getting-started`}
-          class="inline-flex items-center justify-center rounded-lg border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground no-underline transition-colors hover:bg-muted"
-        >
-          {copy.ctaDocs}
-        </a>
-        <a
-          href={REPO_URL}
-          target="_blank"
-          rel="noreferrer"
-          class="inline-flex items-center justify-center rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-medium text-muted-foreground no-underline transition-colors hover:text-foreground"
-        >
-          {copy.ctaGithub} ↗
-        </a>
-      </div>
-      <p class="mt-4 text-xs text-muted-foreground">{copy.heroNote}</p>
-    </div>
-  </section>
+<BaseLayout title={copy.title} description={copy.desc} lang={lang} jsonLd={jsonLd} transparentHeader={true}>
+  <!-- Hero + Wide Interactive Workbench Stage -->
+  <section class="hero-grid-surface border-b border-border pt-28 pb-16 sm:pt-32 sm:pb-20">
+    <div class="relative z-10 mx-auto max-w-6xl px-5 sm:px-6">
+      <div class="mx-auto max-w-5xl text-center">
+        <h1 class="mx-auto text-balance text-[clamp(2.1rem,4.4vw,3.5rem)] leading-[1.12] font-semibold tracking-[-0.035em] text-foreground">
+          {copy.heroTitle}
+        </h1>
+        <p class="mx-auto mt-5 max-w-2xl text-[0.9375rem] leading-relaxed text-muted-foreground sm:text-[1.0625rem]">
+          {copy.heroSub}
+        </p>
 
-  <!-- 4 Pain Points -->
-  <section class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-    <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.painHeading}</h2>
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-      {copy.pains.map((item) => (
-        <div class="rounded-xl border border-border bg-card p-5">
-          <h3 class="text-base font-semibold text-foreground">{item.title}</h3>
-          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{item.body}</p>
+        <div class="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+          <a
+            href={`${prefix}/download`}
+            class="ui-transition inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-[0.9375rem] font-medium text-primary-foreground no-underline hover:bg-primary-hover"
+          >
+            {copy.ctaPrimary}
+          </a>
+          <a
+            href={`${prefix}/docs/getting-started`}
+            class="ui-transition inline-flex items-center text-[0.9375rem] font-medium text-foreground no-underline hover:text-primary"
+          >
+            {copy.ctaSecondary}
+          </a>
         </div>
-      ))}
-    </div>
-  </section>
 
-  <!-- Interactive Screenshots -->
-  <section class="border-y border-border bg-canvas/50">
-    <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-      <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-        <div>
-          <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.shotsHeading}</h2>
-          <p class="mt-1 text-sm text-muted-foreground">{copy.shotsHint}</p>
+        <p class="mt-4 text-[0.875rem] text-muted-foreground tabular-nums">
+          {copy.heroMeta}
+        </p>
+      </div>
+
+      <!-- Wide Workbench Interactive Stage -->
+      <div class="workbench-shadow mt-10 overflow-hidden rounded-xl border border-border bg-card sm:mt-12">
+        <!-- Window Chrome + Connected Segmented Tab Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-subtle px-3 py-2.5 sm:px-4">
+          <div class="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+            <span class="h-2.5 w-2.5 rounded-full bg-border-strong"></span>
+            <span class="h-2.5 w-2.5 rounded-full bg-border-strong"></span>
+            <span class="h-2.5 w-2.5 rounded-full bg-border-strong"></span>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label={copy.shotsLabel}
+            class="flex max-w-full flex-1 items-center gap-1 overflow-x-auto rounded-lg border border-border bg-background p-1 sm:flex-initial"
+          >
+            {copy.shots.map((s, idx) => (
+              <button
+                type="button"
+                role="tab"
+                data-shot-tab={s.id}
+                aria-selected={idx === 0 ? "true" : "false"}
+                class:list={[
+                  "shot-tab ui-transition shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-[0.8125rem] font-medium whitespace-nowrap",
+                  idx === 0
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:text-foreground",
+                ]}
+              >
+                {s.tab}
+              </button>
+            ))}
+          </div>
+
+          <div class="hidden w-12 sm:block" aria-hidden="true"></div>
         </div>
-        <div class="flex flex-wrap gap-1.5" role="tablist" aria-label={copy.shotsHeading}>
+
+        <!-- Panels -->
+        <div class="bg-card">
           {copy.shots.map((s, idx) => (
-            <button
-              type="button"
-              role="tab"
-              data-shot-tab={s.id}
-              aria-selected={idx === 0 ? "true" : "false"}
-              class:list={[
-                "shot-tab cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
-                idx === 0
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground",
-              ]}
-            >
-              {s.tab}
-            </button>
+            <div data-shot-panel={s.id} class:list={["shot-panel", idx !== 0 && "hidden"]}>
+              {s.interactive ? (
+                <div class="stage-fade-in grid grid-cols-1 lg:grid-cols-12">
+                  <!-- Left Synthesis Comparison Matrix -->
+                  <div class="overflow-x-auto border-b border-border lg:col-span-7 lg:border-r lg:border-b-0">
+                    <table class="w-full min-w-[540px] border-collapse text-left text-[0.875rem]">
+                      <thead>
+                        <tr class="border-b border-border bg-surface-subtle text-muted-foreground">
+                          <th class="px-4 py-3 font-medium">{synthesisDemo.colPaper}</th>
+                          <th class="px-4 py-3 font-medium">{synthesisDemo.colSystem}</th>
+                          <th class="px-4 py-3 font-medium">{synthesisDemo.colMethod}</th>
+                          <th class="px-4 py-3 font-medium">{synthesisDemo.colMetric}</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border">
+                        {synthesisDemo.rows.map((row, rIdx) => (
+                          <tr class="bg-card">
+                            <td class="px-4 py-3.5 align-top">
+                              <div class="font-medium text-foreground">{row.paper}</div>
+                              <div class="mt-0.5 text-[0.8125rem] text-muted-foreground">{row.journal}</div>
+                            </td>
+                            {(["system", "method", "metric"] as const).map((field) => {
+                              const cell = row[field];
+                              const isInitial = rIdx === 0 && field === "metric";
+                              return (
+                                <td class="p-0 align-top">
+                                  <button
+                                    type="button"
+                                    data-prov-btn
+                                    data-paper={row.paper}
+                                    data-file={cell.file}
+                                    data-page={cell.page}
+                                    data-coord={cell.coord}
+                                    data-before={cell.before}
+                                    data-hit={cell.hit}
+                                    data-after={cell.after}
+                                    data-selected={isInitial ? "true" : "false"}
+                                    class:list={[
+                                      "ui-transition flex h-full w-full cursor-pointer flex-col items-start px-4 py-3.5 text-left",
+                                      isInitial
+                                        ? "bg-primary-soft ring-1 ring-inset ring-primary/40"
+                                        : "hover:bg-surface-subtle",
+                                    ]}
+                                  >
+                                    <span class="whitespace-nowrap font-medium text-foreground tabular-nums">{cell.val}</span>
+                                    <span class="mt-1 whitespace-nowrap font-mono text-[0.8125rem] text-primary">{cell.coord}</span>
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <!-- Right Live Provenance Inspector -->
+                  <div class="flex flex-col justify-between bg-surface-subtle p-5 sm:p-6 lg:col-span-5">
+                    <div>
+                      <div class="flex items-center justify-between gap-2 border-b border-border pb-3">
+                        <span class="text-[0.875rem] font-semibold text-foreground">{synthesisDemo.drawerHeading}</span>
+                        <span class="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-success">
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path d="M20 6 9 17l-5-5" />
+                          </svg>
+                          {synthesisDemo.verifiedText}
+                        </span>
+                      </div>
+
+                      <div class="mt-4 flex flex-wrap items-baseline justify-between gap-2 text-[0.875rem]">
+                        <span id="prov-file" class="font-mono text-foreground">{defaultProv.file}</span>
+                        <span id="prov-page" class="text-muted-foreground tabular-nums">{defaultProv.page}</span>
+                      </div>
+
+                      <div class="mt-3 rounded-lg border border-border bg-card p-4 text-[0.875rem] leading-relaxed text-foreground">
+                        <span id="prov-before" class="text-muted-foreground">{defaultProv.before}</span>
+                        <mark
+                          id="prov-hit"
+                          class="rounded bg-warning px-1 py-0.5 font-medium text-warning-foreground"
+                        >
+                          {defaultProv.hit}
+                        </mark>
+                        <span id="prov-after" class="text-muted-foreground">{defaultProv.after}</span>
+                      </div>
+                    </div>
+
+                    <p class="mt-4 text-[0.8125rem] text-muted-foreground">{synthesisDemo.drawerHint}</p>
+                  </div>
+                </div>
+              ) : (
+                <div class="stage-fade-in">
+                  <picture>
+                    <source srcset={s.src?.replace(/\.png$/i, ".webp")} type="image/webp" />
+                    <img
+                      src={s.src}
+                      alt={s.alt}
+                      loading={idx === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                      class="shot-img block w-full cursor-zoom-in object-cover object-top"
+                    />
+                  </picture>
+                </div>
+              )}
+
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-subtle px-4 py-3 text-[0.875rem] text-muted-foreground">
+                <p class="m-0 max-w-4xl">{s.caption}</p>
+                {!s.interactive && (
+                  <button
+                    type="button"
+                    data-zoom-src={s.src}
+                    data-zoom-alt={s.alt}
+                    class="shot-zoom-trigger ui-transition shrink-0 cursor-pointer text-[0.875rem] font-medium text-primary hover:text-primary-hover"
+                  >
+                    {copy.zoomHint}
+                  </button>
+                )}
+              </div>
+            </div>
           ))}
         </div>
       </div>
+    </div>
+  </section>
 
-      <div class="mt-5">
-        {copy.shots.map((s, idx) => (
-          <figure data-shot-panel={s.id} class:list={["shot-panel", idx !== 0 && "hidden"]}>
-            <div class="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-              <picture>
-                <source srcset={s.src.replace(/\.png$/i, ".webp")} type="image/webp" />
-                <img
-                  src={s.src}
-                  alt={s.alt}
-                  loading={idx === 0 ? "eager" : "lazy"}
-                  decoding="async"
-                  class="shot-img block w-full cursor-zoom-in object-cover"
-                />
-              </picture>
-            </div>
-            <figcaption class="mt-3 text-sm text-muted-foreground">{s.caption}</figcaption>
-          </figure>
-        ))}
+  <!-- Asymmetric Editorial Capabilities (No Card Boxes) -->
+  <section class="mx-auto max-w-6xl px-5 py-20 sm:px-6 sm:py-24">
+    <div class="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+      <div class="lg:sticky lg:top-24 lg:col-span-4 lg:self-start">
+        <h2 class="text-[var(--text-h2)] leading-[1.2] font-semibold tracking-[-0.025em] text-foreground">
+          {copy.capHeading}
+        </h2>
+        <p class="mt-4 max-w-sm text-[0.9375rem] leading-relaxed text-muted-foreground">
+          {copy.capSub}
+        </p>
+        <a
+          href={`${prefix}/docs/search-and-screening`}
+          class="ui-transition mt-5 inline-flex text-[0.9375rem] font-medium text-primary no-underline hover:text-primary-hover"
+        >
+          {copy.capLink}
+        </a>
       </div>
-    </div>
-  </section>
 
-  <!-- 6-Step Workflow -->
-  <section class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-    <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.flowHeading}</h2>
-    <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {copy.steps.map((st) => (
-        <div class="rounded-xl border border-border bg-card p-5">
-          <div class="font-mono text-xs font-semibold text-primary">{st.n}</div>
-          <h3 class="mt-1.5 text-base font-semibold text-foreground">{st.title}</h3>
-          <p class="mt-1.5 text-sm text-muted-foreground">{st.desc}</p>
-        </div>
-      ))}
-    </div>
-  </section>
-
-  <!-- Principles & Attribution -->
-  <section class="border-t border-border bg-canvas/50">
-    <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-      <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">{copy.trustHeading}</h2>
-      <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {copy.principles.map((p) => (
-          <div class="rounded-xl border border-border bg-card p-5">
-            <h3 class="text-sm font-semibold text-foreground">{p.title}</h3>
-            <p class="mt-1.5 text-sm text-muted-foreground">{p.desc}</p>
+      <div class="divide-y divide-border border-y border-border lg:col-span-8">
+        {copy.caps.map((item) => (
+          <div class="ui-transition group relative py-7 pl-0 sm:py-8 sm:pl-6">
+            <span
+              aria-hidden="true"
+              class="ui-transition absolute top-7 bottom-7 left-0 hidden w-[2px] bg-transparent group-hover:bg-primary sm:block"
+            />
+            <h3 class="text-[1.125rem] font-semibold tracking-[-0.015em] text-foreground">
+              {item.title}
+            </h3>
+            <p class="mt-2 max-w-[65ch] text-[0.9375rem] leading-relaxed text-muted-foreground">
+              {item.body}
+            </p>
           </div>
         ))}
       </div>
-      <div class="mt-6 rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-        <p>{copy.licenseText}</p>
-        <div class="mt-3 flex flex-wrap gap-4 text-xs">
-          <a href={REPO_URL} target="_blank" rel="noreferrer" class="text-primary underline">dysprosium231/litloop-paper-agent</a>
-          <a href={UPSTREAM_URL} target="_blank" rel="noreferrer" class="text-primary underline">Rimagination/scansci-pdf</a>
-          <a href={`${prefix}/schools`} class="text-primary underline">
-            {lang === "zh" ? "查看内置高校支持列表 →" : "Browse supported universities →"}
-          </a>
+    </div>
+  </section>
+
+  <!-- 6-Step Collapsed Hairline Grid -->
+  <section class="border-y border-border bg-canvas">
+    <div class="mx-auto max-w-6xl px-5 py-20 sm:px-6 sm:py-24">
+      <div class="max-w-2xl">
+        <h2 class="text-[var(--text-h2)] leading-[1.2] font-semibold tracking-[-0.025em] text-foreground">
+          {copy.flowHeading}
+        </h2>
+        <p class="mt-3 text-[0.9375rem] text-muted-foreground">{copy.flowSub}</p>
+      </div>
+
+      <ol class="mt-10 grid grid-cols-1 border-t border-l border-border bg-card sm:grid-cols-2 lg:grid-cols-3">
+        {copy.steps.map((st) => (
+          <li class="border-r border-b border-border p-6 sm:p-7">
+            <span class="text-[0.875rem] font-semibold text-primary tabular-nums">{st.n}</span>
+            <h3 class="mt-2.5 text-[1.0625rem] font-semibold tracking-[-0.015em] text-foreground">
+              {st.title}
+            </h3>
+            <p class="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">{st.desc}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  <!-- Principles & Open Source Attribution -->
+  <section class="mx-auto max-w-6xl px-5 py-20 sm:px-6 sm:py-24">
+    <h2 class="text-[var(--text-h2)] leading-[1.2] font-semibold tracking-[-0.025em] text-foreground">
+      {copy.trustHeading}
+    </h2>
+
+    <div class="mt-10 grid grid-cols-1 gap-x-12 gap-y-8 sm:grid-cols-2">
+      {copy.principles.map((p) => (
+        <div class="border-t border-border pt-5">
+          <h3 class="text-[1rem] font-semibold text-foreground">{p.title}</h3>
+          <p class="mt-2 max-w-[60ch] text-[0.9375rem] leading-relaxed text-muted-foreground">{p.desc}</p>
         </div>
+      ))}
+    </div>
+
+    <div class="mt-12 flex flex-col justify-between gap-4 border-t border-border pt-8 text-[0.875rem] text-muted-foreground lg:flex-row lg:items-end">
+      <p class="max-w-3xl leading-relaxed">{copy.licenseText}</p>
+      <div class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
+        <a href={REPO_URL} target="_blank" rel="noreferrer" class="ui-transition text-foreground underline underline-offset-4 hover:text-primary">
+          GitHub
+        </a>
+        <a href={UPSTREAM_URL} target="_blank" rel="noreferrer" class="ui-transition text-foreground underline underline-offset-4 hover:text-primary">
+          scansci-pdf
+        </a>
+        <a href={`${prefix}/schools`} class="ui-transition font-medium text-primary no-underline hover:text-primary-hover">
+          {copy.schoolsCta}
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quiet Closing CTA -->
+  <section class="border-t border-border bg-surface-subtle">
+    <div class="mx-auto max-w-3xl px-5 py-20 text-center sm:px-6 sm:py-24">
+      <h2 class="text-[var(--text-h2)] leading-[1.2] font-semibold tracking-[-0.025em] text-foreground">
+        {copy.closingTitle}
+      </h2>
+      <p class="mx-auto mt-3 max-w-xl text-[0.9375rem] text-muted-foreground">
+        {copy.closingSub}
+      </p>
+      <div class="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        <a
+          href={`${prefix}/download`}
+          class="ui-transition inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-[0.9375rem] font-medium text-primary-foreground no-underline hover:bg-primary-hover"
+        >
+          {copy.closingPrimary}
+        </a>
+        <a
+          href={`${prefix}/docs/external-agents-mcp`}
+          class="ui-transition inline-flex items-center text-[0.9375rem] font-medium text-foreground no-underline hover:text-primary"
+        >
+          {copy.closingSecondary}
+        </a>
       </div>
     </div>
   </section>
 
   <!-- Lightbox modal -->
-  <div id="shot-lightbox" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true">
+  <div
+    id="shot-lightbox"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+    role="dialog"
+    aria-modal="true"
+  >
     <button
       id="shot-lightbox-close"
       type="button"
       aria-label="Close"
-      class="absolute top-4 right-4 cursor-pointer rounded-md bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow"
+      class="ui-transition absolute top-4 right-4 cursor-pointer rounded-md border border-border bg-card px-3.5 py-1.5 text-[0.875rem] font-medium text-foreground hover:bg-muted"
     >
-      {lang === "zh" ? "关闭 (Esc)" : "Close (Esc)"}
+      {copy.lightboxClose}
     </button>
-    <img id="shot-lightbox-img" src="" alt="" class="max-h-[90vh] max-w-[95vw] rounded-lg border border-border bg-card shadow-2xl" />
+    <img
+      id="shot-lightbox-img"
+      src=""
+      alt=""
+      class="max-h-[90vh] max-w-[95vw] rounded-lg border border-border bg-card shadow-2xl"
+    />
   </div>
 
   <script is:inline>
     (function () {
-      function initHomeShots() {
+      function initHomeWorkbench() {
         var tabs = document.querySelectorAll(".shot-tab");
         var panels = document.querySelectorAll(".shot-panel");
         tabs.forEach(function (tab) {
@@ -352,10 +780,10 @@ const jsonLd = {
               var active = t.getAttribute("data-shot-tab") === target;
               t.setAttribute("aria-selected", active ? "true" : "false");
               t.className =
-                "shot-tab cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium transition-colors " +
+                "shot-tab ui-transition shrink-0 cursor-pointer rounded-md px-3 py-1.5 text-[0.8125rem] font-medium whitespace-nowrap " +
                 (active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:text-foreground");
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:text-foreground");
             });
             panels.forEach(function (p) {
               p.classList.toggle("hidden", p.getAttribute("data-shot-panel") !== target);
@@ -363,9 +791,44 @@ const jsonLd = {
           });
         });
 
+        // Interactive synthesis provenance inspector
+        var provBtns = document.querySelectorAll("[data-prov-btn]");
+        var provFile = document.getElementById("prov-file");
+        var provPage = document.getElementById("prov-page");
+        var provBefore = document.getElementById("prov-before");
+        var provHit = document.getElementById("prov-hit");
+        var provAfter = document.getElementById("prov-after");
+        provBtns.forEach(function (btn) {
+          if (btn.dataset.bound) return;
+          btn.dataset.bound = "1";
+          btn.addEventListener("click", function () {
+            provBtns.forEach(function (b) {
+              b.setAttribute("data-selected", "false");
+              b.className =
+                "ui-transition flex h-full w-full cursor-pointer flex-col items-start px-4 py-3.5 text-left hover:bg-surface-subtle";
+            });
+            btn.setAttribute("data-selected", "true");
+            btn.className =
+              "ui-transition flex h-full w-full cursor-pointer flex-col items-start px-4 py-3.5 text-left bg-primary-soft ring-1 ring-inset ring-primary/40";
+            if (provFile) provFile.textContent = btn.getAttribute("data-file") || "";
+            if (provPage) provPage.textContent = btn.getAttribute("data-page") || "";
+            if (provBefore) provBefore.textContent = btn.getAttribute("data-before") || "";
+            if (provHit) provHit.textContent = btn.getAttribute("data-hit") || "";
+            if (provAfter) provAfter.textContent = btn.getAttribute("data-after") || "";
+          });
+        });
+
+        // Screenshot lightbox
         var modal = document.getElementById("shot-lightbox");
         var modalImg = document.getElementById("shot-lightbox-img");
         var closeBtn = document.getElementById("shot-lightbox-close");
+        function openModal(src, alt) {
+          if (!modal || !modalImg) return;
+          modalImg.setAttribute("src", src || "");
+          modalImg.setAttribute("alt", alt || "");
+          modal.classList.remove("hidden");
+          modal.classList.add("flex");
+        }
         function closeModal() {
           var m = document.getElementById("shot-lightbox");
           if (m) {
@@ -377,11 +840,14 @@ const jsonLd = {
           if (img.dataset.bound) return;
           img.dataset.bound = "1";
           img.addEventListener("click", function () {
-            if (!modal || !modalImg) return;
-            modalImg.setAttribute("src", img.currentSrc || img.getAttribute("src") || "");
-            modalImg.setAttribute("alt", img.getAttribute("alt") || "");
-            modal.classList.remove("hidden");
-            modal.classList.add("flex");
+            openModal(img.currentSrc || img.getAttribute("src"), img.getAttribute("alt"));
+          });
+        });
+        document.querySelectorAll(".shot-zoom-trigger").forEach(function (btn) {
+          if (btn.dataset.bound) return;
+          btn.dataset.bound = "1";
+          btn.addEventListener("click", function () {
+            openModal(btn.getAttribute("data-zoom-src"), btn.getAttribute("data-zoom-alt"));
           });
         });
         if (closeBtn && !closeBtn.dataset.bound) {
@@ -402,10 +868,10 @@ const jsonLd = {
         }
       }
 
-      initHomeShots();
+      initHomeWorkbench();
       if (!window.__litloopHomePageLoadBound) {
         window.__litloopHomePageLoadBound = true;
-        document.addEventListener("astro:page-load", initHomeShots);
+        document.addEventListener("astro:page-load", initHomeWorkbench);
       }
     })();
   </script>

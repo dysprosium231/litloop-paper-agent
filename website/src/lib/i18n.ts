@@ -6,7 +6,7 @@ export const UPSTREAM_URL = "https://github.com/Rimagination/scansci-pdf";
 export const PYPI_URL = "https://pypi.org/project/litloop/";
 
 export function switchLangPath(pathname: string, target: Lang): string {
-  const clean = pathname.replace(/\/+$/, "") || "/";
+  const clean = pathname.replace(/\.html$/i, "").replace(/\/+$/, "") || "/";
   if (target === "en") {
     if (clean === "/") return "/en";
     if (clean === "/en" || clean.startsWith("/en/")) return clean;

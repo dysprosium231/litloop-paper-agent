@@ -40,80 +40,92 @@ const searchIndex = sorted.map((d) => ({
 }));
 ---
 
-<BaseLayout title={`${title} — LitLoop`} description={description} lang={lang}>
-  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-    <div class="grid grid-cols-1 gap-8 lg:grid-cols-[240px_minmax(0,1fr)_200px]">
+<BaseLayout title={`${title} | LitLoop`} description={description} lang={lang}>
+  <div class="mx-auto max-w-6xl px-5 py-10 sm:px-6 sm:py-12">
+    <div class="grid grid-cols-1 gap-10 lg:grid-cols-[240px_minmax(0,1fr)_200px]">
       <!-- Left sidebar -->
-      <aside class="lg:sticky lg:top-20 lg:self-start">
-        <div class="mb-4">
+      <aside class="lg:sticky lg:top-24 lg:self-start">
+        <div class="relative mb-5">
           <label for="doc-search" class="sr-only">{lang === "zh" ? "搜索文档" : "Search docs"}</label>
           <input
             id="doc-search"
             type="search"
-            placeholder={lang === "zh" ? "搜索文档…" : "Search docs…"}
-            class="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            placeholder={lang === "zh" ? "搜索文档（按 /）" : "Search docs (/)"}
+            class="ui-transition w-full rounded-lg border border-border bg-card px-3 py-2 text-[0.875rem] text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
           <div id="doc-search-results" class="mt-2 hidden rounded-lg border border-border bg-card p-1.5 shadow-sm"></div>
         </div>
 
-        <nav aria-label="Documentation" class="space-y-1">
-          <p class="px-2.5 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <nav aria-label="Documentation" class="space-y-0.5 border-l border-border">
+          <p class="px-3 pb-2 text-[0.8125rem] font-semibold text-foreground">
             {lang === "zh" ? "文档目录" : "Documentation"}
           </p>
-          {sorted.map((item) => (
-            <a
-              href={`${prefix}/${item.slugName}`}
-              class:list={[
-                "block rounded-md px-2.5 py-1.5 text-sm no-underline transition-colors",
-                item.slugName === currentSlug
-                  ? "bg-primary/10 font-medium text-primary"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              ]}
-            >
-              {item.order}. {item.title}
-            </a>
-          ))}
+          {sorted.map((item) => {
+            const active = item.slugName === currentSlug;
+            return (
+              <a
+                href={`${prefix}/${item.slugName}`}
+                class:list={[
+                  "ui-transition -ml-px block border-l-2 py-1.5 pl-3 text-[0.875rem] no-underline",
+                  active
+                    ? "border-primary font-medium text-primary"
+                    : "border-transparent text-muted-foreground hover:border-border-strong hover:text-foreground",
+                ]}
+              >
+                <span class="tabular-nums">{item.order}.</span> {item.title}
+              </a>
+            );
+          })}
         </nav>
       </aside>
 
       <!-- Main content -->
       <article class="min-w-0">
-        <header class="mb-6 border-b border-border pb-4">
-          <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-          <p class="mt-2 text-sm text-muted-foreground">{description}</p>
+        <header class="mb-8 border-b border-border pb-6">
+          <h1 class="text-[clamp(1.75rem,2.8vw,2.2rem)] leading-[1.18] font-semibold tracking-[-0.025em] text-foreground">
+            {title}
+          </h1>
+          <p class="mt-2.5 max-w-[65ch] text-[0.9375rem] leading-relaxed text-muted-foreground">{description}</p>
         </header>
 
         <div class="doc-prose">
           <slot />
         </div>
 
-        <nav class="mt-10 grid grid-cols-1 gap-3 border-t border-border pt-6 sm:grid-cols-2" aria-label="Pagination">
+        <nav class="mt-12 grid grid-cols-1 divide-y divide-border border-y border-border sm:grid-cols-2 sm:divide-x sm:divide-y-0" aria-label="Pagination">
           {prevDoc ? (
-            <a href={`${prefix}/${prevDoc.slugName}`} class="rounded-lg border border-border bg-card p-3.5 no-underline transition-colors hover:border-primary/60">
-              <div class="text-xs text-muted-foreground">{lang === "zh" ? "← 上一篇" : "← Previous"}</div>
-              <div class="mt-1 text-sm font-medium text-foreground">{prevDoc.title}</div>
+            <a href={`${prefix}/${prevDoc.slugName}`} class="ui-transition block py-5 pr-4 no-underline hover:bg-surface-subtle sm:px-4">
+              <div class="text-[0.8125rem] text-muted-foreground">{lang === "zh" ? "← 上一篇" : "← Previous"}</div>
+              <div class="mt-1 text-[0.9375rem] font-medium text-foreground">{prevDoc.title}</div>
             </a>
-          ) : <div />}
+          ) : <div class="hidden sm:block" />}
           {nextDoc ? (
-            <a href={`${prefix}/${nextDoc.slugName}`} class="rounded-lg border border-border bg-card p-3.5 text-right no-underline transition-colors hover:border-primary/60">
-              <div class="text-xs text-muted-foreground">{lang === "zh" ? "下一篇 →" : "Next →"}</div>
-              <div class="mt-1 text-sm font-medium text-foreground">{nextDoc.title}</div>
+            <a href={`${prefix}/${nextDoc.slugName}`} class="ui-transition block py-5 pl-4 text-left no-underline hover:bg-surface-subtle sm:px-4 sm:text-right">
+              <div class="text-[0.8125rem] text-muted-foreground">{lang === "zh" ? "下一篇 →" : "Next →"}</div>
+              <div class="mt-1 text-[0.9375rem] font-medium text-foreground">{nextDoc.title}</div>
             </a>
-          ) : <div />}
+          ) : <div class="hidden sm:block" />}
         </nav>
       </article>
 
-      <!-- Right TOC -->
-      <aside class="hidden lg:sticky lg:top-20 lg:block lg:self-start">
+      <!-- Right TOC with active scroll highlight -->
+      <aside class="hidden lg:sticky lg:top-24 lg:block lg:self-start">
         {tocHeadings.length > 0 && (
           <div>
-            <p class="pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <p class="pb-2 text-[0.8125rem] font-semibold text-foreground">
               {lang === "zh" ? "本页大纲" : "On this page"}
             </p>
-            <ul class="space-y-1.5 border-l border-border pl-3 text-xs">
+            <ul id="doc-toc" class="space-y-1 border-l border-border text-[0.8125rem]">
               {tocHeadings.map((h) => (
-                <li class:list={[h.depth === 3 && "pl-3"]}>
-                  <a href={`#${h.slug}`} class="text-muted-foreground no-underline transition-colors hover:text-primary">
+                <li>
+                  <a
+                    href={`#${h.slug}`}
+                    data-toc-link={h.slug}
+                    class:list={[
+                      "ui-transition -ml-px block border-l-2 border-transparent py-1 text-muted-foreground no-underline hover:text-foreground",
+                      h.depth === 3 ? "pl-5" : "pl-3",
+                    ]}
+                  >
                     {h.text}
                   </a>
                 </li>
@@ -127,45 +139,101 @@ const searchIndex = sorted.map((d) => ({
 
   <script is:inline define:vars={{ searchIndex, emptyLabel: lang === "zh" ? "没有匹配的文档" : "No matching docs" }}>
     (function () {
-      var input = document.getElementById("doc-search");
-      var box = document.getElementById("doc-search-results");
-      if (!input || !box || input.dataset.bound) return;
-      input.dataset.bound = "1";
-      input.addEventListener("input", function () {
-        var q = String(input.value || "").trim().toLowerCase();
-        if (!q) {
-          box.classList.add("hidden");
-          box.innerHTML = "";
-          return;
+      function initDocs() {
+        var input = document.getElementById("doc-search");
+        var box = document.getElementById("doc-search-results");
+        if (input && box && !input.dataset.bound) {
+          input.dataset.bound = "1";
+          input.addEventListener("input", function () {
+            var q = String(input.value || "").trim().toLowerCase();
+            if (!q) {
+              box.classList.add("hidden");
+              box.innerHTML = "";
+              return;
+            }
+            var hits = searchIndex.filter(function (d) {
+              return (
+                d.title.toLowerCase().includes(q) ||
+                d.description.toLowerCase().includes(q) ||
+                d.excerpt.toLowerCase().includes(q)
+              );
+            });
+            box.classList.remove("hidden");
+            if (!hits.length) {
+              box.innerHTML = '<div class="px-2.5 py-2 text-[0.8125rem] text-muted-foreground">' + emptyLabel + "</div>";
+              return;
+            }
+            box.innerHTML = hits
+              .map(function (h) {
+                return (
+                  '<a href="' +
+                  h.href +
+                  '" class="ui-transition block rounded px-2.5 py-1.5 text-[0.8125rem] no-underline hover:bg-muted">' +
+                  '<div class="font-medium text-foreground">' +
+                  h.title +
+                  "</div>" +
+                  '<div class="truncate text-muted-foreground">' +
+                  h.description +
+                  "</div></a>"
+                );
+              })
+              .join("");
+          });
         }
-        var hits = searchIndex.filter(function (d) {
-          return (
-            d.title.toLowerCase().includes(q) ||
-            d.description.toLowerCase().includes(q) ||
-            d.excerpt.toLowerCase().includes(q)
+
+        // Scrollspy for TOC
+        var links = document.querySelectorAll("[data-toc-link]");
+        if (links.length && "IntersectionObserver" in window) {
+          if (window.__litloopTocObserver) {
+            window.__litloopTocObserver.disconnect();
+          }
+          var map = {};
+          links.forEach(function (a) {
+            map[a.getAttribute("data-toc-link")] = a;
+          });
+          var observer = new IntersectionObserver(
+            function (entries) {
+              entries.forEach(function (entry) {
+                if (!entry.isIntersecting) return;
+                var id = entry.target.getAttribute("id");
+                links.forEach(function (a) {
+                  a.classList.remove("border-primary", "text-primary", "font-medium");
+                  a.classList.add("border-transparent", "text-muted-foreground");
+                });
+                var active = map[id];
+                if (active) {
+                  active.classList.remove("border-transparent", "text-muted-foreground");
+                  active.classList.add("border-primary", "text-primary", "font-medium");
+                }
+              });
+            },
+            { rootMargin: "-80px 0px -70% 0px", threshold: 0 },
           );
-        });
-        box.classList.remove("hidden");
-        if (!hits.length) {
-          box.innerHTML = '<div class="px-2 py-1.5 text-xs text-muted-foreground">' + emptyLabel + "</div>";
-          return;
+          document.querySelectorAll(".doc-prose h2[id], .doc-prose h3[id]").forEach(function (h) {
+            observer.observe(h);
+          });
+          window.__litloopTocObserver = observer;
         }
-        box.innerHTML = hits
-          .map(function (h) {
-            return (
-              '<a href="' +
-              h.href +
-              '" class="block rounded px-2 py-1.5 text-xs hover:bg-muted no-underline">' +
-              '<div class="font-medium text-foreground">' +
-              h.title +
-              "</div>" +
-              '<div class="truncate text-muted-foreground">' +
-              h.description +
-              "</div></a>"
-            );
-          })
-          .join("");
-      });
+      }
+
+      initDocs();
+      if (!window.__litloopDocsKeyBound) {
+        window.__litloopDocsKeyBound = true;
+        document.addEventListener("keydown", function (e) {
+          if (e.key !== "/") return;
+          var tag = document.activeElement && document.activeElement.tagName;
+          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+          var input = document.getElementById("doc-search");
+          if (input) {
+            e.preventDefault();
+            input.focus();
+          }
+        });
+      }
+      if (!window.__litloopDocsPageLoadBound) {
+        window.__litloopDocsPageLoadBound = true;
+        document.addEventListener("astro:page-load", initDocs);
+      }
     })();
   </script>
 </BaseLayout>

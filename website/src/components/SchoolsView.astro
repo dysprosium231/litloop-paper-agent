@@ -14,54 +14,56 @@ const types = Array.from(new Set(schoolsData.map((s) => s.type))).sort();
 
 const t = lang === "zh"
   ? {
-      title: "高校支持查询 — LitLoop",
+      title: "高校支持查询 | LitLoop",
       desc: `查询 LitLoop 内置支持的 ${schoolsData.length} 所高校 WebVPN 列表，支持中文简称（如北航、哈工大、中科大、清华）与省份筛选。`,
       heading: "高校网络支持查询",
-      sub: `当前内置收录 ${schoolsData.length} 所高校的认证配置（仅展示公开名称与类型，不含内部网关与密钥细节）。`,
+      sub: `内置收录 ${schoolsData.length} 所高校的认证配置，仅展示公开名称、省份与协议类型，不含内部网关与密钥细节。`,
       searchPlaceholder: "搜索高校名称、简称或省份（例如：北航、哈工大、中科大、清华）…",
       allProvinces: "全部省份",
       allTypes: "全部类型",
       countTpl: "共匹配 {n} 所高校",
       empty: "未找到匹配的内置高校。",
       unlistedTitle: "没在列表里也能使用",
-      unlistedBody: "列表只包含已内置预置的 WebVPN 高校。如果你的学校未收录，仍可在客户端「设置 → 学校认证」手动填写学校名称/地址，或直接使用 CARSI（Shibboleth）/ EZProxy 通道与校园网直连。",
+      unlistedBody: "列表只包含已内置预置的 WebVPN 高校。如果你的学校未收录，仍可在客户端「设置 → 学校认证」手动填写学校地址，或直接使用 CARSI、EZProxy 与校园网直连。",
       docsLink: "查看下载通道与高校网络配置文档 →",
     }
   : {
-      title: "Supported Universities — LitLoop",
+      title: "Supported Universities | LitLoop",
       desc: `Search ${schoolsData.length} built-in university WebVPN configurations in LitLoop by full name, Chinese abbreviation, or province.`,
-      heading: "Supported Universities",
-      sub: `${schoolsData.length} built-in university entries (public name, province, and type only; internal gateway hosts and keys are never exported).`,
+      heading: "Supported universities",
+      sub: `${schoolsData.length} built-in university entries showing public name, province, and protocol type only. Internal gateways and keys are never exported.`,
       searchPlaceholder: "Search university, abbreviation (e.g. 北航, 哈工大, 中科大, BUAA), or province…",
       allProvinces: "All provinces",
       allTypes: "All types",
       countTpl: "{n} universities matched",
       empty: "No built-in universities matched your query.",
       unlistedTitle: "Not on the list?",
-      unlistedBody: "You can still enter your university manually under Settings → Campus Auth inside LitLoop, or use CARSI (Shibboleth), EZProxy, or direct campus network IP access.",
+      unlistedBody: "You can still enter your university manually under Settings → Campus Auth inside LitLoop, or use CARSI, EZProxy, or direct campus network IP access.",
       docsLink: "Read Downloads & Campus Network guide →",
     };
 ---
 
 <BaseLayout title={t.title} description={t.desc} lang={lang}>
-  <div class="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-    <header class="border-b border-border pb-6">
-      <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.heading}</h1>
-      <p class="mt-2 text-sm text-muted-foreground">{t.sub}</p>
+  <div class="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-14">
+    <header class="border-b border-border pb-8">
+      <h1 class="text-[clamp(1.75rem,3vw,2.35rem)] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground">
+        {t.heading}
+      </h1>
+      <p class="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-muted-foreground">{t.sub}</p>
     </header>
 
     <!-- Search & filters -->
-    <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px_150px]">
+    <div class="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px_150px]">
       <input
         id="school-query"
         type="search"
         placeholder={t.searchPlaceholder}
-        class="rounded-lg border border-border bg-card px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+        class="ui-transition rounded-lg border border-border bg-card px-3.5 py-2.5 text-[0.875rem] text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
       />
       <select
         id="school-province"
         aria-label={t.allProvinces}
-        class="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+        class="ui-transition rounded-lg border border-border bg-card px-3 py-2.5 text-[0.875rem] text-foreground focus:border-primary focus:outline-none"
       >
         <option value="">{t.allProvinces}</option>
         {provinces.map((p) => <option value={p}>{p}</option>)}
@@ -69,36 +71,43 @@ const t = lang === "zh"
       <select
         id="school-type"
         aria-label={t.allTypes}
-        class="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+        class="ui-transition rounded-lg border border-border bg-card px-3 py-2.5 text-[0.875rem] text-foreground focus:border-primary focus:outline-none"
       >
         <option value="">{t.allTypes}</option>
         {types.map((tp) => <option value={tp}>{tp}</option>)}
       </select>
     </div>
 
-    <div id="school-count" class="mt-4 text-xs text-muted-foreground">
+    <div id="school-count" class="mt-4 text-[0.875rem] text-muted-foreground tabular-nums">
       {t.countTpl.replace("{n}", String(schoolsData.length))}
     </div>
 
-    <div id="school-grid" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <!-- Collapsed hairline index grid -->
+    <div
+      id="school-grid"
+      class="mt-4 grid grid-cols-1 border-t border-l border-border bg-card sm:grid-cols-2 lg:grid-cols-3"
+    >
       {schoolsData.map((s) => (
-        <div class="flex items-start justify-between gap-2 rounded-xl border border-border bg-card p-3.5">
+        <div class="ui-transition flex items-baseline justify-between gap-3 border-r border-b border-border px-4 py-3.5 hover:bg-surface-subtle">
           <div class="min-w-0">
-            <div class="text-sm font-medium text-foreground">{s.name}</div>
-            <div class="mt-0.5 text-xs text-muted-foreground">{s.province}</div>
+            <div class="truncate text-[0.9375rem] font-medium text-foreground">{s.name}</div>
+            <div class="mt-0.5 text-[0.8125rem] text-muted-foreground">{s.province}</div>
           </div>
-          <span class="shrink-0 rounded-md border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] uppercase text-muted-foreground">
-            {s.type}
-          </span>
+          <span class="shrink-0 font-mono text-[0.8125rem] text-muted-foreground">{s.type}</span>
         </div>
       ))}
     </div>
 
-    <div class="mt-8 rounded-xl border border-border bg-canvas/60 p-5 text-sm">
-      <div class="font-semibold text-foreground">{t.unlistedTitle}</div>
-      <p class="mt-1.5 text-muted-foreground">{t.unlistedBody}</p>
-      <p class="mt-3 text-xs">
-        <a href={`${prefix}/docs/downloads-and-campus`} class="text-primary underline">{t.docsLink}</a>
+    <div class="mt-10 border-t border-border pt-6 text-[0.9375rem]">
+      <h2 class="text-[1rem] font-semibold text-foreground">{t.unlistedTitle}</h2>
+      <p class="mt-1.5 max-w-3xl text-muted-foreground">{t.unlistedBody}</p>
+      <p class="mt-3">
+        <a
+          href={`${prefix}/docs/downloads-and-campus`}
+          class="ui-transition font-medium text-primary no-underline hover:text-primary-hover"
+        >
+          {t.docsLink}
+        </a>
       </p>
     </div>
   </div>
@@ -139,16 +148,16 @@ const t = lang === "zh"
         });
         countEl.textContent = payload.countTpl.replace("{n}", String(list.length));
         if (!list.length) {
-          gridEl.innerHTML = `<div class="col-span-full rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">${payload.empty}</div>`;
+          gridEl.innerHTML = `<div class="col-span-full border-r border-b border-border p-8 text-center text-[0.9375rem] text-muted-foreground">${payload.empty}</div>`;
           return;
         }
         gridEl.innerHTML = list
           .map(
             (s) =>
-              `<div class="flex items-start justify-between gap-2 rounded-xl border border-border bg-card p-3.5">` +
-              `<div class="min-w-0"><div class="text-sm font-medium text-foreground">${s.name}</div>` +
-              `<div class="mt-0.5 text-xs text-muted-foreground">${s.province}</div></div>` +
-              `<span class="shrink-0 rounded-md border border-border bg-canvas px-2 py-0.5 font-mono text-[11px] uppercase text-muted-foreground">${s.type}</span>` +
+              `<div class="ui-transition flex items-baseline justify-between gap-3 border-r border-b border-border px-4 py-3.5 hover:bg-surface-subtle">` +
+              `<div class="min-w-0"><div class="truncate text-[0.9375rem] font-medium text-foreground">${s.name}</div>` +
+              `<div class="mt-0.5 text-[0.8125rem] text-muted-foreground">${s.province}</div></div>` +
+              `<span class="shrink-0 font-mono text-[0.8125rem] text-muted-foreground">${s.type}</span>` +
               `</div>`,
           )
           .join("");
