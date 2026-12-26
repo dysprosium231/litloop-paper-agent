@@ -205,6 +205,8 @@ def test_translate_builtin_strips_thinking_and_rejects_unconfigured(monkeypatch:
 def test_translate_timeout_empty_result_rate_limit_and_deepl_pro(monkeypatch: pytest.MonkeyPatch):
     """translate_text handles Timeout, empty payload, HTTP 429, and DeepL Pro endpoint selection."""
     cfg_ds = {"translation_provider": "deepseek", "deepseek_api_key": "sk-test"}
+    monkeypatch.setattr(agent_client, "_curl_bin", lambda: None)
+    monkeypatch.setattr(agent_client, "_CURL_HOSTS", set())
 
     def raise_timeout(url, **kw):
         raise requests.Timeout("timed out")
