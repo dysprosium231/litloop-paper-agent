@@ -29,6 +29,11 @@ Configure under **Settings → Built-in Agent**:
 | OpenRouter | OpenAI-compatible | Single key across multiple model families |
 | Local Ollama | OpenAI-compatible | Runs locally without an API key; data stays on your machine |
 
+## Single-Paper PDF Q&A & Literature Synthesis
+
+- **In-Drawer Full-Text Grounding (`read_paper_pdf`)**: any PDF downloaded for the active session (via the desktop app, MCP, or CLI into your save folder) can be queried directly in the `Ctrl+L` drawer; the built-in Agent locates the most relevant pages and answers with `[p.N]` page anchors.
+- **Comparison Matrix & Citation Auditing**: the Stage 3 **Synthesis** table extractor (including Supporting Information and figure/table captions) and Layer 2 **Citation Checker** claim-support auditor reuse your configured primary model (`plan_model` / `model`).
+
 ## Reasoning Controls & Cost Transparency
 
 You can switch active chat models and reasoning effort (`off` / `low` / `medium` / `high`) directly inside the `Ctrl+L` drawer. Batch abstract scoring forces reasoning off for speed and lower cost. Input/output tokens and estimated reference costs are tracked per run.

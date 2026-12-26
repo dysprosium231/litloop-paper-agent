@@ -1,5 +1,14 @@
 # 决定与实验记录
 
+## 2026-12-26：完成第 4 轮离线收口（CI 矩阵优化与 `website` 门禁、ZIP 解压安全加固、`mcp_batches` 重启恢复、阶段 3 前端细节）
+
+- **背景**：在统一真机实测前处理最后一批可离线验证的工程隐患：GitHub hosted `macos-latest` arm64 池 3 并发矩阵经常因排队超时假红、`website/` 缺少 CI 构建门禁、`.docx` / `.xlsx` 解析尚未限制解压后体积、`mcp_batches` 在服务重启后可能遗留永久 `running` 状态，以及桌面端对比表尚未展示已返回的 `si_files` / `captions_count` 字段。
+- **改动**：
+  1. **CI 假红消除 + `website` 门禁 + 基础安装冒烟扩展**：[.github/workflows/ci.yml](../.github/workflows/ci.yml) 通过 `matrix.exclude` 将 `macos-latest` 收敛至 Python `3.13`（保留 `ubuntu-latest` 与 `windows-latest` 的 `3.11`/`3.12`/`3.13`），并新增 `website` job（`npm ci`、`npm test`、`ASTRO_TELEMETRY_DISABLED=1 npm run build`）；[scripts/import_smoke.py](../scripts/import_smoke.py) 扩展至 43 个模块，覆盖阶段 3 与第 2 轮全部新增核心模块。
+  2. **ZIP 解压安全上限与 `mcp_batches` 重启恢复**：[src/litloop/citations/checker.py](../src/litloop/citations/checker.py) 与 [src/litloop/extractors/si_parser.py](../src/litloop/extractors/si_parser.py) 对 `.docx` / `.xlsx` 归档同时执行 `ZipInfo.file_size` 预检与分块流式字节上限拦截（防伪造文件头的 Zip Bomb），新增 [tests/test_security_round4.py](../tests/test_security_round4.py)；[src/litloop/download/mcp_batches.py](../src/litloop/download/mcp_batches.py) 在 `get_batch_status()` 中将不在当前进程 `_BATCHES` 的持久化 `running` 记录自动修正并回写为 `interrupted`（同步更新 [docs/APP_DATA.md](APP_DATA.md)）。
+  3. **阶段 3 前端细节、跨通道本地 PDF 发现与官网/技能文档同步**：[src/litloop/desktop/synthesis_jobs.py](../src/litloop/desktop/synthesis_jobs.py) 打通 `output_dir/.doi_index.json`（`download_jobs.local_files()`）与 `same_paper()` DOI/arXiv 双向别名，使经 MCP 或 CLI 下载的 PDF 在「分析归纳」「引用核查」与 `read_paper_pdf` 中同样立即可用，并纳入 [app/package.json](../app/package.json) `lint:copy`；[src/litloop/desktop/server.py](../src/litloop/desktop/server.py) `POST /api/citations/check-docx` 在 `b64decode` 前拦截超 25 MB 的 Base64 载荷；[app/src/lib/api.ts](../app/src/lib/api.ts) 与 [app/src/components/synthesis-view.tsx](../app/src/components/synthesis-view.tsx) 展示 `SI N` / `图表 N` 徽标与 `si_source` 补充材料溯源提示；[app/src/components/citation-checker-panel.tsx](../app/src/components/citation-checker-panel.tsx) 移除重复渲染的 Word 文件横幅并新增「填入示例草稿」按钮；更新 [skills-src/](../skills-src/) 模板（清理幽灵工具名 `litloop_verify_identifiers`，补充异步批量 `async_mode=True` + `litloop_batch_status`、`compact`/`abstract_chars`、英文 `relevance` 与 `zotero_push` 兜底）并由 `build_skills.py` 重新生成技能文档；同步中英文 [privacy-limits-changelog.md](../website/src/content/docs/zh/privacy-limits-changelog.md) 与 [models-and-agent.md](../website/src/content/docs/zh/models-and-agent.md)。
+- **验证**：`scripts/import_smoke.py`（43/43）、定向与安全单测、`scripts/check_release_consistency.py`、`app/`（`npm run build` + `npm run lint:copy`）、`website/`（`npm test` + `npm run build`）及全文件 UTF-8 + LF 检查均通过。
+
 ## 2026-12-26：完成 `v1.19.0` 发版前全部离线文档、官网与桌面端边界单测收口
 
 - **背景**：按 `TODO.md` 在统一真机实测前先收口所有离线工作，通过双 Agent Worktree（`main` + `collab/work` @ `c180318`）并行完成。

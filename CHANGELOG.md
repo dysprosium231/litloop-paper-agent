@@ -4,10 +4,10 @@
 
 ### 新增功能
 
-- **阶段 3「分析归纳」与交互式溯源查看器**：新增桌面端「分析归纳」页，支持自定义 JSON Schema 对比表抽取、单元格级逐字引文溯源（点击单元格在右侧抽屉高亮原 PDF 页码）、Markdown / CSV / JSON 导出，以及对话栏只读工具 `read_paper_pdf` 单篇原文页定位问答。
-- **补充材料（SI）与 PDF 图注 / 表注联合抽取**：新增 `extractors/si_parser.py`（`.xlsx` / `.docx` / `.pdf` / `.csv` / `.tsv` 坐标锚点解析与自动发现）与 `extractors/figure_captions.py`（中英文图注 / 表注抽取），自动并入对比表抽取上下文。
-- **两层「引用核查」（Citation Checker，含 Word `.docx` 导入）**：新增 `citations/checker.py` 与桌面端「引用核查」面板，支持 Markdown / LaTeX / BibTeX / `.docx` 手稿导入，第 1 层校验 Crossref/OpenAlex 题录真伪与元数据偏差，第 2 层绑定当前会话 PDF 审查论断支撑度并做逐字摘录校验。
-- **第 22 个 MCP 工具 `litloop_batch_status` 与异步批量下载**：`litloop_batch_download` 支持 `async_mode=true` 后台执行并持久化进度至 `mcp_batches/<batch_id>.json`，配合 `litloop_batch_status(batch_id)` 轮询彻底规避 MCP 3 分钟同步超时。
+- **阶段 3「分析归纳」与交互式溯源查看器**：新增桌面端「分析归纳」页，支持自定义 JSON Schema 对比表抽取、单元格级逐字引文溯源（点击单元格在右侧抽屉高亮原 PDF 页码，展示补充材料与图表徽标）、Markdown / CSV / JSON 导出，以及对话栏只读工具 `read_paper_pdf` 单篇原文页定位问答；自动兼容由桌面端、MCP 或 CLI 下载至保存位置的本地 PDF（含 DOI 与 arXiv 编号双向映射）。
+- **补充材料（SI）与 PDF 图注 / 表注联合抽取**：新增 `extractors/si_parser.py`（`.xlsx` / `.docx` / `.pdf` / `.csv` / `.tsv` 坐标锚点解析、自动发现与解压字节安全上限防护）与 `extractors/figure_captions.py`（中英文图注 / 表注抽取），自动并入对比表抽取上下文。
+- **两层「引用核查」（Citation Checker，含 Word `.docx` 导入与示例草稿）**：新增 `citations/checker.py` 与桌面端「引用核查」面板，支持 Markdown / LaTeX / BibTeX / `.docx` 手稿导入（含解压体积安全上限防护）与一键填入示例草稿，第 1 层校验 Crossref/OpenAlex 题录真伪与元数据偏差，第 2 层绑定当前会话 PDF 审查论断支撑度并做逐字摘录校验。
+- **第 22 个 MCP 工具 `litloop_batch_status` 与异步批量下载**：`litloop_batch_download` 支持 `async_mode=true` 后台执行并持久化进度至 `mcp_batches/<batch_id>.json`（进程重启后遗留 `running` 记录自动修正为 `interrupted`），配合 `litloop_batch_status(batch_id)` 轮询彻底规避 MCP 3 分钟同步超时。
 - **Tauri v2 应用内自动更新与持久化轮转日志**：接入 `tauri-plugin-updater` / `tauri-plugin-process` 与 Ed25519 签名公钥；日志支持 5 MB × 5 轮转与凭据脱敏，诊断包自动包含持久化日志。
 - **学术站点分流测速与一键隔离安装 `zotero-mcp`**：网络设置与首次引导内置 15 站直连/代理测速与 `host_proxy_hosts` 动态推荐；接入 `truststore` 信任操作系统根证书；支持在「可选组件 / Zotero」一键隔离安装 `zotero-mcp`。
 - **定期追踪并回评分与系统综述双人盲评仲裁**：追踪检查抓到的新文献支持一键并回原筛选会话并评分；历史页支持复现存档、导出盲评包、导入双人对比计算 Cohen's κ 与分歧仲裁。

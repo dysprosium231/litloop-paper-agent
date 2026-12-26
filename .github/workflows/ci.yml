@@ -14,6 +14,12 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.12", "3.13"]
+        # Avoid concurrent hosted macOS arm64 pool queuing false-reds; keep 3.13 on macOS.
+        exclude:
+          - os: macos-latest
+            python-version: "3.11"
+          - os: macos-latest
+            python-version: "3.12"
 
     steps:
       - uses: actions/checkout@v7
@@ -85,3 +91,28 @@ jobs:
 
       - name: Check the Rust shell
         run: cargo check --manifest-path src-tauri/Cargo.toml
+
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build site
+        env:
+          ASTRO_TELEMETRY_DISABLED: "1"
+        run: npm run build

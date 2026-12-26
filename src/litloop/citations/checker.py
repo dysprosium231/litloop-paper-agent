@@ -40,6 +40,9 @@ _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 _VALID_VERDICTS = frozenset({"supported", "partial", "unsupported"})
 _DOCX_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 _W_NS = f"{{{_DOCX_NS['w']}}}"
+_MAX_DOCX_MEMBER_BYTES = 20 * 1024 * 1024
+_MAX_DOCX_TOTAL_BYTES = 30 * 1024 * 1024
+_ZIP_READ_CHUNK_BYTES = 64 * 1024
 
 _AUDIT_SYSTEM_PROMPT = (
     "You are a strict academic citation auditor. "
@@ -765,15 +768,60 @@ def _extract_docx_block_lines(container: ET.Element) -> list[str]:
     return lines
 
 
-def _extract_docx_notes(zf: zipfile.ZipFile, member_name: str, note_tag: str) -> list[str]:
+def _read_zip_member_limited(
+    zf: zipfile.ZipFile,
+    member_name: str,
+    *,
+    max_bytes: int,
+    remaining_total: int,
+) -> bytes:
+    """Read a ZIP member with declared-size precheck and streaming byte budget enforcement."""
+    info = zf.getinfo(member_name)
+    limit = min(max_bytes, remaining_total)
+    if limit < 0 or info.file_size > max_bytes or info.file_size > remaining_total:
+        raise ValueError(
+            f"DOCX 内部文件 {member_name} 解压体积超过安全上限（声明 {info.file_size} 字节，上限 {max(0, limit)} 字节）"
+        )
+    chunks: list[bytes] = []
+    total_read = 0
+    with zf.open(info, "r") as fp:
+        while True:
+            buf = fp.read(_ZIP_READ_CHUNK_BYTES)
+            if not buf:
+                break
+            total_read += len(buf)
+            if total_read > limit:
+                raise ValueError(
+                    f"DOCX 内部文件 {member_name} 实际解压体积超过安全上限（超过 {max(0, limit)} 字节）"
+                )
+            chunks.append(buf)
+    return b"".join(chunks)
+
+
+def _extract_docx_notes(
+    zf: zipfile.ZipFile,
+    member_name: str,
+    note_tag: str,
+    *,
+    max_bytes: int | None = None,
+    remaining_total: int | None = None,
+) -> tuple[list[str], int]:
     """Extract footnote or endnote text from word/footnotes.xml or word/endnotes.xml."""
     if member_name not in zf.namelist():
-        return []
+        return [], 0
+    m_cap = _MAX_DOCX_MEMBER_BYTES if max_bytes is None else max_bytes
+    t_cap = _MAX_DOCX_TOTAL_BYTES if remaining_total is None else remaining_total
+    raw_xml = _read_zip_member_limited(
+        zf,
+        member_name,
+        max_bytes=m_cap,
+        remaining_total=t_cap,
+    )
     try:
-        root = ET.fromstring(zf.read(member_name))
+        root = ET.fromstring(raw_xml)
     except ET.ParseError as exc:
         logger.debug("docx optional part %s parse failed: %s", member_name, exc)
-        return []
+        return [], len(raw_xml)
 
     type_attr = f"{_W_NS}type"
     skip_types = {"separator", "continuationSeparator", "continuationNotice"}
@@ -784,7 +832,7 @@ def _extract_docx_notes(zf: zipfile.ZipFile, member_name: str, note_tag: str) ->
         note_lines = _extract_docx_block_lines(note)
         if note_lines:
             lines.append(" ".join(note_lines))
-    return lines
+    return lines, len(raw_xml)
 
 
 def extract_docx_manuscript(path_or_bytes: str | Path | bytes) -> str:
@@ -809,15 +857,36 @@ def extract_docx_manuscript(path_or_bytes: str | Path | bytes) -> str:
         with zipfile.ZipFile(zip_source, "r") as zf:
             if "word/document.xml" not in zf.namelist():
                 raise ValueError("无效的 DOCX 文件：缺少 word/document.xml")
+            remaining = _MAX_DOCX_TOTAL_BYTES
+            doc_raw = _read_zip_member_limited(
+                zf,
+                "word/document.xml",
+                max_bytes=_MAX_DOCX_MEMBER_BYTES,
+                remaining_total=remaining,
+            )
+            remaining -= len(doc_raw)
             try:
-                doc_root = ET.fromstring(zf.read("word/document.xml"))
+                doc_root = ET.fromstring(doc_raw)
             except ET.ParseError as exc:
                 raise ValueError(f"DOCX XML 解析失败：{exc}") from exc
 
             body = doc_root.find("w:body", _DOCX_NS)
             body_lines = _extract_docx_block_lines(body) if body is not None else []
-            footnote_lines = _extract_docx_notes(zf, "word/footnotes.xml", "footnote")
-            endnote_lines = _extract_docx_notes(zf, "word/endnotes.xml", "endnote")
+            footnote_lines, fn_bytes = _extract_docx_notes(
+                zf,
+                "word/footnotes.xml",
+                "footnote",
+                max_bytes=_MAX_DOCX_MEMBER_BYTES,
+                remaining_total=remaining,
+            )
+            remaining -= fn_bytes
+            endnote_lines, _ = _extract_docx_notes(
+                zf,
+                "word/endnotes.xml",
+                "endnote",
+                max_bytes=_MAX_DOCX_MEMBER_BYTES,
+                remaining_total=remaining,
+            )
     except zipfile.BadZipFile as exc:
         raise ValueError(f"无效或损坏的 DOCX 文件：{exc}") from exc
 

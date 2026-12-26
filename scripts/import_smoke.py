@@ -12,16 +12,20 @@ import sys
 
 MODULES = [
     "litloop.cli.main", "litloop.cli.commands", "litloop.server", "litloop.desktop.server",
-    "litloop.institutional.auth", "litloop.sources", "litloop.desktop.download_jobs", "litloop.institutional.schools",
+    "litloop.institutional.auth", "litloop.sources", "litloop.desktop.download_jobs", "litloop.desktop.synthesis_jobs",
+    "litloop.institutional.schools",
     "litloop.browser.engine",
     "litloop.search.quick", "litloop.search.deep", "litloop.search.scansci_find",
     "litloop.search.abstracts", "litloop.search.title_to_doi", "litloop.search.screening",
     "litloop.download.fetcher", "litloop.download.pipeline", "litloop.download.pdf",
     "litloop.download.rename", "litloop.download.doi_check", "litloop.download.progress",
-    "litloop.download.markdown",
+    "litloop.download.markdown", "litloop.download.mcp_batches",
+    "litloop.extractors.pdf_pages", "litloop.extractors.si_parser",
+    "litloop.extractors.figure_captions", "litloop.extractors.synthesis",
     "litloop.terms.text", "litloop.terms.spelling", "litloop.terms.glossary",
     "litloop.citations.formats", "litloop.citations.bibtex_crossref", "litloop.citations.bib_import",
-    "litloop.citations.paper_list", "litloop.citations.session_export",
+    "litloop.citations.paper_list", "litloop.citations.session_export", "litloop.citations.checker",
+    "litloop.agents.client", "litloop.agents.chat_agent",
     "litloop.tor.proxy", "litloop.tor.embedded",
     "litloop.zotero.client", "litloop.zotero.bridge",
 ]

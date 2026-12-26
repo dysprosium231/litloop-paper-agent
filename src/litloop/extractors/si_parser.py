@@ -35,6 +35,86 @@ _NUM_UNIT_RE = re.compile(
     re.I,
 )
 _DOCX_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+_MAX_SI_MEMBER_BYTES = 20 * 1024 * 1024
+_MAX_SI_TOTAL_BYTES = 30 * 1024 * 1024
+_MAX_XLSX_ZIP_MEMBER_BYTES = 50 * 1024 * 1024
+_MAX_XLSX_ZIP_TOTAL_BYTES = 100 * 1024 * 1024
+_ZIP_READ_CHUNK_BYTES = 64 * 1024
+
+
+class _ZipLimitExceededError(ValueError):
+    """Raised when a ZIP-based SI file exceeds safe decompressed byte limits."""
+
+
+def _read_zip_member_limited(
+    zf: zipfile.ZipFile,
+    member_name: str,
+    *,
+    max_bytes: int,
+    remaining_total: int,
+) -> bytes:
+    """Read a ZIP member with declared-size precheck and streaming byte budget enforcement."""
+    info = zf.getinfo(member_name)
+    limit = min(max_bytes, remaining_total)
+    if limit < 0 or info.file_size > max_bytes or info.file_size > remaining_total:
+        raise _ZipLimitExceededError(
+            f"内部成员 {member_name} 解压体积超过安全上限（声明 {info.file_size} 字节，上限 {max(0, limit)} 字节）"
+        )
+    chunks: list[bytes] = []
+    total_read = 0
+    with zf.open(info, "r") as fp:
+        while True:
+            buf = fp.read(_ZIP_READ_CHUNK_BYTES)
+            if not buf:
+                break
+            total_read += len(buf)
+            if total_read > limit:
+                raise _ZipLimitExceededError(
+                    f"内部成员 {member_name} 实际解压体积超过安全上限（超过 {max(0, limit)} 字节）"
+                )
+            chunks.append(buf)
+    return b"".join(chunks)
+
+
+def _verify_zip_archive_budget(
+    zf: zipfile.ZipFile,
+    *,
+    max_member_bytes: int,
+    max_total_bytes: int,
+) -> None:
+    """Verify both declared and streamed decompressed sizes across all ZIP members."""
+    declared_total = 0
+    members = [info for info in zf.infolist() if not info.is_dir()]
+    for info in members:
+        if info.file_size > max_member_bytes:
+            raise _ZipLimitExceededError(
+                f"内部成员 {info.filename} 解压体积超过安全上限（声明 {info.file_size} 字节 > {max_member_bytes} 字节）"
+            )
+        declared_total += info.file_size
+        if declared_total > max_total_bytes:
+            raise _ZipLimitExceededError(
+                f"归档总解压体积超过安全上限（声明合计 {declared_total} 字节 > {max_total_bytes} 字节）"
+            )
+
+    actual_total = 0
+    for info in members:
+        member_read = 0
+        with zf.open(info, "r") as fp:
+            while True:
+                buf = fp.read(_ZIP_READ_CHUNK_BYTES)
+                if not buf:
+                    break
+                n = len(buf)
+                member_read += n
+                actual_total += n
+                if member_read > max_member_bytes:
+                    raise _ZipLimitExceededError(
+                        f"内部成员 {info.filename} 实际解压体积超过安全上限（超过 {max_member_bytes} 字节）"
+                    )
+                if actual_total > max_total_bytes:
+                    raise _ZipLimitExceededError(
+                        f"归档实际总解压体积超过安全上限（超过 {max_total_bytes} 字节）"
+                    )
 
 
 @dataclass(frozen=True)
@@ -74,6 +154,23 @@ def _parse_xlsx(
         import openpyxl
     except ImportError as exc:
         return [], f"缺少 openpyxl 依赖，无法解析 Excel：{exc}"
+
+    try:
+        with zipfile.ZipFile(str(path), "r") as zf:
+            _verify_zip_archive_budget(
+                zf,
+                max_member_bytes=_MAX_XLSX_ZIP_MEMBER_BYTES,
+                max_total_bytes=_MAX_XLSX_ZIP_TOTAL_BYTES,
+            )
+    except _ZipLimitExceededError as exc:
+        logger.debug("read_si_file xlsx zip limit %s: %s", path, exc)
+        return [], f"XLSX 文件解压体积超过安全上限：{exc}"
+    except zipfile.BadZipFile as exc:
+        logger.debug("read_si_file xlsx bad zip %s: %s", path, exc)
+        return [], f"XLSX 文件损坏或已加密（BadZipFile）：{exc}"
+    except Exception as exc:
+        logger.debug("read_si_file xlsx zip precheck failed %s: %s", path, exc)
+        return [], f"无法读取 XLSX 文件（{type(exc).__name__}）：{exc}"
 
     wb = None
     try:
@@ -138,7 +235,15 @@ def _parse_docx(path: Path) -> tuple[list[SIChunk], str | None]:
         with zipfile.ZipFile(str(path), "r") as zf:
             if "word/document.xml" not in zf.namelist():
                 return [], "无效的 DOCX 文件：缺少 word/document.xml"
-            raw_xml = zf.read("word/document.xml")
+            raw_xml = _read_zip_member_limited(
+                zf,
+                "word/document.xml",
+                max_bytes=_MAX_SI_MEMBER_BYTES,
+                remaining_total=_MAX_SI_TOTAL_BYTES,
+            )
+    except _ZipLimitExceededError as exc:
+        logger.debug("read_si_file docx zip limit %s: %s", path, exc)
+        return [], f"DOCX 文件解压体积超过安全上限：{exc}"
     except zipfile.BadZipFile as exc:
         logger.debug("read_si_file docx bad zip %s: %s", path, exc)
         return [], f"DOCX 文件损坏或已加密（BadZipFile）：{exc}"

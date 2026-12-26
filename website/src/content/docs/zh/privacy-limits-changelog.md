@@ -28,6 +28,12 @@ LitLoop 是纯本地运行的软件，**没有账号系统，不上报遥测，�
 
 ## 近期更新日志
 
+### v1.19.0 预备（Unreleased）
+- **阶段 3「分析归纳」与交互式溯源查看器**：支持自定义 JSON Schema 对比表抽取、单元格级逐字引文溯源（右侧抽屉定位高亮原 PDF 页码）、补充材料（SI：`.xlsx` / `.docx` / `.pdf` / `.csv` / `.tsv` 坐标锚点，带解压体积上限安全防护）与 PDF 图注 / 表注联合抽取，以及对话栏只读工具 `read_paper_pdf` 单篇原文页问答。
+- **两层「引用核查」（含 Word `.docx` 导入）**：支持 Markdown / LaTeX / BibTeX / `.docx` 手稿导入，第 1 层核验 Crossref / OpenAlex 题录真伪与元数据偏差，第 2 层绑定当前会话本地 PDF 审查论断支撑度并做逐字摘录校验。
+- **第 22 个 MCP 工具 `litloop_batch_status` 与异步批量下载**：`litloop_batch_download(async_mode=true)` 后台执行并持久化进度至 `mcp_batches/<batch_id>.json`（服务重启后遗留 `running` 状态自动修正为 `interrupted`），彻底规避 MCP 3 分钟同步超时。
+- **批量下载与检索高压稳定性**：快车道逐篇即时落盘缓存与原子化 `.doi_index.json`、`litloop_zotero_push` 三级兜底查找、WebVPN 失效预警（`auth_warning`）、210s 浏览器槽位看门狗、OpenAIRE / DOAJ ≤5s 短超时、Elsevier Gold OA `/pdfft` 直链推导、`SiC/Al` 斜杠复合词短语保护、跨预印本二次去重、英文 `relevance` 枚举兼容、`time_budget_s=90` 软时间预算守卫以及 `compact` / `abstract_chars` 输出裁剪。
+
 ### v1.18.5（2026-11-23）
 - 多 Harness（Claude Code / WorkBuddy / DeepSeek Harness / Codex CLI / 内置 Agent）自动探测与一键同步 MCP 配置。
 - 深度检索支持原对话续接（`--resume` / `--session-id` / `exec resume`）与对话详情透明展开。

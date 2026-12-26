@@ -308,3 +308,122 @@ def test_citations_check_docx_endpoint_and_validation(desktop_client, monkeypatc
         json={"filename": "bad.docx", "content_base64": "!!!not-base64!!!"},
     )
     assert bad_b64.status_code == 400
+
+
+def test_synthesis_and_pdf_qa_discover_mcp_doi_index_and_arxiv_aliases(desktop_client, monkeypatch):
+    """PDFs downloaded via MCP/CLI (recorded only in output_dir/.doi_index.json) must be visible to Stage 3."""
+    from litloop.citations import checker
+
+    client, tmp_path = desktop_client
+    papers_dir = tmp_path / "papers"
+    pdf_journal = _make_pdf(
+        papers_dir / "SiC_Al_2025.pdf",
+        ["SiC/Al composite yielded 620 MPa tensile strength at 300 K."],
+    )
+    pdf_arxiv = _make_pdf(
+        papers_dir / "arxiv_2405.01234.pdf",
+        ["Preprint reports fracture toughness of 18.4 MPa m1/2."],
+    )
+
+    # Write ONLY .doi_index.json (no desktop download_jobs JSON!), using URL-prefixed DOI and bare arXiv ID.
+    (papers_dir / ".doi_index.json").write_text(
+        json.dumps(
+            {
+                "10.1016/j.jmrt.2025.01.001": {"file": str(pdf_journal), "source": "oa_url"},
+                "2405.01234": {"file": str(pdf_arxiv), "source": "arxiv"},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    sid = screening.save(
+        "SiC/Al mechanical properties",
+        [
+            {
+                "doi": "https://doi.org/10.1016/j.jmrt.2025.01.001",
+                "title": "High-strength SiC/Al composite",
+                "authors": ["Chen Zhang"],
+                "year": 2025,
+                "relevance": "高",
+                "reason": "直接测试拉伸强度",
+                "decision": "selected",
+            },
+            {
+                "doi": "10.48550/arXiv.2405.01234",
+                "title": "Toughness of SiC/Al laminates",
+                "authors": ["Mei Wang"],
+                "year": 2024,
+                "relevance": "高",
+                "reason": "断裂韧性",
+                "decision": "selected",
+            },
+        ],
+        mode="quick",
+    )["session"]
+
+    # 1) Synthesis overview discovers both PDFs from .doi_index.json despite DOI prefix & arXiv alias differences
+    ov = client.get(f"/api/synthesis/{sid}")
+    assert ov.status_code == 200
+    listed = ov.json()["papers"]
+    assert len(listed) == 2
+    assert all(p["pdf_exists"] is True for p in listed)
+
+    # 2) Built-in Agent read_paper_pdf locates and reads the arXiv-aliased PDF
+    qa = json.loads(
+        chat_agent._exec_readonly_tool(
+            "read_paper_pdf",
+            {"query": "fracture toughness", "paper_ref": "10.48550/arXiv.2405.01234"},
+            sid,
+            config.load_config(),
+        )
+    )
+    assert qa["hits"][0]["page"] == 1
+    assert "18.4" in qa["hits"][0]["snippet"]
+
+    # 3) Citation Checker attaches both session PDFs
+    monkeypatch.setattr(
+        checker,
+        "verify_reference",
+        lambda ref, **kw: {
+            "key": ref["key"],
+            "status": "verified",
+            "discrepancies": [],
+            "matched": {"doi": ref.get("doi"), "title": ref.get("title"), "year": ref.get("year")},
+            "source": "openalex",
+            "error": None,
+        },
+    )
+    res = client.post(
+        "/api/citations/check",
+        json={
+            "text": (
+                "SiC/Al reached 620 MPa [1].\n\n"
+                "References\n"
+                "[1] Chen Zhang. High-strength SiC/Al composite. 2025. doi:10.1016/j.jmrt.2025.01.001\n"
+            ),
+            "session_id": sid,
+            "verify_claims": False,
+        },
+    )
+    assert res.status_code == 200
+    assert res.json()["attached_pdfs"] == 2
+
+
+def test_citations_check_docx_rejects_oversized_base64_before_decode(desktop_client, monkeypatch):
+    import base64
+
+    client, _ = desktop_client
+    monkeypatch.setattr(server, "_MAX_DOCX_BASE64_CHARS", 128)
+    monkeypatch.setattr(
+        base64,
+        "b64decode",
+        lambda *_a, **_kw: pytest.fail("b64decode must not run on oversized base64 payload"),
+    )
+
+    res = client.post(
+        "/api/citations/check-docx",
+        json={"filename": "huge.docx", "content_base64": "A" * 256},
+    )
+    assert res.status_code == 400
+    assert "25 MB" in res.json()["detail"]

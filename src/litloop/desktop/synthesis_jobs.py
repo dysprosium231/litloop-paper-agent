@@ -11,6 +11,7 @@ from .. import config as _config
 from .. import db, store
 from ..agents import client as agent_client
 from ..extractors import pdf_pages, synthesis
+from ..identifiers import canonical_doi
 from ..log import get_logger
 from . import download_jobs
 
@@ -33,11 +34,24 @@ def _synthesis_path(session_id: str) -> Path:
 
 
 def _norm_doi(doi: str) -> str:
-    return str(doi or "").strip().lower()
+    raw = str(doi or "").strip()
+    return canonical_doi(raw) or raw.lower()
+
+
+def _doi_aliases(doi: str) -> set[str]:
+    raw = str(doi or "").strip()
+    if not raw:
+        return set()
+    aliases = set(download_jobs.same_paper(raw))
+    norm = _norm_doi(raw)
+    if norm:
+        aliases.add(norm)
+    aliases.add(raw.lower())
+    return {a for a in aliases if a}
 
 
 def _session_pdf_map(session_id: str) -> tuple[dict[str, str], set[str]]:
-    """Map DOI / normalized title -> local PDF path from download jobs and output_dir."""
+    """Map DOI / arXiv aliases -> local PDF path from desktop download jobs and output_dir (.doi_index.json)."""
     by_doi: dict[str, str] = {}
     all_paths: set[str] = set()
     for job_file in sorted(download_jobs.jobs_dir().glob("*.json"), reverse=True):
@@ -55,9 +69,18 @@ def _session_pdf_map(session_id: str) -> tuple[dict[str, str], set[str]]:
             if p.is_file() and p.suffix.lower() == ".pdf":
                 resolved = str(p.resolve())
                 all_paths.add(resolved)
-                d = _norm_doi(item.get("doi") or "")
-                if d and d not in by_doi:
-                    by_doi[d] = resolved
+                for alias in _doi_aliases(str(item.get("doi") or "")):
+                    if alias not in by_doi:
+                        by_doi[alias] = resolved
+
+    for alias_key, fpath in download_jobs.local_files().items():
+        p = Path(fpath)
+        if p.is_file() and p.suffix.lower() == ".pdf":
+            resolved = str(p.resolve())
+            all_paths.add(resolved)
+            for alias in _doi_aliases(alias_key):
+                if alias not in by_doi:
+                    by_doi[alias] = resolved
     return by_doi, all_paths
 
 
@@ -70,7 +93,7 @@ def list_session_pdfs(session_id: str) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for item in rec.get("items") or []:
         doi = str(item.get("doi") or "").strip()
-        pdf_path = by_doi.get(_norm_doi(doi), "")
+        pdf_path = next((by_doi[k] for k in _doi_aliases(doi) if k in by_doi), "")
         rating = str(item.get("user_relevance") or item.get("relevance") or "").strip()
         decision = item.get("decision")
         out.append({
@@ -159,7 +182,7 @@ def start_synthesis(
     with _LOCK:
         cur = _RUNS.get(session_id)
         if cur and cur.get("state") == "running":
-            raise RuntimeError("该会话正在进行文献抽取，请等待完成或先取消")
+            raise RuntimeError("此检索会话正在抽取对比表，完成后再试或先取消")
         stop_ev = threading.Event()
         _STOPS[session_id] = stop_ev
         run_state = {
@@ -288,6 +311,12 @@ def _is_allowed_pdf(path: Path) -> bool:
                     return True
         except OSError:
             continue
+    for fpath in download_jobs.local_files().values():
+        try:
+            if fpath and str(Path(fpath).resolve()) == resolved_str:
+                return True
+        except OSError:
+            continue
     return False
 
 
@@ -354,9 +383,8 @@ def run_citation_check(
             for p in papers:
                 if not p.get("pdf_exists") or not p.get("pdf_path"):
                     continue
-                doi = _norm_doi(p.get("doi") or "")
-                if doi:
-                    pdf_map[doi] = str(p["pdf_path"])
+                for alias in _doi_aliases(str(p.get("doi") or "")):
+                    pdf_map[alias] = str(p["pdf_path"])
                 label = str(p.get("label") or "").strip()
                 if label:
                     pdf_map[label] = str(p["pdf_path"])
@@ -410,19 +438,10 @@ def run_docx_citation_check(
     if not docx_bytes:
         raise ValueError("上传的 Word（.docx）文件为空")
     if len(docx_bytes) > 25 * 1024 * 1024:
-        raise ValueError("Word 文件超过 25 MB 限制")
+        raise ValueError("Word 文件超过 25 MB 上限")
 
-    extract_fn = getattr(checker, "extract_docx_manuscript", None)
-    if extract_fn is None:
-        raise RuntimeError("Word 手稿解析模块尚未合入，请合入 collab/work 后重试")
-
-    extracted = extract_fn(docx_bytes)
-    if isinstance(extracted, dict):
-        if extracted.get("error"):
-            raise ValueError(str(extracted["error"]))
-        text = str(extracted.get("text") or "").strip()
-    else:
-        text = str(extracted or "").strip()
+    extracted = checker.extract_docx_manuscript(docx_bytes)
+    text = str(extracted or "").strip()
 
     if not text:
         raise ValueError("未能从 Word（.docx）文件提取出有效正文或参考文献")

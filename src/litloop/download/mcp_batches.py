@@ -174,6 +174,26 @@ def start_async_batch(
     }
 
 
+def _reconcile_stale(data: dict[str, Any]) -> dict[str, Any]:
+    """Mark a persisted ``running`` batch as ``interrupted`` when no live worker owns it."""
+    if data.get("state") != "running":
+        return data
+    out = dict(data)
+    now = _now_str()
+    out["state"] = "interrupted"
+    out["in_progress"] = []
+    if not out.get("error"):
+        out["error"] = (
+            "MCP 服务已重启，后台批量下载任务已中断；已完成篇目已写入本地缓存与 .doi_index.json，"
+            "可对剩余 DOI 重新发起下载。"
+        )
+    out["updated_at"] = now
+    if not out.get("finished_at"):
+        out["finished_at"] = now
+    _persist(out)
+    return out
+
+
 def get_batch_status(batch_id: str = "", *, limit: int = 20) -> dict[str, Any]:
     """Return status of one async MCP batch or list recent batches when ``batch_id`` is empty."""
     bid = str(batch_id or "").strip()
@@ -183,14 +203,16 @@ def get_batch_status(batch_id: str = "", *, limit: int = 20) -> dict[str, Any]:
             live = _BATCHES.get(safe)
             if live is not None:
                 return dict(live)
-        path = _batch_path(safe)
-        if path.is_file():
-            try:
-                data = store.read_json(path)
-                if isinstance(data, dict):
-                    return data
-            except (OSError, ValueError):
-                pass
+            path = _batch_path(safe)
+            if path.is_file():
+                try:
+                    data = store.read_json(path)
+                    if isinstance(data, dict):
+                        if data.get("state") == "running":
+                            return _reconcile_stale(data)
+                        return data
+                except (OSError, ValueError):
+                    pass
         return {"error": f"batch not found: {bid}"}
 
     entries: dict[str, dict[str, Any]] = {}
@@ -200,7 +222,12 @@ def get_batch_status(batch_id: str = "", *, limit: int = 20) -> dict[str, Any]:
         except (OSError, ValueError):
             continue
         if isinstance(data, dict) and data.get("batch_id"):
-            entries[str(data["batch_id"])] = data
+            bid_key = str(data["batch_id"])
+            if data.get("state") == "running":
+                with _LOCK:
+                    if bid_key not in _BATCHES:
+                        data = _reconcile_stale(data)
+            entries[bid_key] = data
     with _LOCK:
         for k, v in _BATCHES.items():
             entries[k] = dict(v)

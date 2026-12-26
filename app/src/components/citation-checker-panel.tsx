@@ -16,6 +16,15 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { citationsApi, errorMessage, type CitationCheckReport } from "@/lib/api"
 
+const SAMPLE_DRAFT = [
+  "AlphaFold demonstrated atomic-level accuracy in protein structure prediction across challenging targets [1].",
+  "A hypothetical follow-up claimed room-temperature superconductivity in porous SiOC aerogels [2].",
+  "",
+  "References",
+  "[1] Jumper J, Evans R, Pritzel A, et al. Highly accurate protein structure prediction with AlphaFold. Nature (2021). doi:10.1038/s41586-021-03819-2",
+  "[2] Example A, Demo B. Room-temperature superconductivity in porous SiOC aerogels. Journal of Example Results (2025). doi:10.1000/nonexistent-example-2025",
+].join("\n")
+
 function triggerDownload(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime })
   const url = URL.createObjectURL(blob)
@@ -152,6 +161,13 @@ export function CitationCheckerPanel({
     }
   }
 
+  const handleFillSample = () => {
+    setDocxFile(null)
+    setError(null)
+    setText(SAMPLE_DRAFT)
+    setNotice("已填入示例草稿，选择「开始核查」即可体验。")
+  }
+
   const handleCopyMarkdown = async () => {
     if (!report?.markdown) return
     try {
@@ -184,6 +200,9 @@ export function CitationCheckerPanel({
               <UploadIcon className="mr-1.5 size-3.5" />
               导入 Word（.docx）
             </Button>
+            <Button type="button" size="sm" variant="outline" onClick={handleFillSample}>
+              填入示例草稿
+            </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setShowBib((v) => !v)}>
               {showBib ? "收起 .bib" : "附加 .bib（可选）"}
             </Button>
@@ -202,22 +221,6 @@ export function CitationCheckerPanel({
             </Button>
           </div>
         </div>
-
-        {docxFile && (
-          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
-            <span className="truncate font-medium text-foreground">
-              已选择 Word 手稿：{docxFile.name}（将直接提取正文与参考文献进行核查）
-            </span>
-            <button
-              type="button"
-              onClick={() => setDocxFile(null)}
-              className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-            >
-              <XIcon className="size-3.5" />
-              清除
-            </button>
-          </div>
-        )}
 
         {docxFile && (
           <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">

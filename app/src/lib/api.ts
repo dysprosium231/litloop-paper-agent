@@ -1191,6 +1191,7 @@ export interface SynthesisCellProvenance {
   coord: string
   pages: number[]
   verified: boolean
+  si_source?: string
 }
 
 export interface SynthesisRow {
@@ -1201,6 +1202,8 @@ export interface SynthesisRow {
   filled_count: number
   cells: Record<string, string>
   provenance?: Record<string, SynthesisCellProvenance>
+  si_files?: string[]
+  captions_count?: number
 }
 
 export interface SynthesisResult {

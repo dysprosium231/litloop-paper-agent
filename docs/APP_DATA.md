@@ -212,10 +212,10 @@ app 和 Agent 共用，由 `terms/glossary.py` 经 `store` 读写（2026-10-25 �
 由 `desktop/synthesis_jobs.py` 经 `store.write_json` 加锁写入（含 `schema: store.SCHEMA`），保存该检索会话最近一次阶段 3 对比表抽取结果：
 
 - `schema_def`：本次抽取使用的字段定义（`[{key, label, unit, description}]`，默认 6 列模板或用户自定义 JSON Schema）。
-- `columns`、`rows`、`failures`、`stats`：按行保存抽取字段 `cells`、每个数据列的逐字摘录与溯源核验 `provenance[col] = {value, quote, coord, pages, verified}`，以及失败隔离记录。
+- `columns`、`rows`、`failures`、`stats`：按行保存抽取字段 `cells`、每个数据列的逐字摘录与溯源核验 `provenance[col] = {value, quote, coord, pages, verified}`（命中补充材料时可附带 `si_source`），每行可含 `si_files`（关联补充材料文件名列表）与 `captions_count`（抽取到的图注 / 表注数量），以及失败隔离记录。
 
 ### MCP 异步批量下载 `<litloop home>/mcp_batches/<batch_id>.json`
 
 由 `download/mcp_batches.py` 经 `store.write_json` 加锁写入（含 `schema: store.SCHEMA`），用于 `litloop_batch_download(async_mode=true)` 与 `litloop_batch_status(batch_id)` 跨调用查询后台进度：
 
-- `batch_id`、`state`（`running` / `done` / `failed`）、`output_dir`、`total`、`done`、`succeeded`、`failed`、`pending`、`in_progress`、`results`（已移除 `attempts`）、`failed_dois`、`auth_warning`、`started_at`、`updated_at`、`finished_at`、`error`。
+- `batch_id`、`state`（`running` / `done` / `failed` / `interrupted`；服务重启后遗留的 `running` 状态在查询时自动修正为 `interrupted`）、`output_dir`、`total`、`done`、`succeeded`、`failed`、`pending`、`in_progress`、`results`（已移除 `attempts`）、`failed_dois`、`auth_warning`、`started_at`、`updated_at`、`finished_at`、`error`。

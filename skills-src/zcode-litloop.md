@@ -49,7 +49,7 @@ litloop batch dois.txt --scihub                  # 灰源竞速引擎(scihub_onl
 
 **车道调度是批量默认**(CLI 默认开,MCP `batch_download` 对 ≥3 条标识符自动启用;`config set batch_default_lanes false` 全局关闭):先 **S2 批量预嗅探**(500 DOI/请求,直接拿到 OA PDF 直链,≥`lane_s2_batch_min`(10) 条才启用)→ **快车道并行 HTTP**(OA 直链 + Elsevier API + MDPI CDN 规律构造 `lane_mdpi_cdn`)→ 失败溢流 **灰色源竞速** → **机构级联**,最后瞬时失败冷却重试。MDPI(`10.3390`)走 mdpi-res.com CDN 直连(94% 命中,绕开主站反爬),不消耗嗅探请求。车道模式忽略 `batch_id` 断点(灰色道内部仍保留断点);需要断点续传用 `--no-lanes`。
 
-⚠️ **>300 篇必须分批**——校验阶段并发 validate 会 TimeoutError 崩溃,一个都不下。断点续传:重跑同文件自动跳过已完成;MCP 用相同 `batch_id`。连续 Cloudflare 拦截时停下来排障(见下),不要硬冲。
+⚠️ **>300 篇必须分批**——校验阶段并发 validate 会 TimeoutError 崩溃,一个都不下。MCP 环境下单批 **>4 篇**建议传 `litloop_batch_download(..., async_mode=true)` 并用 `litloop_batch_status(batch_id)` 轮询后台进度,避免触发 MCP 客户端 3 分钟同步超时。断点续传:重跑同文件自动跳过已完成;MCP 用相同 `batch_id`。连续 Cloudflare 拦截时停下来排障(见下),不要硬冲。
 
 ## 检索与引文
 
@@ -75,7 +75,7 @@ litloop search "关键词" --limit 10 --sort cited_by_count   # 13源引擎,失�
 | "模糊引用('Wang 2023 CRISPR 那篇')" | 先 `search "Wang 2023 CRISPR"` 拿候选让用户确认,别硬猜 DOI |
 | 系统性文献发现(PRSIMA/引文追链/高召回多源检索) | 装了 `scansci-find` skill/CLI → 用它;没装 → 本地降级链 `search → verify → resolve-oa → build-queue → batch --lanes`(Find 系 MCP 工具需要可选的 scansci-find CLI) |
 | "帮我找某课题的文献/筛一筛" | 按上面“检索与筛选”流程：定标准 → `litloop_search` → 逐篇给相关度和理由 → `litloop_screening` 保存，用户挑选后 `decide` |
-| "放进 Zotero" | `litloop_zotero_push`（经 zotero-mcp；授权本地写入后直接写进本机 Zotero，同步交给 Zotero） |
+| "放进 Zotero" | `litloop_zotero_push`（经 zotero-mcp，支持可选 `file_path` 及 `.doi_index.json` 兜底；授权本地写入后直接写进本机 Zotero，同步交给 Zotero） |
 | "只要合法来源" | `legal_only` 策略或 `--scihub` 反选 |
 
 队列文件格式(机器可读,人也能手编):`identifier<TAB>channel<TAB>oa_url`,channel ∈ oa/elsevier/grey/institution/auto;`search --out` 与 csv/xlsx 解析自动打标(10.1016→elsevier)。`batch --lanes` 按车道调度:Elsevier API/OA 快车道并行 HTTP → 灰色源竞速 → 机构级联串行,失败逐级溢流。

@@ -18,13 +18,18 @@ detailed tool routing or configuration guidance.
 
 ## Route by intent
 
-- Search or identify papers: `litloop_search`, `litloop_verify_identifiers`,
-  and `litloop_parse_list` for list files.
+- Search or identify papers: `litloop_search`, `litloop_deep_search` (pass
+  `compact=True` / `abstract_chars=250` when context budget is tight),
+  `litloop_find(action="verify")`, and `litloop_parse_list` for list files.
 - Resolve open-access locations: `litloop_prepare_queue(action="resolve_oa")`.
 - Download one paper: `litloop_download` with an explicit strategy when the
   user has a source preference.
-- Process a list: `litloop_parse_list` or `litloop_batch_download`.
-- Export citations: `litloop_citation`; push to Zotero via `litloop_zotero_push`.
+- Process a list: `litloop_parse_list` or `litloop_batch_download` (for >4
+  papers, pass `async_mode=True` and poll `litloop_batch_status(batch_id)` to
+  avoid 3-minute synchronous MCP timeouts).
+- Export citations: `litloop_citation`; push to Zotero via
+  `litloop_zotero_push` (supports optional `file_path` and automatic
+  `.doi_index.json` fallback).
 - Diagnose setup or access: `litloop_diagnostics` (check=health|network|sources|setup).
 
 <!-- include: shared/first-use.md -->

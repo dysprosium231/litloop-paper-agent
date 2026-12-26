@@ -178,3 +178,44 @@ def test_search_and_deep_search_compact_and_abstract_chars(monkeypatch):
     drow = dres["unrated"][0]
     assert "referenced_works" not in drow
     assert len(drow["abstract"]) == 51 and drow["abstract"].endswith("…")
+
+
+def test_async_batch_restart_marks_stale_running_as_interrupted(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(mcp_batches, "_BATCHES", {})
+
+    bdir = mcp_batches.batches_dir()
+    for bid in ("stale-run", "stale-list"):
+        payload = {
+            "schema": 1,
+            "batch_id": bid,
+            "state": "running",
+            "output_dir": str(tmp_path / "papers"),
+            "total": 3,
+            "done": 1,
+            "succeeded": 1,
+            "failed": 0,
+            "in_progress": ["10.1000/b"],
+            "pending": ["10.1000/c"],
+            "results": [{"doi": "10.1000/a", "success": True}],
+            "failed_dois": [],
+            "started_at": "2026-12-26 10:00:00",
+            "updated_at": "2026-12-26 10:01:00",
+            "finished_at": None,
+            "error": None,
+        }
+        (bdir / f"{bid}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    single = json.loads(server.litloop_batch_status("stale-run"))
+    assert single["state"] == "interrupted"
+    assert single["in_progress"] == []
+    assert single["finished_at"]
+    assert "重启" in single["error"] or "中断" in single["error"]
+
+    persisted = json.loads((bdir / "stale-run.json").read_text(encoding="utf-8"))
+    assert persisted["state"] == "interrupted"
+
+    listed = json.loads(server.litloop_batch_status(""))
+    by_id = {b["batch_id"]: b for b in listed["batches"]}
+    assert by_id["stale-run"]["state"] == "interrupted"
+    assert by_id["stale-list"]["state"] == "interrupted"

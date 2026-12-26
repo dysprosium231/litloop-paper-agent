@@ -552,6 +552,28 @@ export function SynthesisPage({
                                 <div className={cn(val === "文中未见" ? "text-muted-foreground" : "text-foreground")}>
                                   {val}
                                 </div>
+                                {col === "文献（作者年份）" &&
+                                  ((row.si_files && row.si_files.length > 0) ||
+                                    (row.captions_count !== undefined && row.captions_count > 0)) && (
+                                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                      {row.si_files && row.si_files.length > 0 && (
+                                        <span
+                                          title={`已关联补充材料：${row.si_files.join("、")}`}
+                                          className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                        >
+                                          SI {row.si_files.length}
+                                        </span>
+                                      )}
+                                      {row.captions_count !== undefined && row.captions_count > 0 && (
+                                        <span
+                                          title={`已提取 ${row.captions_count} 条图注或表注`}
+                                          className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                        >
+                                          图表 {row.captions_count}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 {prov && (prov.coord || prov.verified) && (
                                   <div className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                                     {prov.verified && (
@@ -611,6 +633,14 @@ export function SynthesisPage({
                             <CheckCircle2Icon className="size-3" />原文精确匹配
                           </span>
                         )}
+                        {activeCell.prov.si_source && (
+                          <span
+                            title={`摘录自补充材料：${activeCell.prov.si_source}`}
+                            className="inline-flex max-w-[180px] items-center truncate rounded border border-border bg-background px-1.5 py-0.5 text-[11px] text-foreground/80"
+                          >
+                            补充材料：{activeCell.prov.si_source}
+                          </span>
+                        )}
                       </div>
                       <blockquote className="rounded border-l-2 border-primary/60 bg-background px-2.5 py-1.5 text-foreground/90">
                         {activeCell.prov.quote}
@@ -618,6 +648,15 @@ export function SynthesisPage({
                     </div>
                   ) : (
                     <p className="text-muted-foreground">该格未附带逐字摘录，可下方翻页核对 PDF 原文。</p>
+                  )}
+
+                  {activeCell.row.si_files && activeCell.row.si_files.length > 0 && (
+                    <p
+                      title={`已关联补充材料：${activeCell.row.si_files.join("、")}`}
+                      className="truncate text-[11px] text-muted-foreground"
+                    >
+                      已关联补充材料：{activeCell.row.si_files.join("、")}
+                    </p>
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

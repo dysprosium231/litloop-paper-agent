@@ -32,9 +32,7 @@
 
 ## 正在做
 
-（2026-11-26：已完成 **内置 Agent 主链路优化（包 A/B/C）**——检索期刊过滤与无种子智能精选、多 query 交错去重、思考标签剥离与本地/云端自适应并发、无摘要保守评分、内置模型摘要翻译、`batch_screen` 批量改判卡、`[#n]` 引用跳转及 `download`/`retry_download`/Zotero 上下文闭环，详见 DECISIONS。下一步：后续集中开发阶段 3——PDF 全文问答与「分析归纳」对比表，同时等待用户配合「待实测 1–12」及「待用户决定」中的停止规则结项与「分析归纳」验收标准。）
-
-- **2026-11-27 发版前真机实测与分块修复**：已完成阶段 0–3 主体真机实测并整理出 42 项问题（`B-01`–`B-42`），块 1–6 及第 1 批复测新增 11 项（`B-01`/`B-02`/`B-03`/`B-43`–`B-51`，提交 `debb540`）已落入代码，`litloop.net` V1 官网与双语文档站已上线（`10ddaaf`/`f9cd475`）；当前剩余第 1 批复验与第 2–4 批真机复测，通过后发 `v1.19.0`。
+- **2026-12-26 `v1.19.0` 发版前离线工作已全部收口**：阶段 3「分析归纳」与两层「引用核查」（含 SI、PDF 图注/表注、Word `.docx`、示例草稿与补充材料徽标）、第 22 个 MCP 工具 `litloop_batch_status` 与异步批量下载（含进程重启 `interrupted` 恢复）、42 篇高压反馈 8 项修复、`.docx`/`.xlsx` 解压体积安全上限防护、CI 矩阵收敛与 `website` 构建门禁、双语文档与 `CHANGELOG.md` 草稿均已落地（详见 [docs/DECISIONS.md](docs/DECISIONS.md)）；当前仅剩下方「待实测」统一真机验收，通过后即可发布 `v1.19.0`。
 
 ## 待用户决定
 
@@ -103,7 +101,7 @@
   - [ ] 发布下一版签名安装包并实测一次端到端自动更新升级。
 
 ### 测试
-- [x] 补测试空洞（评审 14）：已补 `schools`、`resolver`、`session_broker`、PDF 归属校验、`publisher_pdf_router`、`session_store`、`publisher_access`、`bib_import`、`bibtex_crossref`、`http_utils`、`europepmc`、`oa_discovery`、`models`、`pdf_extractor`、`profile_health`、`remote_assist`、`camofox_api`、`cloakbrowser_compat`、`cli/commands`、`extractors` HTML 路由与 `publisher_adapters/generic.py`；2026-12-26 补齐 `tests/test_desktop_round3_edges.py`（11 条覆盖 `settings.py`、`translate.py`、`download_jobs.py` 边界分支）。
+- [x] 补测试空洞（评审 14）：已补 `schools`、`resolver`、`session_broker`、PDF 归属校验、`publisher_pdf_router`、`session_store`、`publisher_access`、`bib_import`、`bibtex_crossref`、`http_utils`、`europepmc`、`oa_discovery`、`models`、`pdf_extractor`、`profile_health`、`remote_assist`、`camofox_api`、`cloakbrowser_compat`、`cli/commands`、`extractors` HTML 路由与 `publisher_adapters/generic.py`；2026-12-26 补齐 `tests/test_desktop_round3_edges.py`（11 条桌面端边界单测）与 `tests/test_security_round4.py`（`.docx`/`.xlsx` 解压上限防护单测）。
 
 ### 分析归纳与引用核查
 - [x] **后端抽取协议升级（2026-12-07）**：[src/litloop/extractors/synthesis.py](src/litloop/extractors/synthesis.py) 支持抽取前自定义 JSON Schema（保留 6 列材料/化学默认模板）、单元格级原文逐字摘录（`quote`）与精确坐标（页码/SI 单元格）及逐字核验（`verify_quote_in_pages` / `verify_quote_in_si_chunks`）。

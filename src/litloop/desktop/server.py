@@ -39,6 +39,8 @@ from ..search import screening
 # own origins (Windows uses http://tauri.localhost, macOS/Linux tauri://localhost).
 ORIGINS = ["http://localhost:1420", "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"]
 _SESSION_ID = re.compile(r"^[\w一-鿿.-]{1,200}$")
+_MAX_DOCX_UPLOAD_BYTES = 25 * 1024 * 1024
+_MAX_DOCX_BASE64_CHARS = ((_MAX_DOCX_UPLOAD_BYTES + 2) // 3) * 4 + 64
 
 
 class Rating(BaseModel):
@@ -1697,7 +1699,9 @@ def create_app(token: str) -> FastAPI:
         if not raw_b64:
             raise HTTPException(400, "缺少 Word 文件 Base64 内容")
         if "," in raw_b64 and raw_b64.startswith("data:"):
-            raw_b64 = raw_b64.split(",", 1)[1]
+            raw_b64 = raw_b64.split(",", 1)[1].strip()
+        if len(raw_b64) > _MAX_DOCX_BASE64_CHARS:
+            raise HTTPException(400, "Word 文件超过 25 MB 上限")
         try:
             docx_bytes = base64.b64decode(raw_b64, validate=True)
         except (binascii.Error, ValueError) as exc:
