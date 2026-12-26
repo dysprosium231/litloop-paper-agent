@@ -13,8 +13,8 @@ const prefix = lang === "zh" ? "" : "/en";
 const copy = lang === "zh"
   ? {
       title: "LitLoop — 内置 AI Agent 的独立桌面文献研究工作台",
-      desc: "内置 AI Agent 的独立桌面文献研究工作台：检索、筛选、下载、归档 Zotero 一体完成（可选联动外部 Agent / MCP）。数据保存在本机，Apache-2.0 开源。",
-      heroSub: "内置 AI Agent 的独立桌面文献研究工作台 — 检索、筛选、下载、归档 Zotero 一体完成（可选联动外部 Agent / MCP）。",
+      desc: "内置 AI Agent 的独立桌面文献研究工作台：检索、筛选、下载、归档 Zotero、分析归纳与引用核查一体完成（可选联动外部 Agent / MCP）。数据保存在本机，Apache-2.0 开源。",
+      heroSub: "内置 AI Agent 的独立桌面文献研究工作台 — 检索、筛选、下载、归档 Zotero、分析归纳与引用核查一体完成（可选联动外部 Agent / MCP）。",
       heroNote: "当前桌面安装包面向 Windows 10/11（64 位）；macOS / Linux 可通过 CLI 与 MCP 使用。项目仍在持续迭代中。",
       ctaPrimary: `下载 Windows 安装包（${fallbackRelease.tag}）`,
       ctaDocs: "阅读文档",
@@ -77,7 +77,7 @@ const copy = lang === "zh"
         { n: "03", title: "键盘高效筛选", desc: "↑/↓ 切换、1–4 改判、空格加入下载，配合 Ctrl+L 助手纠偏续跑。" },
         { n: "04", title: "逐篇通道下载", desc: "开放获取、出版商官网与高校通道自动衔接，需人工操作时清晰提醒。" },
         { n: "05", title: "推送 Zotero 7", desc: "按下载批次免 API Key 本地写入分类，已有条目复用、附带 PDF。" },
-        { n: "06", title: "历史、PRISMA 与追踪", desc: "导出 PRISMA 流程、BibTeX / RIS / DOI 与双人盲评包，并定期追踪新文献。" },
+        { n: "06", title: "分析归纳、引用核查与追踪", desc: "生成可溯源对比表（支持 SI 与图注）、核查手稿与 Word（.docx）引用，导出 PRISMA 与 BibTeX / RIS 并定期追踪新文献。" },
       ],
       trustHeading: "设计原则与开源声明",
       principles: [
@@ -90,8 +90,8 @@ const copy = lang === "zh"
     }
   : {
       title: "LitLoop — Standalone Desktop Literature Workbench with a Built-in AI Agent",
-      desc: "Standalone desktop literature workbench with a built-in AI agent: search, screen, download, and file into Zotero end to end (optional external agent / MCP support). Local-first, Apache-2.0.",
-      heroSub: "A standalone desktop literature workbench with a built-in AI agent — search, screen, download, and file into Zotero end to end (optional external agent / MCP support).",
+      desc: "Standalone desktop literature workbench with a built-in AI agent: search, screen, download, file into Zotero, synthesize evidence, and verify citations end to end (optional external agent / MCP support). Local-first, Apache-2.0.",
+      heroSub: "A standalone desktop literature workbench with a built-in AI agent — search, screen, download, file into Zotero, synthesize evidence, and verify citations end to end (optional external agent / MCP support).",
       heroNote: "Desktop installers target Windows 10/11 (64-bit); macOS and Linux are supported via CLI and MCP. Actively in development.",
       ctaPrimary: `Download for Windows (${fallbackRelease.tag})`,
       ctaDocs: "Read Docs",
@@ -154,7 +154,7 @@ const copy = lang === "zh"
         { n: "03", title: "Keyboard Screening", desc: "Move with ↑/↓, score with 1–4, queue downloads with Space, steer with Ctrl+L." },
         { n: "04", title: "Multi-Route Download", desc: "Open access, publisher pages, and campus routes run seamlessly with clear prompts." },
         { n: "05", title: "File into Zotero 7", desc: "Push each download batch into local Zotero 7 collections with PDF attachments." },
-        { n: "06", title: "PRISMA & Watches", desc: "Export PRISMA flow, BibTeX/RIS/DOI, blind-review packets, and watch topics for new papers." },
+        { n: "06", title: "Synthesis, Citations & Tracking", desc: "Build traceable synthesis tables with SI and figure/table captions, verify manuscript and Word (.docx) citations, export PRISMA/BibTeX/RIS, and watch for new papers." },
       ],
       trustHeading: "Principles & Open Source",
       principles: [

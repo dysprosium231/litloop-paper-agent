@@ -1,6 +1,6 @@
 ---
 title: 外部 Agent 与 MCP 联动
-description: 在 Claude Code、Codex CLI、WorkBuddy 或 DeepSeek Harness 中接入 LitLoop 的 21 个 MCP 工具。
+description: 在 Claude Code、Codex CLI、WorkBuddy 或 DeepSeek Harness 中接入 LitLoop 的 22 个 MCP 工具。
 order: 6
 lang: zh
 slugName: external-agents-mcp
@@ -8,7 +8,7 @@ slugName: external-agents-mcp
 
 ## 自动探测与一键同步
 
-除了内置 Agent 主路径，LitLoop 保留了完整的 MCP Server（21 个工具）与 CLI 接口，适合已经习惯在终端 Agent 中工作的用户。
+除了内置 Agent 主路径，LitLoop 保留了完整的 MCP Server（22 个工具）与 CLI 接口，适合已经习惯在终端 Agent 中工作的用户。
 
 在桌面端 **设置 → 外部 Agent（可选）** 中，LitLoop 会自动探测本机已安装的以下客户端：
 
@@ -35,11 +35,16 @@ slugName: external-agents-mcp
 }
 ```
 
-## 21 个 MCP 工具概览
+## 22 个 MCP 工具概览
 
 | 分类 | 工具名称 |
 |---|---|
 | 检索与筛选 | `litloop_search`、`litloop_deep_search`、`litloop_screening`、`litloop_find`、`litloop_glossary` |
-| 下载与队列 | `litloop_download`、`litloop_batch_download`、`litloop_prepare_queue`、`litloop_parse_list`、`litloop_cancel`、`litloop_cache_clear` |
+| 下载与队列 | `litloop_download`、`litloop_batch_download`、`litloop_batch_status`、`litloop_prepare_queue`、`litloop_parse_list`、`litloop_cancel`、`litloop_cache_clear` |
 | 高校与通道配置 | `litloop_login`、`litloop_channel_status`、`litloop_schools`、`litloop_elsevier_setup`、`litloop_springer_setup`、`litloop_tor` |
 | 归档、引用与诊断 | `litloop_zotero_push`、`litloop_citation`、`litloop_config`、`litloop_diagnostics` |
+
+## 防超时与输出裁剪参数
+
+- **异步批量下载**：批量下载需要浏览器或机构通道的文献时，可调用 `litloop_batch_download(async_mode=true)` 立即返回 `batch_id`，再轮询 `litloop_batch_status(batch_id)` 查看实时进度与完成结果，避免外部 Agent 客户端触发 MCP 调用超时。
+- **输出裁剪与时间预算**：`litloop_search` 与 `litloop_deep_search` 支持 `compact`（精简返回字段）和 `abstract_chars`（按字符数截断摘要）以控制上下文开销；`litloop_deep_search` 默认内置 `time_budget_s=90` 软时间预算，防止长耗时检索阻塞调用。
