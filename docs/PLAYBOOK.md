@@ -1,117 +1,52 @@
-# LitLoop-PDF 反爬作战手册（PLAYBOOK）
+# 反爬、镜像状态墙与 Elsevier 权益维护手册（PLAYBOOK）
 
-> **给每个接手本项目的 Agent 和开发者**：反爬相关代码的机制、位置、参数、历史教训全部记录在这里。
-> 这个项目反复出现过"同一类问题在不同版本重造轮子"的事故，根源是会话失忆 + 造轮子前没搜家底。
-> **修改任何反爬相关代码前，先读完这一份。**
+> **职责边界**：本文件仅供开发者与编码 Agent 在修改 **`sources/scihub*.py`、`browser/` 生命周期或 `sources/elsevier_*.py`** 时查阅底层机制与历史踩坑教训。
+> 仓库日常开发总约定见 [AGENTS.md](../AGENTS.md)；面向用户的下载与排障说明见 [DOWNLOAD.md](DOWNLOAD.md)。
 
-## 铁律（每条都对应一次真实事故）
+## 维护铁律（每条均对应历史真实故障）
 
-1. **造轮子前先 grep 家底。** 镜像健康存储先后被造过三代（探测系统 → domain_db → 内存 dict），三代平行存在的维护成本远高于合并。
-2. **修复必须变成测试。** 没有测试的修复在下一个会话里等于不存在。
-3. **修复必须发布。** 不发 PyPI，用户手里的永远是旧版（"我这里好好的，用户那里不行"的根源之一）。
-4. **双 checkout 必须同步。** 编辑在 `D:\litloop`，运行在 `C:\Users\Liang\plugins\litloop`。`tests/test_checkout_sync.py` 会拦——它已抓出 268 文件漂移和多次单文件遗漏。
-5. **多文件 cp 必须用显式目标路径。** `cp a b dest/` 曾三次把 `sources/` 下的文件错误复制到平面层（同步测试抓的）。
-8. **用户数据永不进仓库树。** 用户的文献清单、DOI 集合、state JSON、下载产物只存在于 Downloads/数据目录——仓库是公开的，`git add -A` 前先想一遍今天动了什么。发布后跑一遍清单特征 grep（2026-08-31 审计模式：4 渠道全查）。
-6. **Playwright sync 对象线程亲和。**（2026-08-31：退出收割时跨线程 close 失败 + Windows 杀父不杀子，4 个 chrome 残留）
-7. **每个验证过的单元立即提交。**（2026-08-31：一条手滑的 cp 覆盖了未提交的 progress_reporter.py，靠 git 恢复——攒着就是风险） 退出收割时跨线程 close() 必然失败，Windows 上杀父进程不杀子进程——收割必须 tree-kill（taskkill /F /T）。
+1. **改前先查既有实现，严禁平行重造状态存储**：镜像健康与验证墙状态曾出现多套平行缓存，现已统一收敛至 `sources/scihub_domains.py` 的 SQLite `wall_state` 表。
+2. **修复必须沉淀为离线回归测试**：没有对应单测覆盖的边界修复极易在后续迭代中回退。
+3. **跨工作区 / 可编辑安装必须字节同步**：若本机同时存在主开发仓库与独立插件可编辑安装副本，`tests/test_checkout_sync.py` 会逐文件校验 `src/litloop/*.py` 字节一致，防止“改了仓库却测了旧副本”。
+4. **多文件复制必须显式指定目标子目录路径**：禁止把子包模块误拷到包顶层平面。
+5. **Playwright 同步对象严格遵守线程亲和与进程树回收**：跨线程调用 `close()` 会失败；Windows 下杀父进程不自动杀浏览器子进程，退出回收与看门狗（`browser/engine.py`、`browser/backend.py`）必须做进程树清理（`taskkill /F /T` 配合 `proc.kill()` 兜底）。
+6. **用户文献清单与状态产物永不入库**：真实测试产生的 PDF、Cookie、清单 JSON 只放在 `~/.litloop/` 或忽略目录中，提交前务必核对 `git status`。
 
 ## 镜像健康：唯一权威存储
 
-**所有验证墙/结构性冷却状态存于 `sources/scihub_domains.py` 的 `wall_state` 表**（`domain_stats.db`，SQLite + WAL），由 `sources/scihub.py` 的 `_wall_guard / _wall_pace / _note_wall / _note_wall_success / _note_structural` 读写。**不要再造平行的内存 dict 或 JSON 健康存储。**
+**所有验证墙与结构性冷却状态统一存于 `sources/scihub_domains.py` 的 `wall_state` 表**（`domain_stats.db`，SQLite + WAL），由 `sources/scihub.py` 的 `_wall_guard` / `_wall_pace` / `_note_wall` / `_note_wall_success` / `_note_structural` 读写，**禁止另建内存字典或 JSON 健康表**。
 
-- 连接模式是"每操作开闭"——不要改回线程本地长连接（Windows 文件锁会让调用方的临时目录清理失败）。
-- 剪枝条件用 `last_solve`（一天未动），**不要用 `cooldown_until`**（0 是合法的健康态）。
+- 数据库连接采用**每操作短开短闭**，不要改回线程本地长连接（否则 Windows 文件句柄锁会导致测试临时目录清理失败）。
+- 过期剪枝条件基于 `last_solve`（超过一天未更新），**不要误用 `cooldown_until`**（`0` 代表合法的健康可用态）。
 
-## 结构性失败签名表（2026-08-31 实测，会过期）
+## 页面响应签名分类与节奏参数
 
-| 响应签名 | 判定 | 处理 |
+| 页面特征签名 | 分类判定 | 引擎处理策略 |
 |---|---|---|
-| `challenges.cloudflare.com/turnstile` 或标题 `Verification - Sci-Hub` | Turnstile 交互门 | 可见浏览器→人工点一次模式；无头→结构性冷却 2h |
-| 请求 `/DOI` 却返回标题含 `search proxy to download` 的首页 | 镜像壳坏死 | 结构性冷却 2h |
-| `你是机器人吗` / `altcha` | ALTCHA 墙 | 自动求解（点"不是"→等 PoW≈17s→重载）+ 25s 验证节奏；解后仍在墙→指数冷却 |
-| `iframe` / `/downloads/` / `embed` | 正常文章页 | 正常提取下载 |
-| `не найден` / `article not found` | 未收录 | 换源，不重试 |
+| `challenges.cloudflare.com/turnstile` 或标题 `Verification - Sci-Hub` | Turnstile 交互验证门 | 可见浏览器下等待人工点击一次（整批复用会话）；无头模式下记结构性冷却 2 小时 |
+| 请求 `/<DOI>` 却返回标题含 `search proxy to download` 的首页壳 | 镜像路由失效 | 结构性冷却 2 小时（`_MIRROR_STRUCTURAL_COOLDOWN_SEC = 7200`） |
+| `你是机器人吗` / `altcha` | ALTCHA PoW 门 | 自动求解并遵守最小求解间隔（`_WALL_MIN_SPACING_SEC = 25`）；求解后仍在墙页则按 `_WALL_COOLDOWN_BASE_SEC = 90` ×3 指数退避（上限 900s） |
+| `iframe` / `/downloads/` / `embed` | 正常文献页 | 提取 PDF 直链并校验文件头与 DOI 归属 |
+| `не найден` / `article not found` | 该源未收录 | 立即换下一通道，不在同源重试 |
 
-## 节奏参数（`sources/scihub.py`，全部持久化于 wall_state 表）
+**按域直连经验**：部分镜像按共享代理出口 IP 限流极严，直连独立出口反而畅通；`network.select_proxy_for_url` 支持按域名控制直连或走 `host_proxy_url`，Tor 开启时优先级最高。
 
-- `_WALL_MIN_SPACING_SEC = 25`：两次验证求解的最小间隔
-- `_WALL_COOLDOWN_BASE_SEC = 90`，×3 指数递增，cap 900：撞墙后冷却
-- `_MIRROR_STRUCTURAL_COOLDOWN_SEC = 7200`：结构性坏死跳过 2 小时
+**浏览器常驻池**：批量竞速复用 `_race_pool`（并发数 `scihub_browser_workers`），**禁止在单篇 `finally` 中销毁共享浏览器实例**（会导致窗口闪烁并丢失已通过的验证会话）；超长批次通过 `browser_restart_every` 做平滑上下文轮换，单篇卡死超过看门狗阈值（默认 `210s`）时由 `close_browsers_since` 定向回收。
 
-## Elsevier API 节奏（2026-08-31 实测）
+## Elsevier 全文 API 节奏与 403 根因判定
 
-按**请求速度**限流：批量 1.6 篇/秒时触发瞬时失败（64 篇失败中 56 篇为瞬时限流）；
-**15s/篇 的节奏实测 56/56 全部收回**。HEAD 探测（200=有权）不占配额、可随时做。
-冷却重试用 `_transient_retry`（fast_retry_delay_sec=15, workers=1）。**换 IP 无增益**：
-权限矩阵显示代理与直连双路由 99.7% 等价（1456/1460 ENTITLED）。
+### 1. 请求速率与瞬时限流
+- 高并发突发请求（>1.5 篇/秒）易触发瞬时限流；冷却重试车道 `_transient_retry`（`fast_retry_delay_sec=15`，单 worker 串行）可稳定收回瞬时限流条目。`HEAD` 权限探测不消耗全文下载配额。
 
-## Elsevier key 权限自检（2026-08-31 实测流程）
+### 2. 全文权益三要素与 403 排查顺序
+Elsevier `view=FULL` 全文接口同时校验三件事：**Key 绑定了机构身份** + **该机构已在 Elsevier 侧开通 API 全文权限** + **请求从机构注册 IP 段（校园网/学校 VPN）发出**（仅当额外持有 `insttoken` 时才可脱离校园 IP）。
 
-key 的权益**跟注册时的机构绑定**（跟 key 走，与出口 IP 无关）。用户报"配了 key 下不到"时按序排查：
+1. **申请环节常见死因**：使用个人邮箱注册，或在非校园网环境下创建 Key，导致 Key 自创建起未关联机构订阅。必须在**校园网下用机构邮箱**在 `dev.elsevier.com` 创建，并用 `litloop elsevier-check` 验证（无 Key 基线返回 406、知名订阅大刊返回 200 即绑定成功）。
+2. **`403 Requestor configuration settings insufficient` 的两种分支**：
+   - **未走校园网出口**（如被个人代理抢走流量或校外直连）：修正代理分流或接入校园网后重试；
+   - **已在校园网出口仍返回该 403**：学校虽订了 ScienceDirect 网页版，但未在 Elsevier 侧开启机构级 API 全文（TDM）开关。程序会自动将该 Key 的 sha256 前缀记入 `elsevier_no_fulltext.json` 避让 30 天（保留 Scopus 摘要能力），避免每篇白等一次 403。
 
-1. **无 key 基线**：HEAD 同一 DOI 不带 key → 应 406（证明权限来自 key）
-2. **大刊样本**：HEAD 一篇知名付费刊（如 10.1016/S0140-6736(20)30183-5，Lancet）→ 200 = key 绑定了广覆盖机构订阅；403 = key 没绑机构权益（让用户在机构网络/VPN 下重新注册并选择机构）
-3. **双路由对照**：HEAD 代理与直连各一次 → 应等价（entitlement 跟 key 不跟 IP）
+## 补充材料（SI）抓取边界
 
-实测样例：某 key 对 Lancet 200、清单内 DOI 200、无 key 406、双路由 1456/1460 ENTITLED。
-
-## API key 申请清单（2026-09-29：多数 403 的源头在注册环节，不在代码）
-
-全文权益校验看三件事，缺一不可：**key 绑定了机构** + **机构开通了 API 全文** + **请求从机构注册 IP 段发出**。
-insttoken 只是前两条拿不全时的替代凭证（找机构管理员，或 datasupportRD@elsevier.com 带上 key 申请），不是必经环节。
-
-1. **机构邮箱**注册 Elsevier 账号——个人邮箱也能建 key，但账号绑不上机构，key 从创建那刻就拿不到全文权益
-2. **校园网/学校 VPN 下**创建 key——dev.elsevier.com 靠注册时的邮箱域 + 出口 IP 识别机构，校外创建大概率识别失败
-3. 创建后**当场 `litloop elsevier-check`**：无 key 基线 406、大刊样本 200 = 绑定成功；大刊 403 → 见下一节
-4. 下载也从校园出口走；校外配 `network_proxy`/`LITLOOP_PROXY`
-5. 校园出口仍 403 "Requestor configuration settings insufficient" → 机构级 API enablement 缺失，
-   找图书馆（电子资源部）向 Elsevier 申请——唯一需要"求人"的情形
-
-同校人复现不了"别人能用"的常见原因：机构开通是**共享**的（一次性，办过就一直有效），key 绑定是**每人一份**的——
-自己的 key 能用不代表别人的 key 能用；个人邮箱注册、校外创建 key、校外直连测试，三处任一失守都回到 403。
-`elsevier-setup` 与 `elsevier-check` 的指引已按此清单对齐。
-
-## 403 "Requestor configuration settings insufficient"（2026-09-29 补充）
-
-上面"权益跟 key 走、与出口 IP 无关"的实测结论有一个边界：**已配置好的机构 key** 才成立。
-未配置的 key + 出口组合在 `view=FULL` 第一步就被 403 拒掉——错误 XML 的 `<statusText>`
-即 "Requestor configuration settings insufficient"，没有 XML 就没有 attachment-EID，
-后面步骤无从谈起。两种成因现象完全相同，按是否已走配置出口区分：
-
-1. **未走校园出口**：出口 IP 不在机构注册段（校外直连的典型表现）→ 配 `network_proxy`/`LITLOOP_PROXY` 走校园出口重试
-2. **已走校园出口仍 403**：机构未在 Elsevier 侧给该 key 开 API 全文权限 → 找机构 Elsevier 管理员配置；insttoken 是校外无校园出口时的替代路径
-
-双路由探测（`elsevier-check`）对 403 样本追加一次 `view=META` GET 诊断读 `<statusText>`，
-命中该 message 时按上表直接给定向建议（零正文下载承诺不变）。API 车道日志同步点名。
-
-## 按域直连
-
-sci-hub.ru 按**出口 IP** 限速：代理用户共享一个出口，很快被墙；直连每用户独立 IP，清白（2026-08-30 实测：同机代理=常驻墙，直连=干净文章页）。`network.select_proxy_for_url` 默认让 `sci-hub.ru` 直连——`direct_domains` 扩展名单、`scihub_direct: false` 关闭、Tor 优先级最高。
-
-## 浏览器生命周期
-
-- **常驻工作池**：`sources/scihub.py` 的 `_race_pool`（线程数 = `scihub_browser_workers`），整批共享浏览器，禁止在每篇论文的 finally 里关浏览器（历史事故：闪窗 + 丢弃 Cloudflare 通行证）。
-- **退出收割**：`browser/engine.py` 的 `_reap_browsers_at_exit`（atexit）——优雅关闭失败则 tree-kill。
-- **无头开关**：`scihub_browser_headless` 只影响竞速浏览器；Turnstile 人工点一次需要它为 false。
-
-## SI 附件
-
-`publishers/supplementary.py`；批量开关 `download_si`（默认关）；成功论文抓 SI 存 `{DOI}_SI{n}.{ext}` + `si_manifest.json`。**灰色源没有 SI**（资产模型 = 正文单 PDF），SI 只在出版商页面——所以 SI 命中率与出版商反爬强度相关，与正文下载能力相关但不同步。浏览器兜底走常驻池。
-
-## 已知镜像状态（2026-08-31 实测，必然过期）
-
-| 镜像 | 状态 |
-|---|---|
-| sci-hub.ru | 活，ALTCHA 可自动解 |
-| sci-hub.vg / .ren / .ee | 活，Turnstile 交互门（人工点一次模式） |
-| sci-hub.al / .mk | 坏（回首页壳） |
-| sci-hub.se / .st | 代理不可达（SSL） |
-| sci-hub.shop | 不是镜像，是镜像目录站（只列国际家族，价值有限） |
-| sci.bban.top | 根路径 404；article 路径模式未知，需研究 try_scibban 的实现桩 |
-| sci-hub.bz / .wf / .ren / .mksa.top | **直连可达（2026-08-31 深夜探测，待网络稳定复核）**——bz 曾单次命中、wf 返回文章页、ren 403、mksa 11KB 疑似墙页；当日网络极不稳定，结论不可靠，**优先重测** |
-
-## 待办 / 已知边界
-
-- Turnstile 人工点一次已实现，但需 `scihub_browser_headless=false` 才能生效
-- ALTCHA 吞吐：ru 服务端限速有记忆效应，`_WALL_*` 参数可继续调
-- 结构性失败签名是正则匹配，新型反爬页面可能漏判——发现新签名请加进 `_classify_mirror_page`
+- 在线抓取模块位于 `publishers/supplementary.py`（对应 `litloop get --si`）；灰色源仅存单篇主 PDF、不含 SI，因此在线 SI 获取率取决于出版商文章页可达性。
+- 本地解析模块位于 `extractors/si_parser.py`：支持对已存放在主 PDF 同目录或 `SI/` 子目录中的 `.xlsx` / `.docx` / `.pdf` / `.csv` / `.tsv` 做坐标锚点解析（带 ZIP 解压字节上限防护），供阶段 3「分析归纳」联合抽取。

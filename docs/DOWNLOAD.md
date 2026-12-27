@@ -1,36 +1,43 @@
-# 下载与机构通道
+# 下载分层、高校通道与网络排障
 
-下载一篇论文时，多个来源分层同时尝试，第一个成功就返回：
+> 全量配置项默认值速查见 [CONFIG.md](CONFIG.md)；反爬机制与 Elsevier 权益底层排查备忘（供开发者维护用）见 [PLAYBOOK.md](PLAYBOOK.md)。
+
+下载单篇文献时，默认采用按历史成功率排序的**错峰对冲竞速（`race_mode=hedge`）**，分层推进、首个拿到有效正式版 PDF 即返回（若先拿到预印本会暂存并继续等待正式版，所有通道均无正式版时才保留预印本并标记 `_preprint`）：
 
 ```
-第 1 层 (4s)   出版商直链（开放获取 / 机构 IP）
-第 2 层 (5s)   OpenAlex / Unpaywall / DOAJ / OpenAIRE
-第 3 层 (8s)   EuropePMC / CORE / PMC / arXiv
-第 4 层 (25s)  LibGen / Sci-Hub（可关闭）
-第 5 层 (20s)  WebVPN / CARSI 机构代理
+第 1 层 (4s)   出版商直链与 CDN（开放获取 / 校园网 IP / MDPI CDN / Gold OA /pdfft）
+第 2 层 (5s)   OpenAlex / Unpaywall / DOAJ / OpenAIRE（短超时探测）
+第 3 层 (8s)   EuropePMC / CORE / PMC / arXiv / Elsevier & Springer TDM API
+第 4 层 (25s)  LibGen / Sci-Hub（默认关闭，仅在用户主动开启时参与）
+第 5 层 (20s+) 高校认证级联（WebVPN HTTP → WebVPN 浏览器 → CARSI → EZProxy）
 ```
 
-付费墙论文走下面四条机构通道之一。
+批量下载默认启用**车道调度（`batch_default_lanes=true`）**：先走 API 与开放获取 HTTP 快车道并发落盘（每篇完成即时写入缓存与原子化 `.doi_index.json`），未命中的订阅文献再串行进入浏览器与高校认证通道，避免多窗口争抢与触发风控。
 
-### Elsevier API（推荐）
+---
 
-ScienceDirect 和 Cell Press 的论文通过 API 下载，每篇只要 1–2 秒，不用开浏览器。Key 免费申请：
+## 四类高校与出版商授权通道
 
-1. 在 [Elsevier Developer Portal](https://dev.elsevier.com/) 创建应用。最好用机构邮箱，并在校园网下操作。
-2. 配置：`litloop_elsevier_setup`，或 `litloop_config(key="elsevier_api_key", value="...")`。
+### 1. Elsevier API（校园网 + 免费 Key，推荐）
 
-只要 Key 加上校园网出口就够了，不需要 insttoken。返回 `NOT_ENTITLED` 说明当前不在校园网，或者学校没订这本期刊。同一个 Key 也用来从 Scopus 补摘要。若 API 返回 403 `Requestor configuration settings insufficient`（Key 无全文权限），LitLoop 会在 `<data dir>/elsevier_no_fulltext.json` 记录该 Key 的 sha256 哈希前缀（不存明文 Key），并在 30 天内不再向 API 请求全文；也可通过配置项 `elsevier_api_fulltext: false`（默认 `true`）主动关闭 API 全文下载。
+ScienceDirect 与 Cell Press 文献在「绑定了机构的 Key + 校园网出口」下可经 API 直接取回全文（1–2 秒/篇，免开浏览器），同一个 Key 同时用于 Scopus 摘要补全：
 
-### WebVPN
+1. 在校园网环境下使用**学校邮箱**登录 [Elsevier Developer Portal](https://dev.elsevier.com/) 创建 API Key。
+2. 在桌面端「设置 → 检索接口」填写，或执行 `litloop elsevier-setup --api-key <KEY> --validate`（MCP：`litloop_elsevier_setup`）。
+3. 返回 `NOT_ENTITLED` 表示当前不在校园网出口或学校未订阅该刊；若返回 403 `Requestor configuration settings insufficient`（该 Key 未开通全文 API 权限），LitLoop 会自动记录 Key 哈希前缀并在 30 天内跳过全文 API（不影响 Scopus 摘要），也可手动设 `elsevier_api_fulltext: false`。
+
+### 2. 高校 WebVPN
+
+内置支持 144 所高校（可在桌面端「设置 → 学校认证」、官网 [litloop.net/schools](https://litloop.net/schools) 或 `litloop schools <关键词>` 查询）：
 
 ```text
-litloop_schools(action="search", query="北京")      # 找到你的学校
-litloop_schools(action="set", school="你的学校")
-litloop_login(kind="webvpn")                        # 在浏览器里完成统一认证
-litloop_channel_status(kind="webvpn_test")          # 确认连接正常
+litloop_schools(action="search", query="北航")
+litloop_schools(action="set", school="北京航空航天大学")
+litloop_login(kind="webvpn")                        # 在弹出的本机浏览器中完成统一身份认证
+litloop_channel_status(kind="webvpn_test")          # 验证会话有效
 ```
 
-### CARSI
+### 3. CARSI（教育网联邦认证）
 
 ```text
 litloop_config(key="carsi_enabled", value="true")
@@ -38,9 +45,9 @@ litloop_config(key="carsi_idp_name", value="你的学校名称")
 litloop_login(kind="carsi", publisher="sciencedirect")
 ```
 
-支持 sciencedirect、springer、wiley、ieee、tandfonline、nature、science、sage-cn 等出版商。
+支持 `sciencedirect`、`springer`、`wiley`、`ieee`、`tandfonline`、`nature`、`science`、`sage-cn` 等主流出版商。
 
-### EZProxy
+### 4. EZProxy
 
 ```text
 litloop_config(key="ezproxy_enabled", value="true")
@@ -48,25 +55,27 @@ litloop_config(key="ezproxy_login_url", value="https://libproxy.你的学校.edu
 litloop_login(kind="ezproxy")
 ```
 
-除了上面这种前缀式地址，也支持域名重写式，例如 `https://{host_dashed}.lib.ezproxy.hkust.edu.hk`。
+同时兼容前缀拼接式与域名重写式（如 `https://{host_dashed}.lib.ezproxy.example.edu`）。
+
+---
+
+## 校园透明加速、代理软件与 15 站分流测速
+
+1. **自动信任操作系统根证书**：部分高校国际学术透明加速网关（如校内学术加速服务）会下发校方根证书。LitLoop 启动时通过 `truststore` 自动信任操作系统证书库，无需手动导出 PEM 证书。
+2. **15 站学术分流测速（推荐）**：校园网与个人代理软件并存时，ScienceDirect / Springer / Wiley / ACS / IEEE 等权限敏感站点**必须直连**以保留校园 IP 身份，而 arXiv / OpenAlex 等公共站点走代理可能更快。在桌面端「设置 → 网络」点击**「学术站点分流测速」**，可一键实测 15 个站点的直连与代理延迟，自动保护校园网直连出版商并生成 `host_proxy_hosts` 分流名单。
+3. **代理软件模式注意事项**：
+   - **系统代理模式**：无需额外设置。LitLoop 默认忽略系统代理环境变量（`trust_env=False`），启动的专用浏览器带 `--no-proxy-server`，不会误走个人代理导致校内权限丢失。
+   - **TUN（虚拟网卡）模式**：需在代理软件中把 LitLoop 的 Python 进程（`python.exe`）与专用浏览器（`litloop-chrome.exe`）设为直连（`DIRECT`）：
+     - **v2rayN**：「路由设置」新建规则 →「进程名」填进程名 → 出站选 `direct` 并移至最上方（不生效时改填完整可执行路径）。
+     - **Clash Verge**：「编辑规则」前置规则添加 `PROCESS-NAME,python.exe,DIRECT` 与 `PROCESS-NAME,litloop-chrome.exe,DIRECT`（不生效时在扩展配置加入 `find-process-mode: always`）。
+   - `network_proxy` 配置项**只填学校提供的校园出口代理**，切勿填写个人代理软件端口。
+
+---
+
+## 支持的出版商路由表（19 家，自动生成）
 
 <details>
-<summary><strong>如果你开着代理软件</strong></summary>
-
-1. 机构通道靠校园网出口 IP 识别身份，LitLoop 自己的流量必须直连。
-2. 代理软件只开“系统代理”模式时不用管：LitLoop 不读系统代理和 HTTP_PROXY/HTTPS_PROXY（requests 用 trust_env=False），它启动的浏览器带 `--no-proxy-server`。
-3. 开了 TUN 模式（如 v2rayN 的 TUN、Clash 的虚拟网卡）时，要在代理软件里给 LitLoop 的进程设直连：运行 LitLoop 的 `python.exe`，以及 LitLoop 启动的浏览器 `litloop-chrome.exe`。桌面 app 的“设置 → 网络 → 检测”会自动识别模式并给出步骤。
-4. **v2rayN**：路由设置里新建规则，“进程名”一栏填进程名，出口选 direct，把规则移到最前面（规则按顺序匹配，前面的先生效）；每条规则只填域名、IP、进程名中的一项。官方文档没有写进程名的值格式，不生效时改填完整路径。来源：[v2rayN UI 说明](https://github.com/2dust/v2rayN/wiki/Description-of-some-ui)
-5. **Clash Verge Rev**：右键订阅 →“编辑规则”→ 前置规则，添加 `PROCESS-NAME,python.exe,DIRECT` 和 `PROCESS-NAME,litloop-chrome.exe,DIRECT`；若不生效，在“扩展配置”里加 `find-process-mode: always`。来源：[规则配置](https://www.clashverge.dev/guide/rules.html)、[General 配置](https://wiki.metacubex.one/config/general/)
-
-`network_proxy` 只填学校提供的校园隧道；个人代理不要填（填了会跳过学校登录，机构下载会失败）。
-
-个别出版商只在直连时很慢，这种情况可以用 `host_proxy_url` 让指定域名单独走代理，Sci-Hub、LibGen 选代理线路时也走它。
-
-</details>
-
-<details>
-<summary><strong>支持的出版商路由表</strong>（19 家，自动生成）</summary>
+<summary><strong>展开查看 DOI 前缀与域名映射</strong>（由 <code>scripts/gen_publisher_table.py</code> 生成）</summary>
 
 <!-- publisher-table:start -->
 | 策略 | DOI 前缀 | 域名 |
@@ -94,10 +103,11 @@ litloop_login(kind="ezproxy")
 
 </details>
 
-<details>
-<summary><strong>批量下载被封 IP 怎么办</strong></summary>
+---
 
-连续 3 次检测到 IP 被封（封锁页、403、429）时，批量任务会自动停止。降低风险的办法：
+## 批量下载被封 IP 怎么办
+
+连续 3 次检测到出版商封锁响应（封禁提示页、连续 403 / 429）时，批量任务会自动熔断停止以保护校园网共享出口。降低触发风控的方法：
 
 ```bash
 litloop config-cmd batch_workers 2
@@ -105,17 +115,15 @@ litloop config-cmd request_delay_min 5
 litloop config-cmd request_delay_max 12
 ```
 
-ACS 出现 “IP Address Blocked” 时，封禁在出版商那边，代码解决不了。可以发邮件到 `ipblock@acs.org` 申诉，通常 1–3 个工作日解封。校园网出口是全校共用的，请克制批量下载的速度。
+若 ACS 提示 “IP Address Blocked”，说明该校园出口 IP 已被出版商侧临时封禁，程序侧无法绕过（可联系图书馆或发邮件至 `ipblock@acs.org` 说明情况，通常 1–3 个工作日解封）。校园网出口为全校共用，请务必克制大批量并发速度。
 
-</details>
+## 常见故障排查
 
-## 故障排查
-
-| 现象 | 先做 |
+| 现象 | 排查步骤 |
 |---|---|
-| 下载失败 | `litloop check`；疑似登录问题再跑 `litloop session-doctor` |
-| 数据源打不开 | 让 Agent 调 `litloop_diagnostics(check="network")` |
-| 机构权限失效 | 确认没走代理（见上面“如果你开着代理软件”），再 `litloop_channel_status` |
-| Elsevier 返回 403 | `litloop elsevier-check --doi <DOI>` 检查 Key 和出口 |
-| 以前能下的站点突然出 Cloudflare | `litloop browser-doctor`，按提示更新浏览器组件 |
-| 想中止正在进行的下载 | `litloop_cancel` |
+| 单篇或批量下载失败 | 先运行 `litloop check`；怀疑机构会话过期时运行 `litloop session-doctor` 或重新登录 |
+| 检索接口 / 数据源连不上 | 在桌面端「设置」点击对应分组「检测」，或调用 `litloop_diagnostics(check="network")` |
+| 明明在校园网却提示无订阅权限 | 检查代理软件是否开启了 TUN 模式抢走了流量（见上文代理分流一节），再测 `litloop_channel_status` |
+| Elsevier API 报 403 | 运行 `litloop elsevier-check --doi <DOI>` 区分是“未走校园出口”还是“Key 未绑定机构全文权限” |
+| 浏览器通道卡在验证页或内核过旧 | 运行 `litloop browser-doctor` 查看本机 Chrome / 驱动状态 |
+| 需要立即停止正在运行的下载 | 桌面端点击「取消」，或调用 `litloop_cancel` |

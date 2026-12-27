@@ -1,163 +1,117 @@
-# 搭配 Agent 使用指南
+# 外部 Agent、MCP 与命令行参考
 
-LitLoop 是一个面向 Claude Code、Codex、ZCode 等 Agent 的 MCP 服务器与命令行工具，支持自动化检索、筛选、下载文献并写入本机 Zotero。
+> LitLoop 桌面端默认使用**内置 Agent** 独立完成全流程，无需安装外部 CLI。本文件面向习惯在 **Claude Code、Codex CLI、WorkBuddy、DeepSeek Harness、Cursor** 等外部客户端或终端脚本中调用 LitLoop 的用户，汇总 MCP（22 个工具）与 CLI 的接入方式及关键参数。
+> 项目设计原则见 [CHARTER.md](../CHARTER.md)；配置键全表见 [CONFIG.md](CONFIG.md)；下载与机构通道细节见 [DOWNLOAD.md](DOWNLOAD.md)。
 
-## 安装与配置详情
+## 接入 MCP Server
 
-### 给 Agent 的步骤（也可以自己照着做）
+### 方式一：桌面端一键同步（推荐）
 
-1. 插件目录用 `~/plugins/litloop-paper-agent`：已存在就直接用，否则执行 `git clone https://github.com/dysprosium231/litloop-paper-agent.git ~/plugins/litloop-paper-agent`。
-2. 用 Python 3.11+ 运行 `scripts/deploy.py`：
+装有桌面 app 时，打开 **「设置 → 外部 Agent（可选）」**，程序会自动探测本机已安装的 **Claude Code、WorkBuddy、DeepSeek Harness、Codex CLI**，点击 **「一键配置 MCP 与技能」** 即可把 `litloop` MCP 服务与 `SKILL.md` 写入对应客户端的全局配置。
 
-   ```bash
-   python ~/plugins/litloop-paper-agent/scripts/deploy.py
-   ```
+### 方式二：`uvx` / `pip` 标准接入
 
-   Windows 上路径是 `%USERPROFILE%\plugins\litloop-paper-agent\scripts\deploy.py`。脚本只用标准库，会做这几件事：
-   - 同步代码；
-   - 在 `~/.litloop/venv` 建环境并安装；
-   - 向本机的 Claude Code、Claude Desktop（已有配置文件时）和 Codex 注册 MCP；
-   - 复制技能并自检。
-
-   已注册且可用的安装会原地更新，不会重建。
-3. 把脚本最后输出的摘要（警告和下一步）转告用户，并提醒重启客户端。如果脚本因为“本地有未推送的改动”而退出，不要强行覆盖，先问用户。
-4. 常用选项：
-   - `--extras fast,vpnsci,patchright,zotero`：加装可选依赖，`zotero` 会把 zotero-mcp 装进同一环境；
-   - `--with-find`：加装 scansci-find；
-   - `--dry-run`：只看不改；
-   - `--clients none`：只装不注册。
-
-   没有 Python 3.11+ 或 Git 时，先请用户安装（Windows：`winget install Python.Python.3.12 Git.Git`）。
-
-### 手动配置 MCP（Claude Desktop、Cursor、Cline、Cherry Studio 等）
-
-先在虚拟环境里执行 `pip install -e ~/plugins/litloop-paper-agent`，然后在客户端里配置：
+已发布在 PyPI（`pip install -U litloop` 或免安装 `uvx litloop run`），在任意 MCP 客户端中添加：
 
 ```json
 {
   "mcpServers": {
     "litloop": {
-      "command": "litloop",
-      "args": ["run"]
+      "command": "uvx",
+      "args": ["litloop", "run"]
     }
   }
 }
 ```
 
-各客户端的插件入口：
-- **Codex**：`.codex-plugin/plugin.json`、`.mcp.json` 和 `skills/`；
-- **ZCode**：[`zcode-plugin/`](../zcode-plugin/)，包含技能和 `/litloop` 快捷命令；
-- **Claude Code**：`scripts/deploy.py` 把 `skills/` 下的技能目录装进 `~/.claude/skills/`，加上面的 MCP 配置。
+### 方式三：从源码部署（`scripts/deploy.py`）
 
-### 其他运行方式（HTTP 远程 / Web UI）
+需要跟进开发分支或加装可选依赖时，用 Python 3.11+ 运行标准库部署脚本：
 
 ```bash
-litloop run --mode streamable_http --host 127.0.0.1 --port 8000   # HTTP 模式，默认只监听本机
-litloop web --port 8080                                           # Web UI：http://localhost:8080，默认只监听本机
+git clone https://github.com/dysprosium231/litloop-paper-agent.git ~/plugins/litloop-paper-agent
+python ~/plugins/litloop-paper-agent/scripts/deploy.py
 ```
 
-## 怎么用
+常用参数：`--extras fast,vpnsci,patchright,zotero`（加装可选依赖）、`--with-find`（加装 `scansci-find`）、`--dry-run`（仅预览不修改）、`--clients none`（仅建 `~/.litloop/venv` 不改客户端配置）。仓库同时自带 Codex（`.codex-plugin/`）与 ZCode（`zcode-plugin/`）插件清单。
 
-装好后直接对 Agent 说：
-
-```text
-找一下近五年城市热岛和绿地降温的论文，只要中科院 2 区以上，排除撤稿
-
-这 30 篇按和我课题的相关度筛一遍，说明理由，我来挑
-
-以这 3 篇为种子，把 SiC/Al 无压浸渗的文献尽量查全，分批给我筛
-
-把我选中的这些下载下来，推送到 Zotero 的「热岛」分类
-
-帮我下载 10.1038/nature12373
-
-这个清单有 3000 篇，先分出哪些能直接下、哪些要走学校权限，再分批下载
-
-这篇下载失败了，帮我诊断一下
-```
-
-也可以直接用命令行：
+### 其他服务模式（HTTP / 轻量 Web 下载页）
 
 ```bash
-litloop search "urban heat island" --year-from 2021 --sort cited   # 检索
-litloop search "carbon cycle" --out q.txt                         # 检索结果存成下载队列
-litloop get 10.1038/nature12373                                   # 下载单篇
-litloop batch q.txt --lanes                                       # 批量下载（支持 xlsx/csv/bib/队列文件）
-litloop check                                                     # 检查依赖和环境
+litloop run --mode streamable_http --host 127.0.0.1 --port 8000   # Streamable HTTP MCP，默认仅监听本机
+litloop web --port 8080                                           # 浏览器轻量下载界面（127.0.0.1）
 ```
+
+---
+
+## 22 个 MCP 工具全表
 
 <!-- mcp-tools:start -->
-<details>
-<summary><strong>MCP 工具全表</strong>（22 个，按用途分组）</summary>
+<details open>
+<summary><strong>按职责分组的 22 个 MCP 工具</strong></summary>
 
-| 想做什么 | 工具 |
-|---|---|
-| 下载单篇（可拉附件、转 Markdown） | `litloop_download` |
-| 批量下载（列表 / xlsx·csv·bib·APA 文件；`async_mode=true` 异步后台） | `litloop_batch_download` · `litloop_batch_status` |
-| 检索、作者检索、深度检索（关键词 + 共同引用扩展，分批筛选） | `litloop_search` · `litloop_find` · `litloop_deep_search` |
-| 筛选记录（相关度 + 理由，记录选择，生成下载队列） | `litloop_screening` |
-| 术语表（缩写、同义词；深度检索自动展开，Agent 添加的要用户确认） | `litloop_glossary` |
-| 准备队列（校验 / OA 定位 / 构建） | `litloop_prepare_queue` |
-| 机构登录与状态（WebVPN / CARSI / EZProxy / 出版商 SSO） | `litloop_login` · `litloop_channel_status` · `litloop_schools` |
-| 引文 / 元数据 / Zotero | `litloop_citation` · `litloop_zotero_push` |
-| 配置 / 诊断 / Tor / 缓存 / Elsevier Key | `litloop_config` · `litloop_diagnostics` · `litloop_tor` · `litloop_cache_clear` · `litloop_elsevier_setup` |
-| 取消进行中的下载 / 批量（停止竞速、跳过未开始的论文、关闭窗口） | `litloop_cancel` |
+| 职责分类 | 工具名称（共 22 个） | 说明 |
+|---|---|---|
+| **检索与深度发现** | `litloop_search` · `litloop_deep_search` · `litloop_find` | 关键词快查、关键词+引用耦合多轮主动学习深度检索、多源系统检索与标识符校验 |
+| **筛选与术语表** | `litloop_screening` · `litloop_glossary` | 保存四档相关度与理由、记录纳排决定、中文摘要回填；缩写与同义词全局术语表 |
+| **清单解析与队列** | `litloop_parse_list` · `litloop_prepare_queue` | 解析 `.xlsx` / `.csv` / `.bib` / 文本引用清单；校验标识符、嗅探 OA 直链与生成分流队列 |
+| **单篇与批量下载** | `litloop_download` · `litloop_batch_download` · `litloop_batch_status` · `litloop_cancel` | 单篇多源竞速、车道调度批量下载（支持 `async_mode=true` 后台异步防超时与进度轮询）、即时取消 |
+| **高校与出版商通道** | `litloop_login` · `litloop_channel_status` · `litloop_schools` · `litloop_elsevier_setup` · `litloop_springer_setup` | 144 所内置高校查询、WebVPN / CARSI / EZProxy 登录与测活、Elsevier / Springer TDM API Key 配置 |
+| **归档与引文** | `litloop_zotero_push` · `litloop_citation` | 免 API Key 本地写入 Zotero 7（支持缓存 / `file_path` / `.doi_index.json` 三级兜底）；导出 BibTeX / RIS / EndNote / APA |
+| **配置、缓存与诊断** | `litloop_config` · `litloop_diagnostics` · `litloop_cache_clear` · `litloop_tor` | 读写 `config.json`、健康/网络/通道自检、清理检索或下载缓存、可选 Tor 代理控制 |
 
-每个工具的参数与说明由 MCP `tools/list` 自带，Agent 会自动看到。
+每个工具的详细参数签名由 MCP `tools/list` 自带，完整工作流规范见 [skills/litloop/reference.md](../skills/litloop/reference.md)。
 
 </details>
 <!-- mcp-tools:end -->
 
-## 检索与筛选
+---
 
-目标、原则和验收标准见 [CHARTER.md](../CHARTER.md)。它要解决四个问题：结果杂、读不过来、不好判断质量、查不全。
+## 检索、异步批量与防超时要点
 
-**检索结果里有什么**
+### 1. 异步批量下载（避免 MCP 3 分钟硬超时）
+外部 Agent 客户端对单次 MCP 工具调用通常有 2–3 分钟超时限制。批量下载 **超过 4 篇**（尤其含需浏览器或学校认证的订阅文献）时：
+1. 调用 `litloop_batch_download(identifiers=[...], async_mode=True)`，立即取得 `batch_id`（若 WebVPN 会话已过期会同时返回 `auth_warning`）；
+2. 间隔轮询 `litloop_batch_status(batch_id=...)` 查看 `state`（`running` / `done` / `failed` / `interrupted`），每下完一篇都会即时写入本地缓存与 `.doi_index.json`。
 
-| 字段 | 说明 |
-|---|---|
-| 被引数 | 数据源给出的真实被引次数，可按它排序（`sort="cited"`，也认 `cited_by_count`、`citations`） |
-| 摘要 | 依次从 Semantic Scholar、Scopus（配了 Elsevier Key 时）、Crossref 补全，并做清洗：去掉 JATS 标签和版权行，过长的摘要保留开头和结尾 |
-| 撤稿标记 | `retracted`、`concern`，以及具体的声明列表。有期刊分区插件时查本地 Retraction Watch 库，否则用 OpenAlex 的撤稿标记 |
-| 期刊分区 | 中科院大类 / 小类分区、JCR 分区、预警期刊（需要期刊分区插件） |
+### 2. 输出裁剪与时间预算
+- **上下文裁剪**：`litloop_search` 与 `litloop_deep_search` 均支持 `compact=True`（剔除 `referenced_works` 等大体积内部字段）和 `abstract_chars=250`（按字符数截断摘要），防止大批量检索撑爆 Agent 上下文窗口。
+- **过滤参数**（`litloop_search`，默认均不过滤，被过滤篇数在 `filtered` 字段如实报告）：`year_from` / `year_to`、`max_cas_zone`、`max_cas_sub_zone`、`max_jcr_quartile`、`exclude_warning`、`exclude_retracted`。
+- **深度检索兼容与软预算**：`litloop_deep_search(action="rate")` 同时接受中文（`高` / `中` / `低` / `不相关`）与英文别名（`high` / `medium` / `low` / `irrelevant`）；`action="start"` 默认启用 `time_budget_s=90.0` 软时间预算守卫；开放获取配额保护上限集中记录于 [API_LIMITS.md](API_LIMITS.md)。
+- **与桌面端共享会话**：外部对话保存的筛选会话会返回 `litloop://session/<session>` 深度链接，点击即可直接唤起桌面 app 查看同一份记录（共享格式见 [APP_DATA.md](APP_DATA.md)）。
 
-**过滤参数**（`litloop_search`，默认都不过滤）
+---
 
-| 参数 | 作用 |
-|---|---|
-| `year_from` / `year_to` | 年份范围，由数据源直接过滤 |
-| `max_cas_zone` | 中科院大类分区上限，如 `2` 表示 1–2 区 |
-| `max_cas_sub_zone` | 中科院小类分区上限 |
-| `max_jcr_quartile` | JCR 分区上限，如 `2` 表示 Q1–Q2 |
-| `exclude_warning` | 排除国际期刊预警名单上的期刊 |
-| `exclude_retracted` | 排除已撤稿论文 |
+## 常用命令行（CLI）速查
 
-被过滤掉的论文数量会在结果的 `filtered` 字段里列出，不会悄悄消失。
+```bash
+# 检索与下载
+litloop search "SiC/Al composite" --year-from 2022 --sort cited
+litloop search "carbon cycle" --out queue.txt
+litloop get 10.1038/nature12373 --si --md
+litloop batch queue.txt --lanes
 
-**筛选记录**
+# 阶段 3：结构化可溯源对比表（自动联合同目录 SI 表格与 PDF 图注，排除伴随 *_SI.pdf）
+litloop synthesize --dir ./papers -q "SiOC 陶瓷气凝胶热导率" --format markdown --out table.md
+litloop synthesize --session <session_id> --schema schema.json --format json --out table.json
 
-用 `litloop_screening` 完成：
-- Agent 读完摘要后，用 `save` 存下每篇的相关度评级和理由；
-- 你挑选后，用 `decide` 记下选中和排除的论文，并可以输出下载队列；
-- `list` 和 `show` 用来回看以前的筛选。
+# 阶段 3：两层引用核查（支持 .md / .tex / .txt / .docx；--strict 遇疑似幻觉或不支持论断返回退出码 2）
+litloop check-citations draft.docx --pdf-dir ./papers --strict --out citation-report.md
 
-记录存在 `~/.litloop/screening/`，每次一个 JSON 文件和一个方便阅读的 Markdown 文件。快速检索直接给结果，深入检索才会先和你确认筛选标准。
+# 环境检查、学校配置与脱敏诊断包
+litloop schools 北航
+litloop setup 北京航空航天大学
+litloop login --login-type webvpn
+litloop check
+litloop diagnose
+```
 
-装了桌面 app 时，Agent 可以把 `litloop://session/<会话 id>` 一起给你：点开直接跳到那次筛选，app 没开就打开它，已经开着就把链接送进当前窗口。
+### 检索离线评测脚本（开发者用）
 
-**深度检索**（`litloop_deep_search`）
+修改检索或排序逻辑前后，使用 `tests/acceptance/` 测试集对比召回曲线（历史评测数据见 [DECISIONS.md](DECISIONS.md)）：
 
-要把一个课题查全时用。Agent 给出问题、4–8 组英文检索词、核心词和几篇种子文章；你在 Zotero 里已经有这个课题的分类时，也可以直接把整个分类当种子（`seed_collection`）：
-1. 每组检索词各取 100 条候选，再找出和种子共同引用较多、且标题或摘要含核心词的文章，合并成候选池。核心词可以写几条，**每条都必须出现**（“并且”）；一条里用 `|` 写同一概念的不同说法，如 `["Al|aluminum|aluminium", "SiC"]`，照顾只写缩写的文章。和普通单词同形的元素符号（如 La、Ce、Er、Eu、In）会匹配到法语、德语等普通单词，开局时会提醒改写全称；
-2. 每次给 Agent 一批（默认 30 篇），Agent 评分后存进筛选记录。第一批按“共同引用 + 检索词匹配”排序；之后由一个轻量模型根据全部评分（相关和不相关的都用）重新排序，这是系统综述筛选常用的持续主动学习；
-3. 评为“高”的文章自动成为新种子，再往外扩展。你给的种子权重最高，避免越滚越偏；
-4. 每次出新一批前，先给缺摘要的候选补摘要（Semantic Scholar、Scopus、Crossref 同时问，先答先用）；
-5. 最近一批的高相关比例降到最好一批的 1/6 以下，或已筛满 200 篇时，建议停止。给了必找清单时，会报告每篇找到没有、排在第几。
-
-为了不把 OpenAlex 的每日额度一次用光，扩展候选池有三道上限（LitLoop 自己定的值，见 [API_LIMITS.md](API_LIMITS.md)）：每轮最多约 800 积分；一篇种子的参考文献最多取 200 篇，被多篇种子引用的优先，没轮到的留到下一轮；当天剩余不足 1000 积分时不再扩展。
-
-验收结果：SiC/Al 测试集筛 150 篇找到 19 篇目标中的 17 篇（第一版筛 90 篇只找到 12 篇）；PDC 气凝胶测试集筛 120 篇找到 26 篇中的 24 篇，150 篇时建议停止。离陶瓷较远的「稀土药物载体」测试集筛 150 篇只找到 9 篇中的 2 篇：这个课题分支多（配位聚合物、磷酸钙、生物玻璃、空心氧化物……），分支之间很少互相引用，排序容易被其中一支占满，还在改进。
-
-改检索参数前，可以用 `scripts/eval_deep_search.py <测试集>` 按存下的评分自动重放一次深度检索，看“读到第 N 篇找到几篇”，一次约几百到两千 OpenAlex 积分；加 `--exact` 可以把 `deep_exact_queries` 打开的版本也跑一遍（默认已开）。只想比较“怎么出批”而不花积分时，用 `scripts/replay_batching.py ~/.litloop/screening/<会话>.pool.json --judgments tests/acceptance/<测试集>.judgments.json`，它在存下的候选池上重跑同一套排序。
-
-> 期刊分区和本地撤稿库由配套插件 litloop-journal-rank 提供，它目前还没有公开。没装这个插件时，检索的其他功能照常可用。
+```bash
+python scripts/eval_deep_search.py <测试集>
+python scripts/replay_batching.py ~/.litloop/screening/<会话>.pool.json --judgments tests/acceptance/<测试集>.judgments.json
+python scripts/eval_synergy.py
+```

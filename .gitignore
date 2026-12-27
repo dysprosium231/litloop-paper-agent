@@ -29,8 +29,13 @@ webvpn.dat
 # Test artifacts
 test_output/
 
-# Claude Code local settings
+# Claude Code & local agent harness state
 .claude/
+.agents/
+.collab/
+.dsh-progress/
+.pytest_tmp*/
+app/.dev.log*
 
 # Temporary test scripts (repo root only: src/ and tests/ have real files with these names)
 /batch_download_*.py

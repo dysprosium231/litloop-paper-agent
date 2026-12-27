@@ -1,5 +1,30 @@
 # 决定与实验记录
 
+## 2026-12-27：清理工作区残留产物并重构全仓「四层文档单一职责边界」
+
+- **背景**：仓库在两个多月内从外部 Agent 插件演进为内置 AI Agent 桌面工作台（含阶段 3 分析归纳/引用核查、22 个 MCP 工具及 `litloop.net` 双语文档站），早期文档之间出现了职责重叠与状态漂移（如 `CHARTER.md` 混入修订日期标注、`TODO.md` 堆积大量已完成细节、`CONFIG.md` 与 `DOWNLOAD.md` 重复复制封 IP 排障段落、`PRIVACY.md` 仍写旧版“内置 Agent 默认不用”、`README*` 仍称“四个页面”漏掉「分析归纳」与 `Ctrl+L` 抽屉）；工作区根目录也残留了本地构建目录和历史调试日志。
+- **改动**：
+  1. **工作区清理与忽略规则加固**：更新 [.gitignore](../.gitignore) 忽略 `.agents/`、`.collab/`、`.dsh-progress/`、`.pytest_tmp*/` 与 `app/.dev.log*`；清理本地残留的 `.agents/`、`.dsh-progress/`、`build/`、`dist/` 及 `app/.dev.log*` 历史备份（保留本地 `.collab/` 协同看板与 `.claude/` 配置）。
+  2. **建立四层文档总地图与规范对齐**：新增 [docs/README.md](README.md) 明确全仓四层文档（① 门面与在线教程、② 深水区用户参考、③ 工程契约与维护规范、④ 项目治理与发版备忘）的单一职责边界与 `scripts/` 24 个脚本分类索引，同步更新 [AGENTS.md](../AGENTS.md)。
+  3. **治理三件套边界收敛（经用户确认更新 `CHARTER.md`）**：
+     - [CHARTER.md](../CHARTER.md)：剥离文中穿插的历史修订日期括号，仅保留当前有效的设计与验收标准；将侧边栏导航表述对齐至当前五个页面（`筛选、下载、Zotero、分析归纳、设置` + `Ctrl+L` 悬浮对话抽屉），并明确 Tauri v2 应用内自动更新已启用 Ed25519 签名、Windows 安装包本身仍未作 Authenticode 代码签名。
+     - [TODO.md](../TODO.md)：将已完成（`[x]`）的长段落压缩为指向 `DECISIONS.md` 的单行索引，保留全部 18 行路线图状态、未实测清单（`1`–`12`、`16`、`17`）、待办池、工程债红线与推广待办。
+  4. **用户与工程参考文档去重校准**：
+     - [PRIVACY.md](../PRIVACY.md)：修正内置 Agent 默认启用后的联网边界，补齐阶段 3 对比表/引用核查请求说明与代理 URL 内嵌账密脱敏范围。
+     - [docs/AGENT.md](AGENT.md)：收敛为纯外部 Agent / MCP（补全全部 22 个工具，含此前漏列的 `litloop_parse_list` 与 `litloop_springer_setup`）、异步防超时与 CLI 速查。
+     - [docs/CONFIG.md](CONFIG.md) 与 [docs/DOWNLOAD.md](DOWNLOAD.md)：修正 `translation_provider` 默认值为 `builtin`，补齐 `builtin_agent_*` / `springer_*` / `zotero_*` / `search_cache_ttl_hours` 等配置键，移除 `CONFIG.md` 中与 `DOWNLOAD.md` 重复的封 IP 排障章节（统一单点维护于 `DOWNLOAD.md`，保留 `<!-- publisher-table -->` 自动生成标记）。
+     - [docs/PLAYBOOK.md](PLAYBOOK.md)：增加适用边界头注并移除写死的个人机器路径。
+     - [README.md](../README.md) 与 [README.zh-CN.md](../README.zh-CN.md)：升级为「五个页面 + `Ctrl+L` 悬浮助手」（补齐「分析归纳」对比表与引用核查），更新完整文档职责导航表并将待办统一收口指向 `TODO.md`。
+- **验证**：`scripts/check_release_consistency.py`、`scripts/gen_publisher_table.py` 校验、全仓 Markdown 相对路径与锚点检查、`git diff --check` 及全文件 UTF-8 + LF 检查通过。
+
+## 2026-12-27：完成第 6–7 轮离线加固（`litloop synthesize` / `check-citations` CLI、桌面端输入校验、日志与诊断包凭据脱敏升级）
+
+- **改动**：
+  1. **阶段 3 CLI 命令双闭环**：[src/litloop/cli/main.py](../src/litloop/cli/main.py) 新增 `litloop check-citations`（支持 `.md` / `.txt` / `.tex` / `.docx`、`--bib`、`--session`、`--pdf-dir`、`--format`、`--out` 与 `--strict` 退出码 `2`）与 `litloop synthesize`（支持 `--session` / `--dir` / 显式 PDF 列表、`--schema` 自定义列、自动识别并剔除同目录伴随补充材料 PDF 避免重复成行、导出 Markdown / CSV / JSON）；新增 [tests/test_cli_check_citations.py](../tests/test_cli_check_citations.py) 与 [tests/test_cli_synthesize.py](../tests/test_cli_synthesize.py)，同步 [README.md](../README.md)、[README.zh-CN.md](../README.zh-CN.md) 与官网中英文 `external-agents-mcp.md`。
+  2. **桌面端输入与路径边界加固**：[src/litloop/desktop/server.py](../src/litloop/desktop/server.py) 增强 `_record_path()`（拦截 `..`），新增 `_validate_session_id()` 与 `_parse_int()` 并接入全部 `/api/synthesis/*` 与 `/api/citations/*` 端点，防止非整数 `page` / `max_workers` 触发 500；[src/litloop/desktop/synthesis_jobs.py](../src/litloop/desktop/synthesis_jobs.py) `_synthesis_path()` 显式拒绝空串、`.` 与含 `..` 路径。
+  3. **日志与诊断包凭据脱敏升级及目录统计补齐**：[src/litloop/log.py](../src/litloop/log.py) 与 [src/litloop/diagnostics.py](../src/litloop/diagnostics.py) 新增代理/HTTP URL 内嵌账密脱敏（`scheme://user:pass@host` → `scheme://***:***@host`），扩展 `apiKey=` / JSON `"api_key"` 脱敏并保留 URL `&` 后查询参数；`diagnostics._data_dir_summary()` 新增 `syntheses`、`mcp_batches`、`components` 与 `db_bytes`（`litloop.db` 体积）统计；新增 [tests/test_log.py](../tests/test_log.py) 并更新 [tests/test_diagnostics.py](../tests/test_diagnostics.py)。
+- **验证**：`scripts/import_smoke.py`、定向与新增单测、`scripts/check_release_consistency.py`、`app/` `npm run lint:copy`、`website/` 测试与构建及 UTF-8 + LF 检查全部通过。
+
 ## 2026-12-26：完成第 4 轮离线收口（CI 矩阵优化与 `website` 门禁、ZIP 解压安全加固、`mcp_batches` 重启恢复、阶段 3 前端细节）
 
 - **背景**：在统一真机实测前处理最后一批可离线验证的工程隐患：GitHub hosted `macos-latest` arm64 池 3 并发矩阵经常因排队超时假红、`website/` 缺少 CI 构建门禁、`.docx` / `.xlsx` 解析尚未限制解压后体积、`mcp_batches` 在服务重启后可能遗留永久 `running` 状态，以及桌面端对比表尚未展示已返回的 `si_files` / `captions_count` 字段。

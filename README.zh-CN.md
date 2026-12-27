@@ -3,7 +3,7 @@
 <div align="center">
   <img src="assets/brand/litloop-icon.png" width="88" alt="LitLoop" />
   <h1>LitLoop</h1>
-  <p><strong>内置 AI Agent 的独立桌面文献研究工作台</strong> · 检索、筛选、下载、归档 Zotero 一体完成（可选联动外部 Agent / MCP）</p>
+  <p><strong>内置 AI Agent 的独立桌面文献研究工作台</strong> · 检索、筛选、下载、归档 Zotero、分析归纳与引用核查一体完成（可选联动外部 Agent / MCP）</p>
 
   <a href="https://pypi.org/project/litloop/"><img alt="PyPI" src="https://img.shields.io/pypi/v/litloop?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-0F766E?style=flat-square" /></a>
@@ -11,7 +11,7 @@
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/%E7%8A%B6%E6%80%81-%E5%BC%80%E5%8F%91%E4%B8%AD-F59E0B?style=flat-square" />
 
-  [官网](https://litloop.net/) · [下载](https://litloop.net/download/) · [文档](https://litloop.net/docs/getting-started/) · [截图](#截图) · [为什么用它](#为什么用它) · [一次完整的流程](#一次完整的流程) · [app 的四个页面](#app-的四个页面) · [深度检索](#深度检索怎么查全) · [下载](#下载怎么拿到全文) · [安装与启动](#安装与启动) · [可选：搭配外部 Agent 与 MCP 使用](#可选搭配外部-agent-与-mcp-使用) · [项目状态](#项目状态) · [更新日志](CHANGELOG.md)
+  [官网](https://litloop.net/) · [下载](https://litloop.net/download/) · [文档](https://litloop.net/docs/getting-started/) · [截图](#截图) · [为什么用它](#为什么用它) · [一次完整的流程](#一次完整的流程) · [app 的五个页面](#app-的五个页面) · [深度检索](#深度检索怎么查全) · [下载](#下载怎么拿到全文) · [安装与启动](#安装与启动) · [可选：搭配外部 Agent 与 MCP 使用](#可选搭配外部-agent-与-mcp-使用) · [项目状态](#项目状态) · [更新日志](CHANGELOG.md)
 </div>
 
 > **项目还在开发中。** LitLoop 是一个**独立桌面文献工具**：检索、筛选、下载、存进 Zotero、分析归纳（自定义 Schema 对比表 + SI / 图注联合抽取 + 单篇 PDF 问答）与两层引用核查（含 Word `.docx` 导入）全流程可在桌面端独立走完；内置 Agent 支持 Anthropic / OpenAI 兼容接口及分任务选模，Windows 安装包已接通自动更新。如需在 Claude Code、WorkBuddy、DeepSeek Harness 或 Codex 等外部 Agent 中使用，也保留了可选的 MCP（22 个工具，含异步批量进度查询）与 CLI 联动。详见[项目状态](#项目状态)。
@@ -28,7 +28,7 @@
 
 ## 为什么用它
 
-做一个课题的文献调研，通常卡在四个地方。LitLoop 分别这样处理：
+做一个课题的文献调研，通常卡在五个地方。LitLoop 分别这样处理：
 
 | 卡在哪里 | LitLoop 怎么做 |
 |---|---|
@@ -36,6 +36,7 @@
 | **读不过来**，几百篇摘要不知道先看哪篇 | Agent 读摘要，逐篇评为高 / 中 / 低 / 不相关并写一句理由；深度检索按你的评分持续重新排序，最可能相关的排在前面 |
 | **下载难**，开放获取、出版商、学校 WebVPN、CARSI 一个个试 | 一次点击：先拿开放获取，再试出版商官网，最后逐个走学校通道；需要你登录或过人机验证时，app 会提醒并等你 |
 | **整理费事**，一篇篇拖进 Zotero、改文件名 | 按 `作者年份_标题_DOI.pdf` 命名，按下载批次推送到 Zotero 分类，库里已有的复用，并检查附件是否为空 |
+| **归纳与核对易出错**，手工从正文和补充材料抄数据、逐条核对草稿引用 | 按自定义 Schema 联合正文 PDF、SI 补充材料与图注/表注抽取对比表，单元格绑定逐字摘录并可点击回跳高亮原 PDF 页码；写作草稿支持 Markdown / LaTeX / Word `.docx` 两层引用核查 |
 
 几条原则：
 
@@ -53,9 +54,11 @@
 3. **你在 app 里筛。** 左边是本批列表，右边是摘要（可译成中文）、期刊分区、被引数和 Agent 的理由。键盘上 `↑`/`↓` 换篇、`1`–`4` 评分、`空格` 加入下载。评完点「继续检索」生成下一批，不用回到对话。
 4. **下载。** 「下载」页汇总了各次检索里选中、还没下到的文章，点「全部下载」。每篇显示它正在做什么、最后从哪里下到；需要你登录学校账号或点人机验证时，页面顶部出现琥珀色提示。
 5. **进 Zotero。** 「Zotero」页按下载批次列出待推送的文献，选好分类点「推送」。
-6. **回看。** 「筛选」页右上角的「历史」按课题列出每次检索读了多少、选了哪些，每个课题能看到「检索流程」（命中、去重、纳入、排除）并导出成 Markdown，最终清单可以导出 BibTeX / RIS / DOI 列表。把检索式加入「追踪」后，app 每次打开会检查有没有新文章。
+6. **归纳、核查与回看。** 在「分析归纳」页对已下载的 PDF 与伴随 SI 文件生成可溯源对比表，或导入 `.docx` / `.md` / `.tex` 草稿执行引用核查。「筛选」页右上角的「历史」按课题列出每次检索的「检索流程」（命中、去重、纳入、排除）并支持导出 Markdown / BibTeX / RIS / DOI 列表；把检索式加入「追踪」后，app 每次打开会检查有没有新文章。
 
-## app 的四个页面
+## app 的五个页面
+
+在任意页面按 `Ctrl+L`（或点右下角悬浮按钮）即可呼出内置 AI 助手抽屉，用于对话问答、单篇原文定位问答（`read_paper_pdf`）与检索方案确认卡。
 
 ### 筛选
 
@@ -63,7 +66,7 @@
 - **检索计划与断点续跑**：快速检索支持 7 天结果缓存（带安全绕过规则）；发起深度检索前可先预览并修改检索计划，深度检索中断后也可继续运行。
 - **排除**：排除一篇时可以顺手选一个理由（主题不相关、不是研究文献、材料或体系不符、数据不可靠、重复文献），也可以不写；写了会出现在「检索流程」的排除理由里，导出时一并带上。
 - **详情**：完整摘要、期刊分区（中科院、JCR，需配套插件）、被引数、DOI；摘要可自动译成中文。
-- **翻译**：在「设置 → 筛选」选范围（评为高、高和中、全部或不自动翻译）和服务。DeepSeek、DeepL 用你自己的 Key，由 app 在打开文献时翻译并保存译文，不耗对话额度；选 Agent 则在评分时顺带翻译。
+- **翻译**：在「设置 → 筛选」选范围（评为高、高和中、全部或不自动翻译）和服务（默认 `builtin` 按需复用内置 Agent 模型；DeepSeek、DeepL 可填独立 Key；选 `agent` 则在评分时顺带翻译）。
 - **继续检索**：Agent 停下后，按目前全部评分生成下一批；这一批你先评，回到对话后 Agent 会补上它的评分。
 - **深度检索进度**：顶部显示已评篇数 / 候选池大小、每批高相关比例的小柱图、各阶段进度和预计剩余时间；到了建议停止的时候会提示。
 - **历史**：按课题分组，每次检索读了多少、选了哪些；每个课题展开后有一行「检索流程」：检索命中、去重后、已筛、纳入、排除、低相关未定，可以导出成 Markdown（贴进综述的方法部分）。可导出清单或一键加入下载，也可以把这次检索的检索式加进「追踪」。
@@ -83,6 +86,12 @@
 - **推送队列**：按下载批次列出已下载、还没进 Zotero 的文献，选分类后推送，不存在的分类自动新建。
 - **附件检查**：找出某个分类里缺失或为空的 PDF 附件，确认后用本机的 PDF 重新附加，或加入下载。
 - **推送记录**：逐篇回看结果（新建、库里已有、PDF 没附上、失败）。
+
+### 分析归纳
+
+- **文献对比表**：可先自定义 JSON Schema（列名、单位、实验条件）或使用默认 6 列材料/化学模板，联合正文 PDF（`[p.N]`）、同目录补充材料（`.xlsx`、`.docx`、`.pdf`、`.csv`、`.tsv`）与 PDF 图注/表注自动抽取；原文未提及的字段严格填「文中未见」。
+- **单元格级强溯源**：每个单元格保存归一化值、原文逐字摘录（`quote`）与精确坐标（页码、图表或 SI 工作表/单元格）；点击任意单元格即可在右侧抽屉打开并高亮对应原 PDF 页，结果支持导出 Markdown、CSV、JSON。
+- **引用核查**：顶部切换到「引用核查」，支持粘贴 Markdown / LaTeX / BibTeX 或直接导入 Word（`.docx`）手稿执行两层核查——第 1 层经 Crossref / OpenAlex 校验题录真伪与年份/作者偏差，第 2 层绑定本地 PDF 审查被引原文是否真正支撑草稿中的论断。
 
 ### 设置
 
@@ -114,7 +123,7 @@
 | PDC 陶瓷气凝胶 | 120 | 26 篇中的 24 篇 |
 | 稀土药物载体 | 150 | 9 篇中的 2 篇（分支多、彼此少引用，还在改进） |
 
-详细的参数和额度控制见 [docs/AGENT.md](docs/AGENT.md#检索与筛选)。
+详细的参数和额度控制见 [docs/AGENT.md](docs/AGENT.md#检索异步批量与防超时要点)。
 
 ## 下载：怎么拿到全文
 
@@ -170,7 +179,7 @@
    帮我安装或更新这个插件：https://github.com/dysprosium231/litloop-paper-agent
    ```
 
-   手动源码安装的步骤见 [docs/AGENT.md](docs/AGENT.md#安装与配置详情)。
+   手动源码安装的步骤见 [docs/AGENT.md](docs/AGENT.md#接入-mcp-server)。
 
 2. **启动 app。** 在仓库的 `app` 目录：
 
@@ -243,6 +252,8 @@ litloop search "urban heat island" --year-from 2021 --sort cited   # 检索
 litloop search "carbon cycle" --out q.txt                         # 检索结果存成下载队列
 litloop get 10.1038/nature12373                                   # 下载单篇
 litloop batch q.txt --lanes                                       # 批量下载（支持 xlsx/csv/bib/队列文件）
+litloop synthesize --dir ./papers -q "SiOC 气凝胶" -o table.md    # 可溯源对比表（联合正文、SI 与图注）
+litloop check-citations draft.docx --strict                       # 引用核查（支持 .md/.tex/.docx）
 litloop check                                                     # 检查依赖和环境
 ```
 
@@ -250,18 +261,22 @@ MCP 工具全表、手动配置 MCP（Claude Desktop、Cursor、Cline 等）、�
 
 ## 更多文档
 
-| 文档 | 内容 |
+完整的四层文档职责地图与 `scripts/` 脚本索引见 [docs/README.md](docs/README.md)。
+
+| 文档 | 单一职责 |
 |---|---|
-| [docs/AGENT.md](docs/AGENT.md) | 安装细节、MCP 工具全表、检索过滤参数、深度检索参数 |
-| [docs/DOWNLOAD.md](docs/DOWNLOAD.md) | 下载分层、Elsevier API、WebVPN、CARSI、EZProxy、代理设置、故障排查 |
-| [docs/CONFIG.md](docs/CONFIG.md) | 全部配置项和默认值 |
+| [docs/README.md](docs/README.md) | 四层文档职责边界总地图与 `scripts/` 脚本用途索引 |
+| [PRIVACY.md](PRIVACY.md) | 本机数据存储位置、联网请求触发条件、日志与诊断包脱敏范围 |
+| [docs/DOWNLOAD.md](docs/DOWNLOAD.md) | 下载分层、Elsevier API、WebVPN / CARSI / EZProxy、TUN 代理直连规则、出版商路由表、被封 IP 应对与排障 |
+| [docs/CONFIG.md](docs/CONFIG.md) | `~/.litloop/config.json` 全部配置项和默认值 |
+| [docs/AGENT.md](docs/AGENT.md) | 外部 Agent / MCP 接入（22 个工具）、异步批量轮询防超时、CLI 速查 |
 | [docs/API_LIMITS.md](docs/API_LIMITS.md) | 各外部接口的官方限额（附来源和核对日期）和 LitLoop 的节奏控制 |
-| [docs/APP_DATA.md](docs/APP_DATA.md) | app 与 Agent 共用的筛选、下载、进度文件格式 |
-| [docs/SIGNING.md](docs/SIGNING.md) | 给安装包签名的三条路、申请材料和 CI 接法 |
-| [CHANGELOG.md](CHANGELOG.md) | 各版本的更新日志 |
-| [app/README.md](app/README.md) | 桌面 app 的开发方式 |
-| [AGENTS.md](AGENTS.md) · [docs/LAYOUT.md](docs/LAYOUT.md) | 参与开发的约定 · 代码布局（各子包管什么） |
-| [CHARTER.md](CHARTER.md) · [TODO.md](TODO.md) · [docs/DECISIONS.md](docs/DECISIONS.md) | 设计与验收标准 · 进度与待办 · 决定与实验记录 |
+| [docs/APP_DATA.md](docs/APP_DATA.md) | 桌面端与 Agent 共享的 `~/.litloop/` 文件及 SQLite 格式契约 |
+| [docs/UI_COPY.md](docs/UI_COPY.md) · [docs/PLAYBOOK.md](docs/PLAYBOOK.md) | 桌面端界面文案规范（`npm run lint:copy`） · 反爬、镜像 `wall_state` 与 Elsevier 权益排查备忘 |
+| [docs/SIGNING.md](docs/SIGNING.md) · [docs/DIRECTORIES.md](docs/DIRECTORIES.md) | Windows 安装包签名方案对比与 CI 接入 · MCP 社区目录提交元数据与演示分镜 |
+| [app/README.md](app/README.md) · [CHANGELOG.md](CHANGELOG.md) | 桌面 app 的开发与调试方式 · 各版本面向用户的更新日志 |
+| [AGENTS.md](AGENTS.md) · [docs/LAYOUT.md](docs/LAYOUT.md) | 仓库开发总约定 · `src/litloop/` 各子包与顶层模块归属契约 |
+| [CHARTER.md](CHARTER.md) · [TODO.md](TODO.md) · [docs/DECISIONS.md](docs/DECISIONS.md) | 目标、原则与验收标准 · 唯一活跃路线图与待办清单 · 只追加的历史决策与实验记录 |
 
 ## 项目状态
 
@@ -289,15 +304,13 @@ MCP 工具全表、手动配置 MCP（Claude Desktop、Cursor、Cline 等）、�
 - 期刊分区和本地撤稿库依赖配套插件 litloop-journal-rank，它还没公开。
 - 还不支持中文文献（知网、万方）。
 
-### 待开发
+### 下一步重点
 
-按计划顺序排列，详细进度见 [TODO.md](TODO.md)。
+活跃进度、待真机实测项与待办池统一维护在 [TODO.md](TODO.md)（已完成里程碑与实验记录归档于 [docs/DECISIONS.md](docs/DECISIONS.md)）：
 
-1. **`v1.19.0` 发版前真机验收与发布**：完成新版引导、阶段 3 分析归纳/引用核查与 22 个 MCP 工具异步批量的统一实测，发布签名安装包并验证一次应用内自动更新。
-2. **质量与基准评估**：在测试集上比较各内置模型评分质量，并持续校准深度检索停止规则。
-3. **可选化学/材料实体抽取**：按需以隔离环境子进程接入 `ChemDataExtractor2`。
-4. **中文文献**：接入知网、万方。
-5. **期刊分区插件公开**：分区数据有版权，公开前要改成由用户自己提供数据。
+- **`v1.19.0` 发版前真机验收与发布**：统一实测新版引导、阶段 3 分析归纳/引用核查与 22 个 MCP 工具异步批量管线，发布 `v1.19.0` 并验证一次应用内自动更新。
+- **模型评分与召回校准**：在测试集上评测各内置模型的评分质量，并持续校准深度检索停止规则。
+- **中长期储备**：按需隔离接入 `ChemDataExtractor2` 化学/材料实体抽取、中文文献库（知网 / 万方）支持，以及 `litloop-journal-rank` 用户自带数据公开化。
 
 ## 致谢
 

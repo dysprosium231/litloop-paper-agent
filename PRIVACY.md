@@ -1,33 +1,39 @@
 # 隐私说明
 
-LitLoop 是一个本地程序：检索、筛选、下载和文献库都在你自己的电脑上完成。它**没有账号系统，不上报遥测，不收集使用统计**。
+LitLoop 是纯本地运行的软件：检索、筛选、下载、Zotero 归档、分析归纳与引用核查都在你自己的电脑上完成。**没有账号系统，没有中转服务器，不上报遥测，也不收集任何使用统计。**
 
-## 存在你电脑上的数据
+## 保存在你电脑上的数据
 
-- `~/.litloop/`：设置（`config.json`）、筛选记录、下载记录、术语表、日志与缓存。删掉这个目录就等于清空所有数据。
-- 设置里的 API Key 以明文存放在 `config.json` 里；学校登录的 cookie 存在 `~/.litloop/` 下，文件权限设为仅本人可读。
-- 下载的 PDF 存在你指定的输出目录，文件名里带 DOI。
+- **`~/.litloop/`（可通过环境变量 `LITLOOP_DATA_DIR` 更改）**：
+  - `config.json`：所有配置项与你填写的数据库 / 模型 API Key；
+  - `litloop.db`（SQLite）与 `screening/`、`syntheses/`、`downloads/`、`mcp_batches/`：筛选会话、定期追踪、对话记录、对比表结果与下载进度（详细结构见 [docs/APP_DATA.md](docs/APP_DATA.md)）；
+  - `glossary.json`、`cache/`、`logs/litloop.log`：术语表、检索/下载缓存与本地轮转日志；
+  - 学校或出版商登录产生的本地会话 cookie（权限设为仅当前用户可读；**LitLoop 从不经手或保存学校账号密码**）。
+  - 删除 `~/.litloop/` 即可彻底清空全部本地设置与记录。
+- **下载的文献文件**：PDF 与补充材料保存在你指定的 `output_dir`（默认 `~/.litloop/papers`），目录下通过 `.doi_index.json` 记录本地 DOI 与文件路径映射。
+- **日志与诊断包自动脱敏**：本地轮转日志（`litloop.log`）与一键导出的排障诊断包（`litloop diagnose`）会自动将 API Key、Bearer Token、`X-LitLoop-Token`、Cookie 以及代理地址中内嵌的账号密码（`http://user:pass@host`）替换为 `***`，且诊断包绝不包含任何 PDF 或 Zotero 库文件。
 
-## 会发到外面的数据
+## 会发往外部网络的数据
 
-只有你主动发起操作时才会联网，而且只发这次操作需要的内容：
+只有在你主动发起对应操作（或打开 app 触发你已保存的定期追踪与版本检查）时，LitLoop 才会从你的本机直接向目标接口发请求：
 
-| 你做什么 | 发到什么服务 | 发出去的内容 |
+| 你执行的操作 | 直接请求的目标服务 | 发送的内容 |
 |---|---|---|
-| 检索文献 | OpenAlex、Crossref、Semantic Scholar、Scopus 等文献数据库 | 检索词、年份、筛选条件 |
-| 深度检索 | 同上 | 检索词、种子文献的 DOI |
-| 下载 PDF | 出版商网站、开放获取仓库、学校认证通道 | DOI、下载请求（带你在本机的登录状态） |
-| 摘要翻译（你启用时） | 你选择的翻译服务或模型接口（DeepSeek、DeepL、或你自己的 Agent） | 要翻译的摘要文本 |
-| 内置 Agent（你启用时） | 你配置的模型接口（可能是本机的 Ollama / vLLM） | 检索问题、工具调用、文献标题与摘要 |
-| 检查新版本 | GitHub | 当前版本号 |
-
-这些请求都来自你自己的网络出口；LitLoop 没有中转服务器，作者看不到你的检索词、下载记录或文献库。
+| 快速检索 / 深度检索 / 定期追踪 | OpenAlex、Crossref、Semantic Scholar、Scopus、Springer Meta 等学术数据库 | 英文检索词、年份/类型过滤条件、种子或候选文献 DOI、你填写的联系邮箱（Polite Pool） |
+| 下载全文 PDF 与补充材料 | 开放获取仓库、出版商官网/API、你配置的高校 WebVPN / CARSI / EZProxy | 目标文献 DOI 或文章页请求（携带你在本机浏览器完成的登录会话） |
+| 内置 Agent 规划、摘要评分与对话 | **你自行配置**的模型服务商接口（若配本地 Ollama / vLLM，数据不出本机） | 检索问题、纳入标准、候选文献标题与摘要、你在对话栏输入的消息 |
+| 分析归纳对比表 / 单篇 PDF 问答 | **你自行配置**的模型服务商接口 | 本地提取的带页码论文文本、图注或补充材料片段，以及对比表列定义 |
+| 引用核查（Citation Checker） | Crossref / OpenAlex（第 1 层题录核验）；你配置的模型接口（启用第 2 层时） | 手稿中的参考文献题录与 DOI；启用第 2 层时包含带引用的正文句子与对应本地文献片段 |
+| 摘要按需翻译（启用时） | 你选择的翻译接口（内置 Agent 模型、DeepSeek 或 DeepL） | 待翻译的英文摘要文本 |
+| 学术站点分流测速（手动点击时） | 15 个常用学术出版商/预印本首页 | 仅发起轻量连通性与延迟探测，不携带任何论文内容或账号数据 |
+| 检查版本更新（可设 `update_check_days: 0` 关闭） | GitHub Releases / PyPI | 读取公开的最新版本号清单 |
 
 ## 你不主动开启就不会发生的事
 
-- Sci-Hub、LibGen、Tor 默认关闭，开启与否由你决定。
-- 内置 Agent 默认不用；用哪个模型接口、是否把摘要发给它，都在设置里。
+- **Sci-Hub、LibGen 与 Tor 默认关闭**，仅在你明确开启对应配置或下载策略时才会被调用。
+- **内置 Agent 未填模型前不会向任何大模型发请求**：桌面端默认以内置 Agent 为工作流后端，但模型厂商、接口地址与 API Key 完全由你自己选择和填写（也可随时切换为本地 Ollama 或外部 CLI Agent）。
+- **不会自动上传任何诊断日志**：诊断包仅在你点击「导出诊断包」或运行 `litloop diagnose` 时生成在本机磁盘，由你自行检查后决定是否分享。
 
-## 联系
+## 联系与反馈
 
-发现问题请开 issue：<https://github.com/dysprosium231/litloop-paper-agent/issues>
+发现隐私或安全相关问题请提交 Issue：<https://github.com/dysprosium231/litloop-paper-agent/issues>

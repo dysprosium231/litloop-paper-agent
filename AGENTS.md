@@ -2,15 +2,21 @@
 
 给在这个仓库里工作的 Agent（Claude Code、Codex 等）看的。
 
-## 进度记录
+## 进度与文档边界
 
-三份文件各管一件事，不要混写：
+全仓文档按四层单一事实源分工，完整导航见 [docs/README.md](docs/README.md)。核心治理三份文件各管一件事，不要混写：
 
 | 文件 | 回答 | 写什么 | 不写什么 |
 |---|---|---|---|
-| [CHARTER.md](CHARTER.md) | 要做成什么样、怎样算做好 | 目标、原则、验收标准、各部分现在有效的设计 | 进度、先后顺序、“已做 / 下一步 / 规划中”、改动历史（删除线） |
-| [TODO.md](TODO.md) | 还差什么、先做什么 | 路线图（CHARTER 各部分的状态）、正在做、待用户决定、待实测、待办池 | 做完的细节、设计理由 |
+| [CHARTER.md](CHARTER.md) | 要做成什么样、怎样算做好 | 目标、原则、验收标准、各部分现在有效的设计 | 进度、先后顺序、“已做 / 下一步 / 规划中”、改动历史或修订日期批注 |
+| [TODO.md](TODO.md) | 还差什么、先做什么 | 路线图（CHARTER 各部分的状态）、正在做、待用户决定、待实测、待办池、推广待办 | 已完成的实现细节与设计理由（只留一行归档指向 DECISIONS） |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 发生过什么 | 做了什么、为什么、实验结论、用户的决定，带日期和提交号 | 计划；旧条目不改，只追加 |
+
+其余文档写之前先对准位置，不要跨文件复制同一段内容：
+- **门面与在线教程**：`README.md` / `README.zh-CN.md` 只做功能总览、快速上手与文档索引；面向普通用户的分步教程写在 `website/src/content/docs/{zh,en}/`；发版记录写 `CHANGELOG.md`；本地数据与联网/脱敏边界写 `PRIVACY.md`。
+- **用户深水区参考**：外部 Agent / MCP / CLI 写 [docs/AGENT.md](docs/AGENT.md)；下载通道、代理与被封 IP 排障只写 [docs/DOWNLOAD.md](docs/DOWNLOAD.md)；`config.json` 配置键全表只写 [docs/CONFIG.md](docs/CONFIG.md)。
+- **工程契约**：代码子包布局写 [docs/LAYOUT.md](docs/LAYOUT.md)；`~/.litloop/` 共享数据格式写 [docs/APP_DATA.md](docs/APP_DATA.md)；外部 API 官方限额写 [docs/API_LIMITS.md](docs/API_LIMITS.md)；桌面界面文案规范写 [docs/UI_COPY.md](docs/UI_COPY.md)；反爬与 Elsevier 全文权益机制写 [docs/PLAYBOOK.md](docs/PLAYBOOK.md)。
+- **发版与推广备忘**：代码签名写 [docs/SIGNING.md](docs/SIGNING.md)；MCP 目录提交与演示 GIF 分镜写 [docs/DIRECTORIES.md](docs/DIRECTORIES.md)。
 
 - 开始工作前，先读 TODO.md 的「正在做」和「待用户决定」，从那里接着做。
 - 每完成一步，就在 TODO.md 里更新；和对应的代码放在同一个提交里。做完的事写进 DECISIONS，TODO 里删掉或只留一句和链接。日期写绝对日期。

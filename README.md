@@ -3,7 +3,7 @@
 <div align="center">
   <img src="assets/brand/litloop-icon.png" width="88" alt="LitLoop" />
   <h1>LitLoop</h1>
-  <p><strong>A standalone desktop literature workbench with a built-in AI agent</strong> · search, screen, download and file into Zotero end to end (optional external agent / MCP support)</p>
+  <p><strong>A standalone desktop literature workbench with a built-in AI agent</strong> · search, screen, download, file into Zotero, synthesize and verify citations end to end (optional external agent / MCP support)</p>
 
   <a href="https://pypi.org/project/litloop/"><img alt="PyPI" src="https://img.shields.io/pypi/v/litloop?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-0F766E?style=flat-square" /></a>
@@ -11,7 +11,7 @@
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/status-in%20development-F59E0B?style=flat-square" />
 
-  [Website](https://litloop.net/en/) · [Download](https://litloop.net/en/download/) · [Docs](https://litloop.net/en/docs/getting-started/) · [Screenshots](#screenshots) · [Why](#why-litloop) · [One full run](#one-full-run) · [The four screens](#the-four-screens) · [Deep search](#deep-search-how-it-gets-the-whole-topic) · [Downloading](#downloading-how-it-gets-the-pdf) · [Install](#install-and-run) · [Optional: external agents & MCP](#optional-using-with-external-agents--mcp) · [Status](#project-status) · [Changelog](CHANGELOG.md)
+  [Website](https://litloop.net/en/) · [Download](https://litloop.net/en/download/) · [Docs](https://litloop.net/en/docs/getting-started/) · [Screenshots](#screenshots) · [Why](#why-litloop) · [One full run](#one-full-run) · [The five screens](#the-five-screens) · [Deep search](#deep-search-how-it-gets-the-whole-topic) · [Downloading](#downloading-how-it-gets-the-pdf) · [Install](#install-and-run) · [Optional: external agents & MCP](#optional-using-with-external-agents--mcp) · [Status](#project-status) · [Changelog](CHANGELOG.md)
 </div>
 
 > **Still in development.** LitLoop is a **standalone desktop literature tool**: search → screening → download → Zotero → analysis & synthesis (provenance comparison matrix, SI & figure captions, PDF Q&A) and two-layer citation verification (incl. Word `.docx`) all live inside the app. Its built-in agent supports Anthropic / OpenAI-compatible APIs with per-task models, and Windows installers ship with auto-update. Optional MCP (22 tools, including async batch polling) and CLI integration remain available for Claude Code, WorkBuddy, DeepSeek Harness and Codex. See [Project status](#project-status).
@@ -28,7 +28,7 @@
 
 ## Why LitLoop
 
-Literature work on a new topic usually gets stuck in four places. LitLoop handles each of them:
+Literature work on a new topic usually gets stuck in five places. LitLoop handles each of them:
 
 | Where it sticks | What LitLoop does |
 |---|---|
@@ -36,6 +36,7 @@ Literature work on a new topic usually gets stuck in four places. LitLoop handle
 | **Too much to read** — hundreds of abstracts, no idea where to start | An agent reads the abstracts and scores each paper high / medium / low / irrelevant with one sentence of reasoning; deep search keeps re-ranking from your scores so the likeliest papers come first |
 | **Downloading is a chore** — open access, publisher site, campus WebVPN, CARSI, one after another | One click: open access first, then the publisher's own site, then each campus route in turn; when you need to log in or solve a captcha the app tells you and waits |
 | **Filing is tedious** — dragging papers into Zotero and renaming files | Files are named `author-year_title-words_DOI.pdf`, pushed into a Zotero collection by download batch, reused when the item already exists, and checked for empty attachments |
+| **Synthesis & citation checks are error-prone** — copying numbers from tables/SI by hand and auditing draft references | Extracts custom-Schema comparison matrices across PDFs, SI files and figure/table captions with cell-level verbatim quotes and page highlights, and runs two-layer citation verification on Markdown / LaTeX / Word `.docx` drafts |
 
 A few rules it follows:
 
@@ -53,9 +54,11 @@ Take "rare-earth-doped amorphous nanomaterials as drug carriers" as an example:
 3. **You screen in the app.** The batch list is on the left, the abstract (translatable to Chinese), journal quartile, citation count and the agent's reason on the right. `↑`/`↓` moves, `1`–`4` scores, `space` adds to downloads. Click "Continue search" for the next batch without going back to the chat.
 4. **Download.** The Downloads screen collects everything you picked across searches that has not been downloaded yet; click "Download all". Each paper shows what it is doing and where it finally came from; when it needs your campus login or a captcha, an amber banner appears at the top.
 5. **Into Zotero.** The Zotero screen lists downloaded papers by batch; pick a collection and push.
-6. **Look back.** "History" in the top right groups every search by topic, with how many papers were read and which ones you kept. Each topic shows the review flow (identified, deduplicated, included, excluded) and can export it as Markdown; the final list exports as BibTeX / RIS / a DOI list. Add a search to "Watched" and the app checks for new papers each time it opens.
+6. **Synthesize, verify and look back.** In "Analysis & Synthesis", extract a traceable comparison table across the downloaded PDFs and companion SI files, or verify citations in your `.docx` / `.md` / `.tex` draft. "History" in Screening groups every search by topic with review-flow counts (exportable as Markdown / BibTeX / RIS / DOI list), and "Watched" checks saved queries for new papers on launch.
 
-## The four screens
+## The five screens
+
+Across every screen, pressing `Ctrl+L` (or clicking the bottom-right button) opens the floating built-in AI assistant drawer for conversational Q&A, single-paper PDF lookups (`read_paper_pdf`), and search-plan confirmation cards.
 
 ### Screening
 
@@ -63,7 +66,7 @@ Take "rare-earth-doped amorphous nanomaterials as drug carriers" as an example:
 - **Search plan & resume**: quick searches are cached for 7 days (with safe bypass rules); before starting a deep search you can preview and edit the generated search plan, and interrupted deep searches can be resumed later.
 - **Excluding**: when you exclude a paper you can pick a reason (off topic, not a research paper, wrong material or system, unreliable data, duplicate) or skip it; a reason you give shows up in the review flow's exclusion reasons and in the export.
 - **Details**: full abstract, journal quartile (CAS and JCR, needs the companion plugin), citation count, DOI; the abstract can be translated automatically.
-- **Translation**: under Settings → Screening choose the scope (high only, high and medium, everything, or off) and the service. DeepSeek and DeepL use your own key and translate when a paper is opened, without spending chat quota; choosing "agent" translates along with scoring.
+- **Translation**: under Settings → Screening choose the scope (high only, high and medium, everything, or off) and the service (`builtin` reuses your configured built-in agent model on demand; DeepSeek and DeepL use dedicated keys; `agent` translates alongside scoring).
 - **Continue search**: after the agent stops, build the next batch from all scores so far; you score it first and the agent fills in its own scores once you return to the chat.
 - **Deep-search progress**: papers scored / pool size, a small bar chart of the high-relevance share per batch, stage progress and an estimate of the time left; when it looks like a good place to stop, it says so.
 - **History**: grouped by topic, how many papers each search read and which ones you kept. Expanding a topic shows one line of review flow — identified, after deduplication, screened, included, excluded, low-relevance undecided — exportable as Markdown for the methods section. The list can be exported or added to downloads in one click, and the search's query can be added to "Watched".
@@ -83,6 +86,12 @@ Take "rare-earth-doped amorphous nanomaterials as drug carriers" as an example:
 - **Push queue**: downloaded papers not yet in Zotero, grouped by download batch; pick a collection and push — a missing collection is created.
 - **Attachment check**: finds missing or empty PDF attachments in a collection, then re-attaches them from the local PDF or adds the papers to downloads.
 - **Push history**: per-paper results (created, already in the library, PDF not attached, failed).
+
+### Analysis & Synthesis
+
+- **Literature comparison matrix**: align on a custom JSON Schema (columns, units, experimental conditions) or use the default 6-column materials/chemistry template, then extract across full-text PDFs (`[p.N]`), companion Supporting Information (`.xlsx`, `.docx`, `.pdf`, `.csv`, `.tsv`) and PDF figure/table captions; missing fields strictly report "not found in text".
+- **Cell-level provenance**: every cell stores the normalized value, verbatim quote and exact coordinate (page, figure/table or SI sheet/cell); clicking a cell opens the side drawer and highlights the original PDF page; tables export as Markdown, CSV or JSON.
+- **Citation Checker**: switch the top tab to audit Markdown, LaTeX / BibTeX or imported Word (`.docx`) manuscripts in two layers — Layer 1 checks bibliographic existence and metadata drift against Crossref / OpenAlex, and Layer 2 binds local PDFs to verify whether cited passages genuinely support each claim.
 
 ### Settings
 
@@ -114,7 +123,7 @@ Deep search is for covering a topic properly. The agent produces the question, 4
 | PDC ceramic aerogels | 120 | 24 of 26 |
 | Rare-earth drug carriers | 150 | 2 of 9 (many branches, little cross-citation; still being improved) |
 
-Parameters and quota control are documented in [docs/AGENT.md](docs/AGENT.md#检索与筛选).
+Parameters and quota control are documented in [docs/AGENT.md](docs/AGENT.md#检索异步批量与防超时要点).
 
 ## Downloading: how it gets the PDF
 
@@ -171,7 +180,7 @@ Running from source needs Python 3.11+, Git, Node.js and Rust (the MSVC toolchai
    Install or update this plugin for me: https://github.com/dysprosium231/litloop-paper-agent
    ```
 
-   Manual source install steps are in [docs/AGENT.md](docs/AGENT.md#安装与配置详情).
+   Manual source install steps are in [docs/AGENT.md](docs/AGENT.md#接入-mcp-server).
 
 2. **Start the app.** In the repository's `app` directory:
 
@@ -244,6 +253,8 @@ litloop search "urban heat island" --year-from 2021 --sort cited   # search
 litloop search "carbon cycle" --out q.txt                         # write hits to a download queue
 litloop get 10.1038/nature12373                                   # download one paper
 litloop batch q.txt --lanes                                       # batch download (xlsx/csv/bib/queue files)
+litloop synthesize --dir ./papers -q "SiOC aerogels" -o table.md  # traceable comparison table (PDF + SI + captions)
+litloop check-citations draft.docx --strict                       # verify citations (.md/.tex/.docx)
 litloop check                                                     # check dependencies and environment
 ```
 
@@ -251,18 +262,22 @@ The full MCP tool list, manual MCP configuration (Claude Desktop, Cursor, Cline 
 
 ## More documentation
 
-| Document | Contents |
+See [docs/README.md](docs/README.md) for the full four-layer documentation map and `scripts/` directory index.
+
+| Document | Single responsibility |
 |---|---|
-| [docs/AGENT.md](docs/AGENT.md) | Install details, the full MCP tool list, search filters, deep-search parameters |
-| [docs/DOWNLOAD.md](docs/DOWNLOAD.md) | Download layers, Elsevier API, WebVPN, CARSI, EZProxy, proxies, troubleshooting |
-| [docs/CONFIG.md](docs/CONFIG.md) | Every configuration key and its default |
-| [docs/API_LIMITS.md](docs/API_LIMITS.md) | Official limits of each external API (with sources and check dates) and LitLoop's pacing |
-| [docs/APP_DATA.md](docs/APP_DATA.md) | File formats the app and the agent share |
-| [docs/SIGNING.md](docs/SIGNING.md) | Three ways to sign the installer, application materials, and CI setup |
-| [CHANGELOG.md](CHANGELOG.md) | Release notes per version |
-| [app/README.md](app/README.md) | Developing the desktop app |
-| [AGENTS.md](AGENTS.md) · [docs/LAYOUT.md](docs/LAYOUT.md) | Contribution conventions · code layout (what each subpackage owns) |
-| [CHARTER.md](CHARTER.md) · [TODO.md](TODO.md) · [docs/DECISIONS.md](docs/DECISIONS.md) | Design and acceptance criteria · progress and to-dos · decisions and experiment logs |
+| [docs/README.md](docs/README.md) | Four-layer documentation map and `scripts/` index |
+| [PRIVACY.md](PRIVACY.md) | Local storage locations, outbound request triggers, and log/diagnostic redaction |
+| [docs/DOWNLOAD.md](docs/DOWNLOAD.md) | Download layers, Elsevier API, WebVPN / CARSI / EZProxy, TUN proxy rules, publisher table, IP-block recovery |
+| [docs/CONFIG.md](docs/CONFIG.md) | Complete `~/.litloop/config.json` key reference and defaults |
+| [docs/AGENT.md](docs/AGENT.md) | External agent / MCP integration (22 tools), async batch polling, CLI quick reference |
+| [docs/API_LIMITS.md](docs/API_LIMITS.md) | Official external API limits (with sources and verification dates) and LitLoop's pacing |
+| [docs/APP_DATA.md](docs/APP_DATA.md) | Shared `~/.litloop/` file & SQLite schemas between desktop app and agents |
+| [docs/UI_COPY.md](docs/UI_COPY.md) · [docs/PLAYBOOK.md](docs/PLAYBOOK.md) | Desktop UI copy rules (`npm run lint:copy`) · anti-bot, mirror `wall_state` & Elsevier troubleshooting notes |
+| [docs/SIGNING.md](docs/SIGNING.md) · [docs/DIRECTORIES.md](docs/DIRECTORIES.md) | Windows code-signing options & CI notes · MCP directory metadata & demo storyboard |
+| [app/README.md](app/README.md) · [CHANGELOG.md](CHANGELOG.md) | Desktop app development workflow · release notes per version |
+| [AGENTS.md](AGENTS.md) · [docs/LAYOUT.md](docs/LAYOUT.md) | Repository engineering conventions · `src/litloop/` subpackage ownership contract |
+| [CHARTER.md](CHARTER.md) · [TODO.md](TODO.md) · [docs/DECISIONS.md](docs/DECISIONS.md) | Goals, principles & acceptance criteria · single active roadmap & to-dos · append-only decisions & experiment log |
 
 ## Project status
 
@@ -290,15 +305,13 @@ Run end to end on a real topic (precursor-derived SiBCN ceramics for insulation 
 - Journal quartiles and the local retraction database need the companion plugin litloop-journal-rank, which is not public yet.
 - Chinese-language databases (CNKI, Wanfang) are not supported yet.
 
-### Still to build
+### Next up
 
-In planned order; progress is tracked in [TODO.md](TODO.md).
+Active tasks, live-verification checklists and backlog items are tracked exclusively in [TODO.md](TODO.md) (historical milestones and experiments are recorded in [docs/DECISIONS.md](docs/DECISIONS.md)):
 
-1. **Live `v1.19.0` verification & release**: complete final real-environment checks across the updated onboarding, Stage 3 synthesis/citation checker, and 22-tool MCP async batch pipeline, then sign/publish `v1.19.0` and verify in-app auto-update.
-2. **Quality & benchmarking**: benchmark built-in scoring models on the test sets and calibrate deep-search stopping rules as more data accumulates.
-3. **Optional domain extraction**: evaluate isolated `ChemDataExtractor2` integration for chemistry/materials entities if needed.
-4. **Chinese literature**: CNKI and Wanfang.
-5. **Publishing the quartile plugin**: the data is licensed, so it must be opened up to user-supplied data first.
+- **Live `v1.19.0` verification & release**: complete real-environment checks across onboarding, Stage 3 synthesis/citation checker, and the 22-tool MCP async batch pipeline, then publish `v1.19.0` and verify in-app auto-update.
+- **Model & recall calibration**: benchmark built-in scoring models on the acceptance test sets and continue calibrating deep-search stopping rules.
+- **Longer-term backlog**: optional isolated `ChemDataExtractor2` entity extraction, Chinese literature databases (CNKI / Wanfang), and user-supplied data mode for `litloop-journal-rank`.
 
 ## Credits
 
