@@ -700,7 +700,7 @@ def _add_journal_rank(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     is installed (CAS / JCR / XR zones, warning lists, user catalogues)."""
     try:
         from litloop_journal_rank import lookup
-    except ImportError:
+    except (ImportError, OSError):
         return results
     try:
         # Monthly background check for new ShowJCR tables (CAS / JCR / XR).

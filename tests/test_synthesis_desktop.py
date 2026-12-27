@@ -427,3 +427,34 @@ def test_citations_check_docx_rejects_oversized_base64_before_decode(desktop_cli
     )
     assert res.status_code == 400
     assert "25 MB" in res.json()["detail"]
+
+
+def test_synthesis_and_citations_input_validation(desktop_client):
+    client, _ = desktop_client
+
+    for url in (
+        "/api/synthesis/..bad",
+        "/api/synthesis/a..b",
+        "/api/synthesis/foo..bar/export",
+    ):
+        assert client.get(url).status_code == 400
+    assert client.post("/api/synthesis/..bad/start", json={}).status_code == 400
+    assert client.post("/api/synthesis/..bad/cancel").status_code == 400
+
+    bad_page = client.post(
+        "/api/synthesis/page-evidence",
+        json={"pdf_path": "x.pdf", "page": "abc"},
+    )
+    assert bad_page.status_code == 400
+
+    bad_workers = client.post(
+        "/api/citations/check",
+        json={"text": "hello", "max_workers": "bad"},
+    )
+    assert bad_workers.status_code == 400
+
+    bool_workers = client.post(
+        "/api/citations/check",
+        json={"text": "hello", "max_workers": True},
+    )
+    assert bool_workers.status_code == 400

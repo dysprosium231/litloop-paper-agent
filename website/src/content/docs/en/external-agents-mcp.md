@@ -42,3 +42,18 @@ Use **Sync MCP & Skills** to register LitLoop and its workflow instructions glob
 
 - **Async Batch Downloads**: For batches that require browser or institutional routes, call `litloop_batch_download(async_mode=true)` to return a `batch_id` immediately, then poll `litloop_batch_status(batch_id)` for live progress and final results without hitting MCP client timeouts.
 - **Compact Output & Time Budget**: `litloop_search` and `litloop_deep_search` support `compact` (trimmed fields) and `abstract_chars` (abstract length cap) to keep context lean. `litloop_deep_search` also applies a default `time_budget_s=90` soft time budget to prevent long runs from blocking.
+
+## Stage 3 CLI Commands (macOS / Linux / CI)
+
+Researchers on macOS, Linux, or automated writing pipelines can run Stage 3 literature synthesis and two-layer citation auditing directly from the terminal:
+
+```bash
+# Extract a traceable comparison matrix from a PDF folder (auto-includes SI files & captions)
+litloop synthesize --dir ./papers -q "SiOC aerogel thermal conductivity" --format markdown --out synthesis.md
+
+# Run directly from an existing screening session with a custom JSON schema
+litloop synthesize --session <session_id> --schema schema.json --format json --out synthesis.json
+
+# Audit Markdown, LaTeX, or Word (.docx) citations (--strict exits with code 2 on unverified/unsupported items)
+litloop check-citations draft.docx --pdf-dir ./papers --strict --out citation-report.md
+```

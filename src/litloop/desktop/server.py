@@ -285,12 +285,29 @@ def _fail(status: int, raw: str | None, action: str, fallback: str) -> HTTPExcep
     return HTTPException(status, error_text.message(raw or fallback, action))
 
 
-def _record_path(session: str) -> str:
-    if not _SESSION_ID.match(session) or session.startswith("."):
+def _validate_session_id(session: str) -> str:
+    if not _SESSION_ID.match(session) or session.startswith(".") or ".." in session:
         raise HTTPException(400, "无法打开检索会话：会话编号不正确")
+    return session
+
+
+def _record_path(session: str) -> str:
+    _validate_session_id(session)
     if not db.session_exists(session):
         raise HTTPException(404, "无法打开检索会话：此会话已不存在")
     return session
+
+
+def _parse_int(value: Any, default: int, *, minimum: int, maximum: int, field: str) -> int:
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        raise HTTPException(400, f"参数 {field} 必须是整数")
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"参数 {field} 必须是整数") from exc
+    return max(minimum, min(parsed, maximum))
 
 
 def _chat_session_id(session_id: str) -> str:
@@ -1612,6 +1629,7 @@ def create_app(token: str) -> FastAPI:
     @app.get("/api/synthesis/{session_id}")
     def synthesis_get(session_id: str) -> dict[str, Any]:
         from . import synthesis_jobs
+        _record_path(session_id)
         try:
             return synthesis_jobs.get_synthesis(session_id)
         except FileNotFoundError as exc:
@@ -1620,12 +1638,19 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/synthesis/{session_id}/start")
     def synthesis_start(session_id: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
         from . import synthesis_jobs
+        _record_path(session_id)
+        raw_workers = body.get("max_workers") if isinstance(body, dict) else None
+        max_workers = (
+            _parse_int(raw_workers, 3, minimum=1, maximum=8, field="max_workers")
+            if raw_workers is not None and raw_workers != ""
+            else None
+        )
         try:
             return synthesis_jobs.start_synthesis(
                 session_id,
                 schema=body.get("schema") if isinstance(body, dict) else None,
                 dois=body.get("dois") if isinstance(body, dict) else None,
-                max_workers=body.get("max_workers") if isinstance(body, dict) else None,
+                max_workers=max_workers,
             )
         except FileNotFoundError as exc:
             raise HTTPException(404, str(exc)) from exc
@@ -1637,12 +1662,14 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/synthesis/{session_id}/cancel")
     def synthesis_cancel(session_id: str) -> dict[str, Any]:
         from . import synthesis_jobs
+        _validate_session_id(session_id)
         return synthesis_jobs.cancel_synthesis(session_id)
 
     @app.get("/api/synthesis/{session_id}/export")
     def synthesis_export(session_id: str, format: str = "markdown") -> dict[str, Any]:
         from ..extractors import synthesis
         from . import synthesis_jobs
+        _record_path(session_id)
         saved = synthesis_jobs.load_saved_synthesis(session_id)
         if not saved:
             raise HTTPException(404, "当前会话还没有已完成的归纳结果")
@@ -1659,7 +1686,7 @@ def create_app(token: str) -> FastAPI:
     def synthesis_page_evidence(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
         from . import synthesis_jobs
         pdf_path = str(body.get("pdf_path") or "").strip()
-        page = int(body.get("page") or 1)
+        page = _parse_int(body.get("page"), 1, minimum=1, maximum=10000, field="page")
         quote = str(body.get("quote") or "")
         try:
             return synthesis_jobs.get_page_evidence(pdf_path, page=page, quote=quote)
@@ -1676,7 +1703,7 @@ def create_app(token: str) -> FastAPI:
         session_id = body.get("session_id")
         evidence_map = body.get("evidence_map")
         verify_claims = body.get("verify_claims", True)
-        max_workers = int(body.get("max_workers") or 3)
+        max_workers = _parse_int(body.get("max_workers"), 3, minimum=1, maximum=6, field="max_workers")
         try:
             return synthesis_jobs.run_citation_check(
                 text,
@@ -1710,7 +1737,7 @@ def create_app(token: str) -> FastAPI:
         bib_text = body.get("bib_text")
         session_id = body.get("session_id")
         verify_claims = body.get("verify_claims", True)
-        max_workers = int(body.get("max_workers") or 3)
+        max_workers = _parse_int(body.get("max_workers"), 3, minimum=1, maximum=6, field="max_workers")
         try:
             return synthesis_jobs.run_docx_citation_check(
                 docx_bytes,

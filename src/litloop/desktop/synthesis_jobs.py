@@ -30,6 +30,8 @@ def _syntheses_dir() -> Path:
 
 def _synthesis_path(session_id: str) -> Path:
     safe = "".join(ch if ch not in '\\/:*?"<>|' else "_" for ch in str(session_id or "").strip())
+    if not safe or safe == "." or ".." in safe:
+        raise ValueError("会话编号不正确")
     return _syntheses_dir() / f"{safe}.json"
 
 

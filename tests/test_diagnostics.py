@@ -13,12 +13,18 @@ def test_redact_masks_the_keys_but_not_the_paths():
         "openalex_api_key": "abc123",
         "elsevier_api_key": "",
         "output_dir": "D:/papers",
+        "network_proxy": "http://student01:MySecretPass@proxy.school.edu.cn:8080",
+        "host_proxy_url": "http://127.0.0.1:7890",
+        "tor_socks_proxy": "socks5h://toruser:torpass@127.0.0.1:9050",
         "nested": {"builtin_agent_api_key": "sk-secret", "count": 3},
         "cookies": "sessionid=1",
     })
     assert masked["openalex_api_key"] == "***"
     assert masked["elsevier_api_key"] == ""          # nothing to hide
     assert masked["output_dir"] == "D:/papers"
+    assert masked["network_proxy"] == "http://***:***@proxy.school.edu.cn:8080"
+    assert masked["host_proxy_url"] == "http://127.0.0.1:7890"
+    assert masked["tor_socks_proxy"] == "socks5h://***:***@127.0.0.1:9050"
     assert masked["nested"] == {"builtin_agent_api_key": "***", "count": 3}
     assert masked["cookies"] == "***"
 
@@ -32,7 +38,7 @@ def test_collect_has_the_sections_a_bug_report_needs():
     assert data["settings"]["openalex_api_key"] == "***"
     assert data["settings"]["output_dir"] == "D:/papers"
     assert isinstance(data["log"], list)
-    assert set(data["paths"]) >= {"path", "papers", "exports"}
+    assert set(data["paths"]) >= {"path", "papers", "exports", "syntheses", "mcp_batches", "components", "db_bytes"}
 
 
 def test_recent_log_lines_show_up_in_the_bundle(tmp_path):

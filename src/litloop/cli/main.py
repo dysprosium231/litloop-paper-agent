@@ -1124,6 +1124,303 @@ def manifest_cmd(
     print(_json.dumps(report, indent=2, ensure_ascii=False))
 
 
+@app.command("check-citations")
+def check_citations_cmd(
+    manuscript: Path = typer.Argument(help="Manuscript file path (.md, .txt, .tex, or .docx)"),
+    bib: str = typer.Option("", "--bib", "-b", help="Optional BibTeX (.bib) file path"),
+    session: str = typer.Option("", "--session", "-s", help="Optional screening session ID to bind local PDFs for Layer 2"),
+    pdf_dir: str = typer.Option("", "--pdf-dir", help="Optional folder containing .doi_index.json to bind local PDFs"),
+    no_claims: bool = typer.Option(False, "--no-claims", help="Skip Layer 2 claim-support audit (Layer 1 metadata only)"),
+    fmt: str = typer.Option("markdown", "--format", "-f", help="Output format: markdown or json"),
+    out: str = typer.Option("", "--out", "-o", help="Optional output file path (UTF-8 + LF)"),
+    workers: int = typer.Option(3, "--workers", "-w", help="Max concurrent workers (1-6)"),
+    strict: bool = typer.Option(False, "--strict", help="Exit with code 2 if any reference is unverified/mismatched or any claim is unsupported"),
+) -> None:
+    """Verify manuscript references and audit claim support against local PDFs."""
+    from ..agents import client as agent_client
+    from ..citations import checker
+    from ..config import load_config
+    from ..desktop import download_jobs, synthesis_jobs
+
+    norm_fmt = (fmt or "markdown").strip().lower()
+    if norm_fmt not in ("markdown", "md", "json"):
+        typer.echo(f"Error: unsupported format '{fmt}' (use markdown or json)", err=True)
+        raise typer.Exit(1)
+
+    if not manuscript.is_file():
+        typer.echo(f"Error: manuscript file not found: {manuscript}", err=True)
+        raise typer.Exit(1)
+
+    bib_text: str | None = None
+    if bib:
+        bib_path = Path(bib)
+        if not bib_path.is_file():
+            typer.echo(f"Error: BibTeX file not found: {bib_path}", err=True)
+            raise typer.Exit(1)
+        try:
+            bib_text = bib_path.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            bib_text = bib_path.read_text(encoding="gb18030", errors="replace")
+
+    if manuscript.suffix.lower() == ".docx":
+        try:
+            text = checker.extract_docx_manuscript(manuscript)
+        except ValueError as exc:
+            typer.echo(f"Error: failed to read DOCX manuscript: {exc}", err=True)
+            raise typer.Exit(1)
+    else:
+        try:
+            text = manuscript.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            text = manuscript.read_text(encoding="gb18030", errors="replace")
+
+    pdf_map: dict[str, str] = {}
+    if session.strip():
+        try:
+            for p in synthesis_jobs.list_session_pdfs(session.strip()):
+                if not p.get("pdf_exists") or not p.get("pdf_path"):
+                    continue
+                for alias in download_jobs.same_paper(str(p.get("doi") or "")):
+                    pdf_map[alias] = str(p["pdf_path"])
+                label = str(p.get("label") or "").strip()
+                if label:
+                    pdf_map[label] = str(p["pdf_path"])
+        except FileNotFoundError:
+            typer.echo(f"Error: screening session not found: {session}", err=True)
+            raise typer.Exit(1)
+
+    if pdf_dir.strip():
+        idx_path = Path(pdf_dir.strip()) / ".doi_index.json"
+        if not idx_path.is_file():
+            typer.echo(f"Error: .doi_index.json not found in {pdf_dir}", err=True)
+            raise typer.Exit(1)
+        try:
+            idx_data = json.loads(idx_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            typer.echo(f"Error: failed to read {idx_path}: {exc}", err=True)
+            raise typer.Exit(1)
+        if isinstance(idx_data, dict):
+            for key, entry in idx_data.items():
+                fpath = entry.get("file") if isinstance(entry, dict) else entry
+                if not fpath:
+                    continue
+                p = Path(str(fpath))
+                if p.is_file() and p.suffix.lower() == ".pdf":
+                    resolved = str(p.resolve())
+                    for alias in download_jobs.same_paper(str(key)):
+                        pdf_map[alias] = resolved
+
+    cfg = load_config()
+    model_cfg = agent_client.model_config(cfg)
+    has_model = bool(model_cfg.get("model"))
+    run_layer2 = (not no_claims) and has_model
+
+    report = checker.check_manuscript(
+        text,
+        bib_text=bib_text,
+        pdf_map=pdf_map if run_layer2 else {},
+        judge_fn=(None if run_layer2 else (lambda _s, _u: "")),
+        config=(cfg if run_layer2 else None),
+        max_workers=max(1, min(int(workers or 3), 6)),
+    )
+
+    rendered = checker.to_json(report) if norm_fmt == "json" else checker.to_markdown(report)
+    stats = report.get("stats") or {}
+
+    if out.strip():
+        out_path = Path(out.strip())
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered, encoding="utf-8", newline="\n")
+        typer.echo(
+            f"Saved {out_path} | refs: {stats.get('verified', 0)}/{stats.get('total_refs', 0)} verified, "
+            f"{stats.get('mismatch', 0)} mismatch, {stats.get('not_found', 0)} not found | "
+            f"claims: {stats.get('supported', 0)} supported, {stats.get('unsupported', 0)} unsupported"
+        )
+    else:
+        typer.echo(rendered, nl=False)
+
+    if strict and (
+        stats.get("not_found", 0) > 0
+        or stats.get("mismatch", 0) > 0
+        or stats.get("unsupported", 0) > 0
+    ):
+        raise typer.Exit(2)
+
+
+@app.command("synthesize")
+def synthesize_cmd(
+    pdfs: list[Path] | None = typer.Argument(None, help="Optional PDF file paths to extract"),
+    question: str = typer.Option("", "--question", "-q", help="Research question (defaults to --session question when --session is set)"),
+    session: str = typer.Option("", "--session", "-s", help="Optional screening session ID to pull downloaded papers and criteria from"),
+    directory: str = typer.Option("", "--dir", "-d", help="Optional folder of downloaded PDFs (auto-excludes companion SI PDFs)"),
+    schema_opt: str = typer.Option("", "--schema", help="Optional custom schema JSON file path or inline JSON array"),
+    criteria: list[str] | None = typer.Option(None, "--criteria", "-c", help="Optional inclusion criteria (repeatable)"),
+    fmt: str = typer.Option("markdown", "--format", "-f", help="Output format: markdown, csv, or json"),
+    out: str = typer.Option("", "--out", "-o", help="Optional output file path (UTF-8 + LF)"),
+    workers: int = typer.Option(3, "--workers", "-w", help="Max concurrent workers (1-8)"),
+    max_pages: int = typer.Option(0, "--max-pages", help="Optional max pages per PDF (0 = all pages)"),
+) -> None:
+    """Build a traceable structured comparison table from local PDFs, captions, and SI files."""
+    from .. import db
+    from ..agents import client as agent_client
+    from ..config import load_config
+    from ..desktop import synthesis_jobs
+    from ..extractors import si_parser, synthesis
+
+    norm_fmt = (fmt or "markdown").strip().lower()
+    if norm_fmt not in ("markdown", "md", "csv", "json"):
+        typer.echo(f"Error: unsupported format '{fmt}' (use markdown, csv, or json)", err=True)
+        raise typer.Exit(1)
+
+    custom_schema: list[dict[str, Any]] | None = None
+    if schema_opt.strip():
+        raw_schema = schema_opt.strip()
+        schema_path = Path(raw_schema)
+        try:
+            schema_text = (
+                schema_path.read_text(encoding="utf-8-sig")
+                if schema_path.is_file()
+                else raw_schema
+            )
+            parsed_schema = json.loads(schema_text)
+        except (OSError, ValueError) as exc:
+            typer.echo(f"Error: invalid --schema JSON: {exc}", err=True)
+            raise typer.Exit(1)
+        if not isinstance(parsed_schema, list):
+            typer.echo("Error: --schema must be a JSON array of column definitions", err=True)
+            raise typer.Exit(1)
+        custom_schema = synthesis.normalize_schema(parsed_schema)
+
+    eff_question = question.strip()
+    eff_criteria: list[str] = [c.strip() for c in (criteria or []) if str(c).strip()]
+    papers: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
+
+    if session.strip():
+        sid = session.strip()
+        try:
+            rec = db.load_screening(sid)
+        except FileNotFoundError:
+            typer.echo(f"Error: screening session not found: {sid}", err=True)
+            raise typer.Exit(1)
+        if not eff_question:
+            eff_question = str(rec.get("question") or "").strip()
+        if not eff_criteria:
+            eff_criteria = [str(c).strip() for c in (rec.get("criteria") or []) if str(c).strip()]
+        avail = [p for p in synthesis_jobs.list_session_pdfs(sid) if p.get("pdf_exists") and p.get("pdf_path")]
+        preferred = [
+            p for p in avail
+            if p.get("decision") == "selected" or p.get("relevance") in ("高", "中")
+        ] or avail
+        for p in preferred:
+            res_p = str(Path(str(p["pdf_path"])).resolve())
+            if res_p not in seen_paths:
+                seen_paths.add(res_p)
+                papers.append(dict(p))
+
+    if directory.strip():
+        dir_path = Path(directory.strip())
+        if not dir_path.is_dir():
+            typer.echo(f"Error: directory not found: {dir_path}", err=True)
+            raise typer.Exit(1)
+        top_pdfs = sorted(p for p in dir_path.glob("*.pdf") if p.is_file())
+        companion_si_pdfs = {
+            sp.resolve()
+            for p in top_pdfs
+            for sp in si_parser.discover_si_files(p)
+            if sp.suffix.lower() == ".pdf"
+        }
+        doi_by_path: dict[str, str] = {}
+        idx_file = dir_path / ".doi_index.json"
+        if idx_file.is_file():
+            try:
+                idx_data = json.loads(idx_file.read_text(encoding="utf-8"))
+                if isinstance(idx_data, dict):
+                    for d_key, entry in idx_data.items():
+                        fp = entry.get("file") if isinstance(entry, dict) else entry
+                        if fp and Path(str(fp)).is_file():
+                            doi_by_path[str(Path(str(fp)).resolve())] = str(d_key)
+            except (OSError, ValueError):
+                pass
+        for p in top_pdfs:
+            res_p = p.resolve()
+            if res_p in companion_si_pdfs:
+                continue
+            res_str = str(res_p)
+            if res_str not in seen_paths:
+                seen_paths.add(res_str)
+                papers.append({
+                    "doi": doi_by_path.get(res_str, ""),
+                    "title": p.stem,
+                    "pdf_path": res_str,
+                })
+
+    for p in pdfs or []:
+        if not p.is_file():
+            typer.echo(f"Error: PDF file not found: {p}", err=True)
+            raise typer.Exit(1)
+        res_str = str(p.resolve())
+        if res_str not in seen_paths:
+            seen_paths.add(res_str)
+            papers.append({"doi": "", "title": p.stem, "pdf_path": res_str})
+
+    if not eff_question:
+        typer.echo("Error: --question (-q) is required unless --session provides one", err=True)
+        raise typer.Exit(1)
+    if not papers:
+        typer.echo("Error: no local PDF files found to synthesize", err=True)
+        raise typer.Exit(1)
+
+    cfg = load_config()
+    model_cfg = agent_client.model_config(cfg)
+    if not model_cfg.get("model"):
+        typer.echo(
+            "Error: built-in Agent model is not configured. Set builtin_agent_model and builtin_agent_api_key first.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
+    def _extractor(sys_prompt: str, user_prompt: str) -> str:
+        resp = agent_client.chat(
+            [{"role": "user", "content": user_prompt}],
+            system=sys_prompt,
+            config=cfg,
+            max_tokens=2048,
+            timeout=120,
+            task="default",
+        )
+        return str(resp.get("text") or "")
+
+    result = synthesis.synthesize_papers(
+        eff_question,
+        papers,
+        extractor_fn=_extractor,
+        criteria=eff_criteria or None,
+        schema=custom_schema,
+        max_workers=max(1, min(int(workers or 3), 8)),
+        max_pages_per_paper=(int(max_pages) if int(max_pages or 0) > 0 else None),
+    )
+
+    if norm_fmt == "json":
+        rendered = synthesis.to_json(result)
+    elif norm_fmt == "csv":
+        rendered = synthesis.to_csv(result, include_meta=True)
+    else:
+        rendered = synthesis.to_markdown(result)
+
+    stats = result.get("stats") or {}
+    if out.strip():
+        out_path = Path(out.strip())
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(rendered, encoding="utf-8", newline="\n")
+        typer.echo(
+            f"Saved {out_path} | {stats.get('succeeded', 0)}/{stats.get('total', 0)} papers extracted, "
+            f"{stats.get('failed', 0)} failed, {stats.get('irrelevant', 0)} irrelevant"
+        )
+    else:
+        typer.echo(rendered, nl=False)
+
+
 @app.command("config-cmd")
 def config_show(
     key: str = typer.Argument("", help="Config key to show/set"),

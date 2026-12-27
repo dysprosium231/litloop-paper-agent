@@ -23,7 +23,8 @@ from .log import get_logger, log_file_path, recent, tail_file
 
 log = get_logger()
 
-_SECRET_NAME = re.compile(r"(api_key|token|secret|password|cookie|session_id)", re.I)
+_SECRET_NAME = re.compile(r"(api[_-]?key|token|secret|password|cookie|session_id)", re.I)
+_PROXY_AUTH_RE = re.compile(r"((?:https?|socks4a?|socks5h?)://)([^/\s:@]+):([^/\s@]+)@", re.I)
 _KEEP_EMPTY = object()
 
 
@@ -33,8 +34,10 @@ def redact(value: Any, key: str = "") -> Any:
         return {k: redact(v, k) for k, v in value.items()}
     if isinstance(value, list):
         return [redact(v, key) for v in value]
-    if _SECRET_NAME.search(key) and isinstance(value, str) and value.strip():
-        return "***"
+    if isinstance(value, str):
+        if _SECRET_NAME.search(key) and value.strip():
+            return "***"
+        return _PROXY_AUTH_RE.sub(r"\1***:***@", value)
     return value
 
 
@@ -59,7 +62,17 @@ def _uv() -> str:
 def _data_dir_summary() -> dict[str, Any]:
     """Counts only — enough to see whether something is empty or huge."""
     summary: dict[str, Any] = {"path": str(DATA_DIR)}
-    for name in ("papers", "downloads", "screening", "exports", "cache", "packages", "logs"):
+    for name in (
+        "papers",
+        "downloads",
+        "screening",
+        "syntheses",
+        "mcp_batches",
+        "exports",
+        "cache",
+        "packages",
+        "logs",
+    ):
         folder = DATA_DIR / name
         if not folder.is_dir():
             summary[name] = 0
@@ -68,6 +81,20 @@ def _data_dir_summary() -> dict[str, Any]:
             summary[name] = sum(1 for item in folder.iterdir() if item.is_file())
         except OSError:
             summary[name] = -1
+
+    comp_dir = DATA_DIR / "components"
+    try:
+        summary["components"] = (
+            sum(1 for item in comp_dir.iterdir() if item.is_dir()) if comp_dir.is_dir() else 0
+        )
+    except OSError:
+        summary["components"] = -1
+
+    db_file = DATA_DIR / "litloop.db"
+    try:
+        summary["db_bytes"] = db_file.stat().st_size if db_file.is_file() else 0
+    except OSError:
+        summary["db_bytes"] = -1
     return summary
 
 
@@ -124,6 +151,6 @@ def write_bundle(path: str | Path | None = None, config: dict[str, Any] | None =
 _README = """这个压缩包里有什么
 ==================
 diagnostics.json  版本、系统信息、数据目录里各类文件的数量、脱敏后的设置、可选组件与 uv 的状态
-log.txt           本次运行的最近 300 行日志
-不含 PDF、不含 Zotero 数据、不含任何 API Key 与 cookie（设置里的密钥已显示为 ***）。
+log.txt           最近最多 1000 行脱敏日志
+不含 PDF、不含 Zotero 数据、不含任何 API Key、代理密码与 cookie（设置里的敏感凭据已显示为 ***）。
 """

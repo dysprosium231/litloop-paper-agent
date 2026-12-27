@@ -48,3 +48,18 @@ slugName: external-agents-mcp
 
 - **异步批量下载**：批量下载需要浏览器或机构通道的文献时，可调用 `litloop_batch_download(async_mode=true)` 立即返回 `batch_id`，再轮询 `litloop_batch_status(batch_id)` 查看实时进度与完成结果，避免外部 Agent 客户端触发 MCP 调用超时。
 - **输出裁剪与时间预算**：`litloop_search` 与 `litloop_deep_search` 支持 `compact`（精简返回字段）和 `abstract_chars`（按字符数截断摘要）以控制上下文开销；`litloop_deep_search` 默认内置 `time_budget_s=90` 软时间预算，防止长耗时检索阻塞调用。
+
+## 命令行（CLI）分析归纳与引用核查
+
+在 macOS、Linux 或自动化脚本中，也可以直接通过命令行运行阶段 3 的结构化对比表抽取与两层引用核查：
+
+```bash
+# 从本地 PDF 目录（自动联合抽取同目录 SI 表格与图注）生成可溯源对比表
+litloop synthesize --dir ./papers -q "SiOC 陶瓷气凝胶热导率" --format markdown --out synthesis.md
+
+# 直接基于已有筛选会话与自定义列定义抽取 JSON（含逐字原文摘录与页码校验）
+litloop synthesize --session <session_id> --schema schema.json --format json --out synthesis.json
+
+# 核查 Markdown / LaTeX / Word (.docx) 手稿引用（--strict 在发现疑似幻觉或不支持论断时返回退出码 2）
+litloop check-citations draft.docx --pdf-dir ./papers --strict --out citation-report.md
+```

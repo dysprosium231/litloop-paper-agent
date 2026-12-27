@@ -20,9 +20,10 @@ _file_lock = threading.Lock()
 _recent: collections.deque[str] = collections.deque(maxlen=1000)
 
 _REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"((?:https?|socks4a?|socks5h?)://)([^/\s:@]+):([^/\s@]+)@", re.I), r"\1***:***@"),
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]{8,}", re.I), r"\1***"),
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{8,}"), "sk-***"),
-    (re.compile(r"((?:x-api-key|api[_-]key|token|secret|password)\s*[=:]\s*)([^\s,;\"']{4,})", re.I), r"\1***"),
+    (re.compile(r"((?:x-api-key|api[_-]?key|token|secret|password)[\"']?\s*[=:]\s*[\"']?)([^\s,;\"'&}]{4,})", re.I), r"\1***"),
     (re.compile(r"(X-LitLoop-Token\s*:\s*)([^\s,;\"']+)", re.I), r"\1***"),
 )
 
