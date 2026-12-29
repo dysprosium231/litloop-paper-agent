@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from ..terms.text import STOPWORDS, ascii_dashes, plain
-from .pdf_pages import PageChunk
+from .pdf_pages import PageChunk, expand_query_terms
 
 # Caption header patterns (anchored to line start after optional indentation).
 _EN_FIG_PREFIX = r"(?:Fig(?:ure)?\.?|Scheme|Plate|Chart)"
@@ -314,6 +314,7 @@ def locate_relevant_captions(
         ]
 
     terms = _query_terms(q_clean)
+    _, expanded_terms = expand_query_terms(q_clean)
     q_low = plain(q_clean).strip()
     q_raw_low = q_clean.lower()
 
@@ -337,6 +338,12 @@ def locate_relevant_captions(
             if cnt > 0:
                 weight = 1.0 if (t_low.isascii() or len(term) >= 3) else 0.6
                 score += weight + min(2.0, 0.5 * (cnt - 1))
+
+        for term in expanded_terms:
+            t_plain = plain(term)
+            cnt = text_plain.count(t_plain) if (t_plain and term.isascii()) else text_low.count(term)
+            if cnt > 0:
+                score += 0.85 + min(1.8, 0.4 * (cnt - 1))
 
         if score > 0:
             scored.append((score, idx, item))

@@ -222,6 +222,7 @@ def _topic_search(term: str, glossary_alts: dict[str, list[str]] | None = None) 
     a phrase in quotes: "(PDC OR \"polymer-derived ceramic\") AND aerogel".
     """
     from ..terms.spelling import variants
+    from .quick import protect_slash_compounds
     groups = []
     for w in term.replace(",", " ").split():
         alts = [v for a in w.split("|") if a for v in variants(a)]
@@ -231,8 +232,10 @@ def _topic_search(term: str, glossary_alts: dict[str, list[str]] | None = None) 
         if alts:
             groups.append(list(dict.fromkeys(alts)))
     if all(len(g) == 1 for g in groups):
-        return " ".join(g[0] for g in groups)
-    return " AND ".join(("(" + " OR ".join(g) + ")") if len(g) > 1 else g[0] for g in groups)
+        expr = " ".join(g[0] for g in groups)
+    else:
+        expr = " AND ".join(("(" + " OR ".join(g) + ")") if len(g) > 1 else g[0] for g in groups)
+    return protect_slash_compounds(expr)
 
 
 def _budget_ok(credits0: int) -> bool:
@@ -344,7 +347,8 @@ def _exact_terms(queries: list[str], core_terms: list[str]) -> list[str]:
              for a in w.split("|") if a}
     out: list[str] = []
     for q in queries:
-        words = [w for w in re.split(r"[^0-9a-z\u4e00-\u9fff-]+", q.lower()) if w and w not in _FILLER]
+        raw_words = re.split(r"[^0-9a-z\u4e00-\u9fff/-]+", q.lower())
+        words = [w.strip("/") for w in raw_words if w.strip("/") and w.strip("/") not in _FILLER]
         if not words:
             continue
         out.append(" ".join(words[:3]))
@@ -361,10 +365,11 @@ def _exact_terms(queries: list[str], core_terms: list[str]) -> list[str]:
 
 def _exact_candidates(terms: list[str], year_from: int | None, year_to: int | None) -> dict[str, list[dict]]:
     """Up to 60 most cited works whose title or abstract has every word of ``term``."""
+    from .quick import protect_slash_compounds
     years = _year_filter(year_from, year_to)
 
     def one(term: str) -> list[dict[str, Any]]:
-        flt = ",".join([f"title_and_abstract.search:{term}"] + years)
+        flt = ",".join([f"title_and_abstract.search:{protect_slash_compounds(term)}"] + years)
         try:
             return _pages(flt, 60, split_over=False) or []
         except Exception as exc:

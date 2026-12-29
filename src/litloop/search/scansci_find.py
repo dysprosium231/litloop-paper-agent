@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,9 @@ DEFAULT_TIMEOUT = 180  # seconds; citation chasing / systematic searches are slo
 # budget: a lightweight subprocess that is not back within this budget is a
 # dependency problem, not a slow search.
 LIGHT_TIMEOUT = 45
+_CLI_AVAIL_TTL = 60.0  # seconds; avoids cold-starting `scansci-find sources` on every variant
+_CLI_AVAIL_LOCK = threading.Lock()
+_CLI_AVAIL_CACHE: tuple[tuple[str, int, int], float, bool] | None = None
 
 
 class DiscoveryUnavailableError(RuntimeError):
@@ -76,20 +80,46 @@ def _cli_path() -> str:
     return path
 
 
+def reset_cli_available_cache() -> None:
+    """Clear the cached ``find_cli_available()`` probe result (for tests or after install)."""
+    global _CLI_AVAIL_CACHE
+    with _CLI_AVAIL_LOCK:
+        _CLI_AVAIL_CACHE = None
+
+
+def _cli_signature(path: str) -> tuple[str, int, int]:
+    try:
+        st = os.stat(path)
+        return (os.path.abspath(path), int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        return (path, 0, 0)
+
+
 def find_cli_available() -> bool:
-    """Check whether the scansci-find CLI is installed and responds."""
+    """Check whether the scansci-find CLI is installed and responds (TTL-cached)."""
+    global _CLI_AVAIL_CACHE
     path = _which_cli()
     if not path:
         return False
+    sig = _cli_signature(path)
+    now = time.monotonic()
+    with _CLI_AVAIL_LOCK:
+        if _CLI_AVAIL_CACHE is not None:
+            cached_sig, cached_ts, cached_ok = _CLI_AVAIL_CACHE
+            if cached_sig == sig and (now - cached_ts) < _CLI_AVAIL_TTL:
+                return cached_ok
     try:
         result = subprocess.run(
             [path, "sources"],
             capture_output=True, text=True, timeout=30,
             env=_build_env(),
         )
-        return result.returncode == 0 and "catalog" in (result.stdout or "")
+        ok = result.returncode == 0 and "catalog" in (result.stdout or "")
     except Exception:
-        return False
+        ok = False
+    with _CLI_AVAIL_LOCK:
+        _CLI_AVAIL_CACHE = (sig, time.monotonic(), ok)
+    return ok
 
 
 def _build_env() -> dict[str, str]:

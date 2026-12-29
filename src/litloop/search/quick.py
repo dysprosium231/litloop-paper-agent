@@ -512,7 +512,8 @@ def _collect_one(query, pool, year_from, year_to, sort,
         logger.info("search: discovery engine returned %d results", len(results))
     except Exception as exc:  # noqa: BLE001 - degrade gracefully to 3-source search
         logger.warning("search: discovery engine failed (%s), falling back to the built-in search", exc)
-        return search_papers(query, limit=pool, year_from=year_from, year_to=year_to, sort=sort)
+        return search_papers(query, limit=pool, year_from=year_from, year_to=year_to,
+                             sort=sort, errors=errors)
 
     if sort == "cited_by_count":
         # The relevance pool holds only the top ~30 matches; the field's most

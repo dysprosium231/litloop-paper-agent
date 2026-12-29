@@ -1,5 +1,15 @@
 # 决定与实验记录
 
+## 2026-12-29：完成第 5 轮离线检索与本地文件定位增强（`scansci-find` 探测缓存、深度检索斜杠复合词保护、PDF 页码 LRU 缓存与跨写法定位）
+
+- **背景**：在统一真机实测前针对文献检索（`src/litloop/search/`）与本地论文/图注检索（`src/litloop/extractors/`）执行全离线优化（原规划由双 Agent 并行，因远端桥接离线改由主线合并独立完成）。
+- **改动**：
+  1. **快查探测提速与回退错误透传**：[src/litloop/search/scansci_find.py](../src/litloop/search/scansci_find.py) 为 `find_cli_available()` 新增线程安全的 `(executable_path, mtime_ns, size)` + 60s TTL 进程内缓存与 `reset_cli_available_cache()`，避免每次快查与术语表多变体并发重复冷启动 `scansci-find sources`；[src/litloop/search/quick.py](../src/litloop/search/quick.py) 修复 `_collect_one()` 在 `scansci-find` 异常回退内置 `search_papers()` 时漏传 `errors=errors` 的缺陷。
+  2. **深度检索斜杠复合词保护**：[src/litloop/search/deep.py](../src/litloop/search/deep.py) 在 `_topic_search()`、`_exact_terms()` 与 `_exact_candidates()` 中统一复用 `quick.protect_slash_compounds()`，防止 `SiC/Al`、`Ti/Al` 等材料复合词在深度检索中被拆散；新增 [tests/test_search_round3.py](../tests/test_search_round3.py)。
+  3. **本地 PDF 逐页解析 LRU 缓存与跨写法定位**：[src/litloop/extractors/pdf_pages.py](../src/litloop/extractors/pdf_pages.py) 为 `read_pdf_pages()` 新增线程安全有界 LRU 缓存（最大 32 篇，按 `(resolved_path, mtime_ns, size)` 索引，文件变更自动失效、支持 `max_pages` 切片复用、损坏/缺失文件不写入缓存，导出 `clear_pdf_pages_cache()`）；新增 `expand_query_terms()` 复用 `terms.spelling` 与 `terms.glossary` 展开英美拼写与术语同义词，并同步接入 `locate_relevant_pages()` 与 [src/litloop/extractors/figure_captions.py](../src/litloop/extractors/figure_captions.py) 的 `locate_relevant_captions()`。
+  4. **离线单测与验收测试集审计**：新增 [tests/test_pdf_pages_cache.py](../tests/test_pdf_pages_cache.py) 与 [tests/test_acceptance_offline_audit.py](../tests/test_acceptance_offline_audit.py)（全离线校验 `tests/acceptance/` 4 组主测试集与人工判定完整性）。
+- **验证**：定向与回归单测全绿、`scripts/check_release_consistency.py` 通过、`git diff --check` 与 UTF-8 + LF 检查通过。
+
 ## 2026-12-27：清理工作区残留产物并重构全仓「四层文档单一职责边界」
 
 - **背景**：仓库在两个多月内从外部 Agent 插件演进为内置 AI Agent 桌面工作台（含阶段 3 分析归纳/引用核查、22 个 MCP 工具及 `litloop.net` 双语文档站），早期文档之间出现了职责重叠与状态漂移（如 `CHARTER.md` 混入修订日期标注、`TODO.md` 堆积大量已完成细节、`CONFIG.md` 与 `DOWNLOAD.md` 重复复制封 IP 排障段落、`PRIVACY.md` 仍写旧版“内置 Agent 默认不用”、`README*` 仍称“四个页面”漏掉「分析归纳」与 `Ctrl+L` 抽屉）；工作区根目录也残留了本地构建目录和历史调试日志。
