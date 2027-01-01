@@ -12,6 +12,7 @@
 | `rename_format` | `author_year_title_doi` | 重命名格式：`author_year_title_doi`、`author_year_title`、`zotero`、`year_author_title`、`title`、`doi`、`off`（保持原文件名） |
 | `cache_ttl_hours` | `168` | 下载状态缓存有效期（小时），设 `0` 关闭 |
 | `search_cache_ttl_hours` | `168` | 快速检索结果缓存有效期（默认 7 天，`sort="date"` 与定期追踪自动绕过），设 `0` 关闭 |
+| `abstract_cache_ttl_hours` | `2160` | 跨会话 DOI 摘要本地缓存有效期（默认 90 天，仅缓存非空摘要），设 `0` 关闭 |
 | `package_index_url` | 空 | 安装可选组件（版面分析、隔离版 `zotero-mcp` 等）使用的 PyPI 源，可填国内镜像 |
 | `update_check_days` | `7` | 检查新版本的间隔天数（仅提示或供应用内更新使用），设 `0` 关闭 |
 

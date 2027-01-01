@@ -102,3 +102,47 @@ def search_cache_set(payload: dict[str, Any], data: dict[str, Any], config: dict
     except Exception:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def abstract_cache_path(doi: str, config: dict[str, Any]) -> Path:
+    return Path(config["cache_dir"]) / f"abs_{cache_key(doi)}.json"
+
+
+def abstract_cache_get(doi: str, config: dict[str, Any]) -> tuple[str, str] | None:
+    """Return ``(abstract_text, source)`` from local DOI abstract cache, or ``None``."""
+    if not doi or not config.get("cache_dir"):
+        return None
+    ttl_hours = float(config.get("abstract_cache_ttl_hours", 2160))  # 90 days default
+    if ttl_hours <= 0:
+        return None
+    path = abstract_cache_path(doi, config)
+    if not path.exists():
+        return None
+    try:
+        if time.time() - path.stat().st_mtime > ttl_hours * 3600:
+            return None
+        with path.open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict) and data.get("abstract"):
+            return str(data["abstract"]), str(data.get("source") or "cache")
+    except Exception:
+        return None
+    return None
+
+
+def abstract_cache_set(doi: str, abstract: str, source: str, config: dict[str, Any]) -> None:
+    """Persist a non-empty cleaned abstract keyed by DOI."""
+    if not doi or not abstract or not config.get("cache_dir"):
+        return
+    if float(config.get("abstract_cache_ttl_hours", 2160)) <= 0:
+        return
+    cache_dir = Path(config["cache_dir"])
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = abstract_cache_path(doi, config)
+    tmp = target.with_name(f".{target.name}.{hash(target) & 0xFFFF:x}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8", newline="\n") as fh:
+            json.dump({"doi": doi.lower(), "abstract": abstract, "source": source}, fh, ensure_ascii=False)
+        tmp.replace(target)
+    except Exception:
+        tmp.unlink(missing_ok=True)

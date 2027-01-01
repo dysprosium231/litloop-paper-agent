@@ -1,5 +1,17 @@
 # 决定与实验记录
 
+## 2026-12-30：深度检索离线消融实验与 4 项胜出改进落地（标题 2-gram、多分支探索槽位、连续 2 批拐点停止、DOI 摘要缓存）
+
+- **背景**：围绕深度检索排序偏科、早期单批波动早停与跨会话重复补摘要问题，按「先建基线 → 逐项独立消融 → 只保留有净增益且无显著回退项」流程，在 4 组跨学科 SYNERGY 本地系统综述评测集（`Wassenaar_2017`、`Bos_2018`、`Radjenovic_2013`、`Smid_2020`，`seeds=2, repeats=3, batch=20, max=400`）与离线单测上逐项验证 5 项改进：
+- **消融实验数据与结论**：
+  1. **E0（基线）**：4 集 `recall@200` 分别为 `0.69 / 0.50 / 0.88 / 0.84`（均值 **`0.7275`**）；现行单批停止 `stop x1` 平均停止召回 **`0.475`**，连续 2 批 `stop x2` 平均停止召回 **`0.6225`**（+14.8%）。
+  2. **E1（正例 `sqrt` 类别加权，否决并回退）**：`recall@200` 降至 `0.69 / 0.46 / 0.87 / 0.83`（均值 `0.7125`），在超稀疏集 `Bos_2018` 上放大早期小样本过拟合，直接否决回退。
+  3. **E2 vs E2b（标题 2-gram 特征，采纳 E2b）**：E2（标题 IDF 缩放 + 2-gram）均值 `0.7450`（`Bos_2018` `0.58`、`Smid_2020` `0.88`），但 `Radjenovic_2013` 回退至 `0.83`；精修 **E2b（保留原标题权重 `0.3` + 叠加标题 2-gram `0.25 * idf/idf_scale`）** 4 集均值 **`0.7325`**（`0.68 / 0.54 / 0.88 / 0.83`），`Bos_2018` +0.04 且 `Radjenovic_2013` 稳守 `0.88`（`stop x2` 召回升至 `0.88`），稳健胜出予以采纳。
+  4. **E3（多分支探索槽位，采纳）**：[src/litloop/search/deep.py](../src/litloop/search/deep.py) 新增 `_branch_label()` 与 `_pick_batch()`，在候选池存在 ≥2 个 `query:` / `exact:` 分支时预留少量探索槽位（每批约 20%，最少 2 席）按覆盖最少分支优先补位，打破多分支课题主分支“赢者通吃”；分支数 <2 时 100% 退化为原序（对单检索词与 SYNERGY 零副作用）。
+  5. **E4（连续 2 批拐点停止确认，采纳）**：[src/litloop/search/deep.py](../src/litloop/search/deep.py) 将 `KNEE_PATIENCE = 2` 设为默认，`_stop()` 要求最近连续 2 批均满足低产才触发 `knee` / `few_useful`（`cap` 上限仍立即触发）；基于 E0 4 集 SYNERGY 实测，`Smid_2020` 停止召回 `0.44 → 0.80`、`Radjenovic_2013` `0.70 → 0.87`、`Wassenaar_2017` `0.68 → 0.74`。
+  6. **E5（按 DOI 的跨会话本地摘要缓存，采纳）**：[src/litloop/cache.py](../src/litloop/cache.py) 新增 `abstract_cache_get()` / `abstract_cache_set()`（默认 TTL `abstract_cache_ttl_hours = 2160` 即 90 天，仅缓存非空摘要，同步登记于 [docs/CONFIG.md](CONFIG.md)）；[src/litloop/search/abstracts.py](../src/litloop/search/abstracts.py) `fill_abstracts()` 优先命中本地缓存，跳过外部 Scopus / S2 / Crossref 请求。
+- **验证**：新增 [tests/test_deep_improvements.py](../tests/test_deep_improvements.py)，更新 [tests/test_deep_search.py](../tests/test_deep_search.py) 与 [tests/test_remaining_estimate.py](../tests/test_remaining_estimate.py)，全套检索回归、`scripts/check_release_consistency.py`、`scripts/import_smoke.py` 与 `git diff --check` 全部通过。
+
 ## 2026-12-29：完成第 5 轮离线检索与本地文件定位增强（`scansci-find` 探测缓存、深度检索斜杠复合词保护、PDF 页码 LRU 缓存与跨写法定位）
 
 - **背景**：在统一真机实测前针对文献检索（`src/litloop/search/`）与本地论文/图注检索（`src/litloop/extractors/`）执行全离线优化（原规划由双 Agent 并行，因远端桥接离线改由主线合并独立完成）。

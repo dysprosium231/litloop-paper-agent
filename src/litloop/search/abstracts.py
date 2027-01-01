@@ -239,14 +239,31 @@ def fill_abstracts(results: list[dict[str, Any]], config: dict[str, Any] | None 
             r["abstract_source"] = str(r.get("source") or "search")
     missing = {str(r["doi"]).lower(): r for r in results if not r["abstract"] and r.get("doi")}
     if missing and (config or {}).get("search_fill_abstracts", True):
+        from .. import cache as _cache
+
+        cfg = config or {}
+        for doi in list(missing):
+            cached = _cache.abstract_cache_get(doi, cfg)
+            if cached:
+                text, src = cached
+                cleaned = clean_abstract(text)
+                if cleaned:
+                    missing[doi]["abstract"] = cleaned
+                    missing[doi]["abstract_source"] = f"cache:{src}"
+                    missing[doi]["abstract_decided"] = True
+                    del missing[doi]
+    if missing and (config or {}).get("search_fill_abstracts", True):
+        from .. import cache as _cache
+
+        cfg = config or {}
         deadline = time.monotonic() + budget_s
         left = lambda: max(2.0, deadline - time.monotonic())  # noqa: E731
-        key = str((config or {}).get("elsevier_api_key") or "").strip()
+        key = str(cfg.get("elsevier_api_key") or "").strip()
         # The contact email (Crossref polite pool); the shipped placeholder does not count.
-        email = str((config or {}).get("email") or "").strip()
+        email = str(cfg.get("email") or "").strip()
         email = "" if email.endswith(".invalid") else email
-        springer_key = str((config or {}).get("springer_meta_api_key") or "").strip()
-        springer_limit = int((config or {}).get("springer_meta_daily_limit") or 500)
+        springer_key = str(cfg.get("springer_meta_api_key") or "").strip()
+        springer_limit = int(cfg.get("springer_meta_daily_limit") or 500)
         scopus = _Scopus(key) if key else None
 
         def take(doi: str, text: str, source: str) -> None:
@@ -254,6 +271,10 @@ def fill_abstracts(results: list[dict[str, Any]], config: dict[str, Any] | None 
             if text and doi in missing and not missing[doi]["abstract"]:
                 missing[doi]["abstract"] = text
                 missing[doi]["abstract_source"] = source
+                try:
+                    _cache.abstract_cache_set(doi, text, source, cfg)
+                except OSError:
+                    pass
 
         def ask(source: str, doi: str) -> tuple[str, str, str | None]:
             if missing[doi]["abstract"] or time.monotonic() >= deadline:  # another source was faster

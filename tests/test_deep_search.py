@@ -95,10 +95,14 @@ def test_unrated_papers_from_a_batch_come_back(net):
 
 
 def test_stop_when_a_batch_brings_almost_nothing(net):
-    state = {"cap": 200, "served": [["a", "b", "c", "d"], ["e", "f", "g", "h"]]}
-    rated = {k: "低" for k in "abcdefgh"}
+    # Requires 2 consecutive low-yield batches (KNEE_PATIENCE=2) to avoid premature stopping.
+    state = {"cap": 200, "served": [["a", "b", "c", "d"], ["e", "f", "g", "h"], ["i", "j", "k", "l"]]}
+    rated = {k: "低" for k in "abcdefghijkl"}
     assert deep_search._stop(state, rated)["stop_suggested"] is True
-    rated.update({"e": "高", "f": "中", "g": "高"})
+    # Only one low batch so far -> do not stop early.
+    state_one_low = {"cap": 200, "served": [["a", "b", "c", "d"], ["e", "f", "g", "h"]]}
+    assert deep_search._stop(state_one_low, {k: "低" for k in "abcdefgh"})["stop_suggested"] is False
+    rated.update({"i": "高", "j": "中", "k": "高"})
     assert deep_search._stop(state, rated)["stop_suggested"] is False
     assert deep_search._stop({"cap": 5, "served": []}, {k: "低" for k in "abcde"})["stop_suggested"] is True
 
@@ -107,7 +111,8 @@ def test_stop_knee_rule(net):
     b1 = [f"b1_{i}" for i in range(30)]
     b2 = [f"b2_{i}" for i in range(30)]
     b3 = [f"b3_{i}" for i in range(30)]
-    state = {"cap": 200, "served": [b1, [], b2, b3]}
+    b4 = [f"b4_{i}" for i in range(30)]
+    state = {"cap": 200, "served": [b1, [], b2, b3, b4]}
     rated = {}
     for i, k in enumerate(b1):
         rated[k] = "高" if i < 12 else "低"
@@ -115,12 +120,18 @@ def test_stop_knee_rule(net):
         rated[k] = "高" if i < 10 else "低"
     for i, k in enumerate(b3):
         rated[k] = "高" if i < 2 else "中"
+    for i, k in enumerate(b4):
+        rated[k] = "高" if i < 2 else "中"
 
+    # Single low batch (b3 only) does not stop prematurely.
+    assert deep_search._stop({"cap": 200, "served": [b1, [], b2, b3]}, rated)["stop_suggested"] is False
+
+    # Two consecutive low batches (b3 + b4) trigger the knee stop rule.
     res = deep_search._stop(state, rated)
     assert res["stop_suggested"] is True
     assert "1/6" in res["stop_reason"]
 
-    for i, k in enumerate(b3):
+    for i, k in enumerate(b4):
         rated[k] = "高" if i < 4 else "中"
 
     res2 = deep_search._stop(state, rated)
