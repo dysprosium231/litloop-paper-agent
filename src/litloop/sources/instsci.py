@@ -268,13 +268,12 @@ def _fetch_via_webvpn(url: str, config: dict[str, Any], *, stream: bool = False)
     s.cookies.update(_load_cookies(config))
 
     # Use SOCKS5 proxy if configured (for campus connectors like EasyConnect/aTrust)
+    from ..http_utils import institutional_ssl_verify
     socks5 = _get_socks5_proxy(config)
     if socks5:
-        from ..http_utils import institutional_ssl_verify
         s.proxies = {"http": socks5, "https": socks5}
         s.verify = institutional_ssl_verify(config, label="WebVPN SOCKS5 connector")
-    elif config.get("institutional_allow_self_signed"):
-        from ..http_utils import institutional_ssl_verify
+    else:
         s.verify = institutional_ssl_verify(config, label="WebVPN gateway")
 
     return s.get(proxied, timeout=request_timeout(config), allow_redirects=True, stream=stream)

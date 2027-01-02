@@ -71,7 +71,13 @@
 | `is_campus_network` | `false` | 当前电脑是否直连校园网（影响出版商直连与分流测速推荐策略） |
 | `network_proxy` | 空 | 校园出口代理地址（**仅填学校提供的校园代理**，切勿填写个人代理软件端口） |
 | `host_proxy_url` / `host_proxy_hosts` | 空 / `[]` | 分域名代理地址与域名白名单（可在「设置 → 网络」通过 15 站学术分流测速一键生成） |
-| `browser_backend` / `browser_executable` | `patchright` / 空 | 浏览器驱动后端（`patchright` 或 `cloakbrowser`）与自定义浏览器路径（留空自动探测本机 Chrome 私有副本） |
+| `institutional_allow_self_signed` | `false` | 是否允许校园/机构网关使用自签 TLS 证书（默认严格校验；亦可通过环境变量 `LITLOOP_ALLOW_SELF_SIGNED=1` 开启） |
+| `browser_backend` / `browser_executable` | `patchright` / 空 | 浏览器驱动后端（`patchright`、`ego-lite` 或已弃用的 `cloakbrowser`）与自定义浏览器路径（留空自动探测本机 Chrome 私有副本） |
+| `ego_lite_cdp_url` | `http://127.0.0.1:9222` | EGO Lite CDP 调试地址（仅 `browser_backend="ego-lite"` 时生效，支持端口、`host:port`、`http(s)`、`ws(s)`） |
+| `ego_lite_executable` | 空 | EGO Lite 可执行文件路径（留空自动探测） |
+| `ego_lite_auto_launch` | `false` | CDP 不可达时是否自动拉起 EGO Lite（仅允许回环地址 `127.0.0.1` / `localhost` / `::1`） |
+| `ego_lite_user_data_dir` | 空 | 自动拉起 EGO Lite 时可选传入的 `--user-data-dir` |
+| `ego_lite_launch_timeout` | `15.0` | 自动拉起 EGO Lite 后等待 CDP 就绪的超时秒数 |
 | `race_grace_seconds` / `race_grace_browser_seconds` | `15` / `180` | 单篇竞速窗口结束后，非浏览器与活跃浏览器通道的晚到宽限秒数 |
 
 ## 可选灰色源与 Zotero 归档

@@ -1,5 +1,17 @@
 # 决定与实验记录
 
+## 2027-01-02：借鉴 `scansci-pdf` / `instsci` 合入 P0 安全/PDF 修复与 P1 性能/校验/中文底座/`ego-lite` 后端
+
+- **背景**：对照上游 `scansci-pdf` 与 `instsci` 近期演进，筛选可安全回移的 P0 安全与准确度修复及 P1 新功能，按零冲突独立分支逐项开发、独立验收后顺序 cherry-pick 合入主干（保留 `__init__.py` 的 `NO_PROXY="*"` / `truststore` 注入及 `network.py` 的代理契约不变）。
+- **合入明细（5 个 cherry-pick）**：
+  1. **`p0-security-pdf`（原 `5f406b1` → 主干 `0c310c4`）**：`http_utils.py` 新增 `institutional_ssl_verify()`（默认严格 TLS 校验，仅在 `institutional_allow_self_signed=True` 或 `LITLOOP_ALLOW_SELF_SIGNED=1` 时显式放宽）；清理 `institutional/auth.py`、`institutional/carsi_login.py`、`sources/instsci.py` 残留的 `verify=False` / `disable_warnings`；收紧 `publishers/strategies/_core.py` 与 `sources/elsevier_api.py` 的 `%PDF-` 头部校验及 Elsevier `-main.pdf`/`-mainext.pdf` 优先与 `-am.pdf`/`accepted-manuscript` 降权评分；强化 `server.py` `FastMCP` `instructions` 中的不可信数据边界说明。主干接线同时将 `sources/instsci.py` `_fetch_via_webvpn()` 无 SOCKS5 分支改为统一调用 `institutional_ssl_verify(config, label="WebVPN gateway")`。
+  2. **`p1-perf-schools`（原 `c22d2c1` → 主干 `cebfbea`）**：`network.py` 将 `_session_pool` 升级为 `threading.local()` 消除多线程会话竞争；`search/title_to_doi.py` 增加批量并发标题转 DOI；`data/webvpn.json` 与 `institutional/schools.py` 新增 BUCM / SISU 并支持用户本地 `schools.json` 覆盖；`publishers/profiles.py` 补充 Emerald / Taylor & Francis 画像。
+  3. **`p1-verify-pdf`（原 `b5998fc` → 主干 `10b1e75`）**：新增 `download/verify.py`（复用 `terms/text.py` 的 `STOPWORDS`/`plain`/`title_key`），在 `download/pipeline.py` 中接入非破坏性下载后离线 PDF 核验告警（不删文件、不改 `success`），并补齐 MDPI slug 映射。
+  4. **`p1-cn-sources`（原 `5b2bb04` → 主干 `9db263d`）**：新增 `sources/chinese.py` 中文文献标识解析与 OA 页面探测底座（自建会话 `trust_env=False`、`verify=True`，反爬/登录仅探测不绕过），暂未接入下载源总路由。
+  5. **`p1-browser-egolite`（原 `e2b8cc6` → 主干 `e5df01f`）**：新增 `browser/ego_lite.py`（零新增 Python 依赖，通过 CDP 直连本地 EGO Lite 桌面浏览器，自动拉起严格限定 loopback，`close()` 仅 detach 不杀进程）；`browser/backend.py` 注册 `ego-lite` 后端并正式弃用 `cloakbrowser`（发出 `DeprecationWarning`，保留现有回退兼容逻辑）。
+- **主干接线**：同步在 `docs/LAYOUT.md` 登记 3 个新增模块，在 `src/litloop/config.py` `DEFAULT_CONFIG` 与 `docs/CONFIG.md` 补充 `institutional_allow_self_signed` 与 5 个 `ego_lite_*` 默认键，并同步 `TODO.md` 对应条目。
+- **验证**：合入与接线后运行 `scripts/check_release_consistency.py`、`git diff --check`、CRLF 检查与全量 `pytest`。
+
 ## 2027-01-02：官网文案精简与 `/tools` 聚合页及导航下拉接入
 
 - **背景**：Cloudflare 实查显示 `litloop-fracture` Worker 已挂载在 `litloop.net/tools/fracture`（`www.` 同理），提供纯浏览器本地计算的「断裂韧性计算器」，但主站 `website/` 缺少 `工具` 导航入口与 `/tools` 聚合页（访问 `/tools` 返回 404）；同时首页存在“5-tab 说明 + 核心卡点 + 6 步闭环 + 重复声明”的多重冗余文案。

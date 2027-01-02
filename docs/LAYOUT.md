@@ -8,11 +8,11 @@
 |---|---|---|
 | `terms/` | 检索用词：归一化、英美拼写、术语表 | `text.py`、`spelling.py`、`glossary.py` |
 | `search/` | 检索与筛选 | `quick.py`（search.py）、`deep.py`（deep_search.py）、`scansci_find.py`（discovery.py）、`abstracts.py`、`title_to_doi.py`（resolver.py）、`screening.py`、`watches.py`（定期追踪） |
-| `download/` | 下载流程 | `fetcher.py`、`pipeline.py`、`mcp_batches.py`（MCP 异步批量下载后台任务与状态持久化）、`pdf.py`（pdf_utils.py）、`rename.py`、`doi_check.py`、`progress.py`（progress_reporter.py）、`markdown.py`（md_export.py） |
+| `download/` | 下载流程 | `fetcher.py`、`pipeline.py`、`verify.py`（下载后离线 PDF 校验与 MDPI slug 映射）、`mcp_batches.py`（MCP 异步批量下载后台任务与状态持久化）、`pdf.py`（pdf_utils.py）、`rename.py`、`doi_check.py`、`progress.py`（progress_reporter.py）、`markdown.py`（md_export.py） |
 | `publishers/` | 出版商 | `profiles.py`（publisher_profiles.py）、`access.py`（publisher_access.py）、`pdf_router.py`（publisher_pdf_router.py）、`supplementary.py`、`strategies/`（publisher_strategies/，其中 `_core.py` 原为 _publisher_strategies_core.py；`_elsevier_api.py` 是 2026-11-05 从 `_core.py` 抽出的 ScienceDirect 文章 API 一段，`_core.py` 仍回导它的名字，调用处不用改） |
-| `browser/` | 浏览器 | `backend.py`、`engine.py`、`login.py`、`cookies.py`、`pdf.py`、`runtime.py`（browser_discovery.py）、`chrome_copy.py`、`profile_health.py`、`camofox_api.py`（camofox.py，云端 API 客户端）、`cloakbrowser_compat.py`（合并了顶层和 institutional/ 下的两份） |
+| `browser/` | 浏览器 | `backend.py`、`ego_lite.py`（EGO Lite CDP 浏览器后端）、`engine.py`、`login.py`、`cookies.py`、`pdf.py`、`runtime.py`（browser_discovery.py）、`chrome_copy.py`、`profile_health.py`、`camofox_api.py`（camofox.py，云端 API 客户端）、`cloakbrowser_compat.py`（合并了顶层和 institutional/ 下的两份） |
 | `institutional/` | 学校认证 | `auth.py`、`schools.py`、`session_heal.py`、`session_store.py`、`remote_assist.py`、`proxy_check.py`、`carsi_login.py`（sources/carsi.py）、`config_adapter.py` |
-| `sources/` | 下载来源 | 各来源；`carsi.py`（原 carsi_source.py）、`elsevier_check.py`、`scihub_domains.py`（domain_db.py）；`_index.py`、`_batch.py`、`_routes.py`（2026-11-20 从 `__init__.py` 抽出的本地 DOI 索引与重命名、批量下载与进度、来源组装与机构顺序路由三段，`__init__.py` 仍回导全部名字，调用处与测试不变） |
+| `sources/` | 下载来源 | 各来源；`chinese.py`（中文文献标识解析与 OA 页面探测辅助）、`carsi.py`（原 carsi_source.py）、`elsevier_check.py`、`scihub_domains.py`（domain_db.py）；`_index.py`、`_batch.py`、`_routes.py`（2026-11-20 从 `__init__.py` 抽出的本地 DOI 索引与重命名、批量下载与进度、来源组装与机构顺序路由三段，`__init__.py` 仍回导全部名字，调用处与测试不变） |
 | `citations/` | 引用格式与文献列表 | `formats.py`（citation.py）、`bibtex_crossref.py`（bibtex.py）、`bib_import.py`（bibparser.py）、`paper_list.py`（paperlist.py）、`session_export.py`（export.py）、`checker.py`（阶段 3 两层引用核查引擎：手稿解析、题录真伪校验、论断支撑度审查与报告导出） |
 | `desktop/` | 桌面 app 的后台 | `server.py`（app_server.py）、`settings.py`（app_settings.py）、`agent_runner.py`、`harnesses.py`、`download_jobs.py`、`synthesis_jobs.py`（阶段 3 对比表后台任务与页码溯源）、`error_text.py`、`translate.py` |
 | `cli/` | 命令行 | `main.py`、`commands.py`（_cli_core.py）、`doctor.py`（setup.py，环境诊断）、`web.py`、`_utils.py` |

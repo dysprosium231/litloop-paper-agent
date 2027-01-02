@@ -84,9 +84,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # 开放获取一轮：直链被挡时用浏览器取一次，最多等这么多秒（自定值；没下到的逐篇下载时再试）
     "oa_browser_fallback_timeout": 25,
     "browser_humanize": True,
-    # 浏览器后端：patchright（默认，Apache-2.0 开源 playwright fork，内核随本机 Chrome 自动更新）
-    # 或 cloakbrowser（免费版内核卡 Chromium 146，作为可选回退）
+    # 浏览器后端：patchright（默认，Apache-2.0 开源 playwright fork，内核随本机 Chrome 自动更新）、
+    # ego-lite（经 CDP 附着已运行的 EGO Lite 桌面浏览器）或 cloakbrowser（已弃用，作为兼容回退）
     "browser_backend": "patchright",
+    # EGO Lite CDP 后端选项（仅 browser_backend="ego-lite" 时使用）
+    "ego_lite_cdp_url": "http://127.0.0.1:9222",
+    "ego_lite_executable": "",
+    "ego_lite_auto_launch": False,
+    "ego_lite_user_data_dir": "",
+    "ego_lite_launch_timeout": 15.0,
+    # 机构/校园网关 TLS 校验开关（默认严格校验；仅对自签校园网关按需显式开启，或设 LITLOOP_ALLOW_SELF_SIGNED=1）
+    "institutional_allow_self_signed": False,
     # 批量下载时每 N 篇回收一次浏览器上下文（cookie 内存交接，登录态不丢）。
     # 0 = 关闭。长批次（上千篇）建议 100-200，避免 Chrome 长会话内存漂移。
     "browser_restart_every": 0,
