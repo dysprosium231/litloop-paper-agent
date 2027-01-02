@@ -10,13 +10,16 @@ slugName: external-agents-mcp
 
 While the built-in agent is the default path, LitLoop keeps full MCP (22 tools) and CLI support. Under **Settings → External Agent (Optional)**, LitLoop detects these installed clients:
 
-- **Claude Code**
-- **WorkBuddy**
-- **DeepSeek Harness**
-- **Codex CLI**
+- **Antigravity** (`~/.gemini/config/mcp_config.json` and `skills/litloop/`, sync only)
+- **Codex (Desktop and CLI)** (`~/.codex/config.toml`, `~/.agents/skills/litloop/`, and `~/.codex/skills/litloop/`, with `tool_timeout_sec = 300`)
+- **Claude Desktop** (`claude_desktop_config.json`, including Windows MSIX paths, sync MCP only)
+- **Cursor** (`~/.cursor/mcp.json` and `~/.cursor/skills/litloop/`, sync only)
+- **WorkBuddy** (supports both `~/.workbuddy-ai/` and `~/.codebuddy/`)
+- **DeepSeek Harness** (`desktop`, `headless`, and `web` profiles when present)
+- **Claude Code** (`~/.claude.json` and `~/.claude/skills/litloop/`)
 - **Custom CLI command**
 
-Select **Sync MCP & Skills** to register LitLoop and its workflow instructions globally.
+Select **Sync MCP & Skills** to register LitLoop and its workflow instructions globally. For Cherry Studio, open **Settings → MCP → + Add → Import from JSON** and paste the snippet below.
 
 ## Manual MCP configuration
 

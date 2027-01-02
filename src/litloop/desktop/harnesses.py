@@ -1,7 +1,11 @@
 """Agent harness discovery, runtime invocation, and global MCP/skill sync.
 
-Supports Claude Code, WorkBuddy, DeepSeek Harness (dsh), Codex CLI, the
-built-in model API agent, and a custom command fallback.
+Supports:
+- Runnable CLI/hybrid harnesses (sync + desktop background runner):
+  Claude Code, WorkBuddy, DeepSeek Harness (dsh), Codex (Desktop / CLI),
+  built-in model API agent, and a custom command fallback.
+- Desktop-only MCP/skill clients (one-click sync only):
+  Antigravity, Claude Desktop (incl. Windows MSIX), and Cursor.
 """
 
 from __future__ import annotations
@@ -21,16 +25,49 @@ HARNESS_LABELS: dict[str, str] = {
     "claude": "Claude Code",
     "workbuddy": "WorkBuddy",
     "dsh": "DeepSeek Harness",
-    "codex": "Codex CLI",
+    "codex": "Codex（桌面端 / CLI）",
+    "antigravity": "Antigravity",
+    "claude_desktop": "Claude Desktop",
+    "cursor": "Cursor",
     "builtin": "内置 Agent",
     "custom": "自定义命令",
 }
 
-HARNESS_ORDER: tuple[str, ...] = ("claude", "workbuddy", "dsh", "codex", "builtin", "custom")
+HARNESS_ORDER: tuple[str, ...] = (
+    "claude",
+    "workbuddy",
+    "dsh",
+    "codex",
+    "antigravity",
+    "claude_desktop",
+    "cursor",
+    "builtin",
+    "custom",
+)
 AUTO_PROBED_ORDER: tuple[str, ...] = ("claude", "workbuddy", "dsh", "codex")
-SYNCABLE_HARNESSES: frozenset[str] = frozenset({"claude", "workbuddy", "dsh", "codex"})
+SYNCABLE_HARNESSES: frozenset[str] = frozenset({
+    "claude",
+    "workbuddy",
+    "dsh",
+    "codex",
+    "antigravity",
+    "claude_desktop",
+    "cursor",
+})
+RUNNABLE_HARNESSES: frozenset[str] = frozenset({
+    "claude",
+    "workbuddy",
+    "dsh",
+    "codex",
+    "builtin",
+    "custom",
+})
 RESUMABLE_HARNESSES: frozenset[str] = frozenset({"claude", "workbuddy", "dsh", "codex"})
-VALID_HARNESS_IDS: frozenset[str] = frozenset({"auto", *HARNESS_ORDER})
+VALID_HARNESS_IDS: frozenset[str] = frozenset({"auto", *RUNNABLE_HARNESSES})
+
+# Codex official default tool_timeout_sec is 60s, too short for deep search / batch download.
+CODEX_STARTUP_TIMEOUT_SEC = 30
+CODEX_TOOL_TIMEOUT_SEC = 300
 
 
 def _home() -> Path:
@@ -51,6 +88,32 @@ def _read_json_dict(path: Path) -> dict[str, Any]:
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _which_preferred(name: str) -> str | None:
+    """Resolve a CLI binary, preferring Windows .exe/.cmd over bare POSIX shims."""
+    if os.name == "nt":
+        for ext in (".exe", ".cmd"):
+            found = shutil.which(name + ext)
+            if found:
+                return found
+    return shutil.which(name)
+
+
+def _env_program_roots() -> list[Path]:
+    """Standard install roots discovered from environment variables (no hardcoded drives)."""
+    roots: list[Path] = []
+    seen: set[str] = set()
+    for var in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        val = os.environ.get(var, "").strip()
+        if not val:
+            continue
+        p = Path(val)
+        key = str(p).lower()
+        if key not in seen:
+            seen.add(key)
+            roots.append(p)
+    return roots
 
 
 def _uninstall_install_dirs(display_keyword: str) -> list[Path]:
@@ -104,37 +167,65 @@ def _uninstall_install_dirs(display_keyword: str) -> list[Path]:
     return found
 
 
-def _find_claude_binary(home: Path) -> str | None:
-    which = shutil.which("claude")
-    if which:
-        return which
-    candidates = (
-        home / ".local" / "bin" / "claude.exe",
-        home / ".local" / "bin" / "claude",
-        home / "AppData" / "Roaming" / "npm" / "claude.cmd",
-        home / "AppData" / "Roaming" / "npm" / "claude",
-    )
-    for c in candidates:
-        if c.is_file():
-            return str(c)
+def _system_install_dirs(kind: str) -> list[Path]:
+    """System-wide install directories (Windows registry + env roots + macOS /Applications)."""
+    dirs: list[Path] = []
+    if kind == "workbuddy":
+        dirs.extend(_uninstall_install_dirs("WorkBuddy"))
+        for root in _env_program_roots():
+            dirs.append(root / "WorkBuddyAI")
+            dirs.append(root / "Programs" / "WorkBuddyAI")
+        if sys.platform == "darwin":
+            dirs.append(Path("/Applications/WorkBuddyAI.app/Contents"))
+            dirs.append(Path("/Applications/WorkBuddy.app/Contents"))
+    elif kind == "dsh":
+        dirs.extend(_uninstall_install_dirs("DeepSeek Harness"))
+        for root in _env_program_roots():
+            dirs.append(root / "DSH")
+            dirs.append(root / "Programs" / "DSH")
+        if sys.platform == "darwin":
+            dirs.append(Path("/Applications/DeepSeek Harness.app/Contents"))
+            dirs.append(Path("/Applications/DSH.app/Contents"))
+    elif kind == "cursor":
+        dirs.extend(_uninstall_install_dirs("Cursor"))
+        for root in _env_program_roots():
+            dirs.append(root / "Cursor")
+            dirs.append(root / "Programs" / "cursor")
+        if sys.platform == "darwin":
+            dirs.append(Path("/Applications/Cursor.app"))
+    elif kind == "codex":
+        dirs.extend(_uninstall_install_dirs("Codex"))
+        if sys.platform == "darwin":
+            dirs.append(Path("/Applications/Codex.app"))
+    return dirs
+
+
+def _common_cli_dirs(home: Path) -> list[Path]:
+    return [
+        home / ".local" / "bin",
+        home / "AppData" / "Roaming" / "npm",
+        home / "AppData" / "Local" / "pnpm",
+        home / ".volta" / "bin",
+        home / ".bun" / "bin",
+    ]
+
+
+def _find_cli_in_dirs(home: Path, names: tuple[str, ...]) -> str | None:
+    for name in names:
+        which = _which_preferred(name)
+        if which:
+            return which
+    for d in _common_cli_dirs(home):
+        for name in names:
+            for ext in ((".exe", ".cmd", "") if os.name == "nt" else ("",)):
+                candidate = d / f"{name}{ext}"
+                if candidate.is_file():
+                    return str(candidate)
     return None
 
 
-def _system_install_dirs(kind: str) -> list[Path]:
-    """System-wide install directories (Windows registry + Program Files)."""
-    if kind == "workbuddy":
-        return [
-            *_uninstall_install_dirs("WorkBuddy"),
-            Path(r"D:\Program Files\WorkBuddyAI"),
-            Path(r"C:\Program Files\WorkBuddyAI"),
-        ]
-    if kind == "dsh":
-        return [
-            *_uninstall_install_dirs("DeepSeek Harness"),
-            Path(r"D:\Program Files\DSH"),
-            Path(r"C:\Program Files\DSH"),
-        ]
-    return []
+def _find_claude_binary(home: Path) -> str | None:
+    return _find_cli_in_dirs(home, ("claude",))
 
 
 def _find_workbuddy_paths(home: Path) -> tuple[str | None, str | None]:
@@ -160,10 +251,9 @@ def _find_workbuddy_paths(home: Path) -> tuple[str | None, str | None]:
         if exe.is_file() and mjs.is_file():
             return str(exe), str(mjs)
 
-    for cmd in ("codebuddy", "workbuddy"):
-        which = shutil.which(cmd)
-        if which:
-            return which, None
+    cli = _find_cli_in_dirs(home, ("codebuddy", "workbuddy"))
+    if cli:
+        return cli, None
     return None, None
 
 
@@ -179,25 +269,57 @@ def _find_dsh_binary(home: Path) -> str | None:
         if key in seen:
             continue
         seen.add(key)
-        for name in ("dsh.cmd", "dsh.exe", "dsh"):
+        for name in ("dsh.exe", "dsh.cmd", "dsh"):
             candidate = d / "resources" / "runtime" / "cli" / "bin" / name
             if candidate.is_file():
                 return str(candidate)
-    which = shutil.which("dsh")
-    if which:
-        return which
-    return None
+    return _which_preferred("dsh")
 
 
 def _find_codex_binary(home: Path) -> str | None:
-    which = shutil.which("codex")
-    if which:
-        return which
-    for name in ("codex.cmd", "codex.exe", "codex"):
-        candidate = home / "AppData" / "Roaming" / "npm" / name
-        if candidate.is_file():
-            return str(candidate)
-    return None
+    return _find_cli_in_dirs(home, ("codex",))
+
+
+def _claude_desktop_config_paths(home: Path) -> list[Path]:
+    """Return all candidate claude_desktop_config.json paths (standard + Windows MSIX)."""
+    paths: list[Path] = []
+    if os.name == "nt":
+        local_appdata = os.environ.get("LOCALAPPDATA")
+        local_root = Path(local_appdata) if local_appdata else (home / "AppData" / "Local")
+        packages_dir = local_root / "Packages"
+        if packages_dir.is_dir():
+            for pkg in sorted(packages_dir.glob("Claude_*")):
+                cfg_path = pkg / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json"
+                if cfg_path.is_file() or cfg_path.parent.is_dir():
+                    paths.append(cfg_path)
+        appdata = os.environ.get("APPDATA")
+        roaming_root = Path(appdata) if appdata else (home / "AppData" / "Roaming")
+        paths.append(roaming_root / "Claude" / "claude_desktop_config.json")
+    elif sys.platform == "darwin":
+        paths.append(home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json")
+    else:
+        paths.append(home / ".config" / "Claude" / "claude_desktop_config.json")
+    return paths
+
+
+def _default_claude_desktop_config_path(home: Path) -> Path:
+    candidates = _claude_desktop_config_paths(home)
+    for p in candidates:
+        if p.is_file() or p.parent.is_dir():
+            return p
+    return candidates[-1]
+
+
+def _workbuddy_config_targets(home: Path) -> list[tuple[Path, Path]]:
+    """Return (mcp_json_path, skill_dir) pairs for ~/.workbuddy-ai and ~/.codebuddy."""
+    targets: list[tuple[Path, Path]] = []
+    cb_dir = home / ".codebuddy"
+    wb_dir = home / ".workbuddy-ai"
+    if cb_dir.is_dir():
+        targets.append((cb_dir / ".mcp.json", cb_dir / "skills" / "litloop"))
+    if wb_dir.is_dir() or not targets:
+        targets.append((wb_dir / "mcp.json", wb_dir / "skills" / "litloop"))
+    return targets
 
 
 def _has_json_mcp_litloop(path: Path) -> bool:
@@ -226,16 +348,35 @@ def _has_codex_litloop(path: Path) -> bool:
     return "[mcp_servers.litloop]" in text
 
 
-def _external_detail(label: str, binary: str | None, mcp_ok: bool, skill_ok: bool) -> str:
-    if not binary:
+def _external_detail(
+    label: str,
+    binary: str | None,
+    mcp_ok: bool,
+    skill_ok: bool,
+    *,
+    detected: bool | None = None,
+    supports_skill: bool = True,
+    can_select: bool = True,
+    location_hint: str = "",
+) -> str:
+    is_detected = bool(binary) if detected is None else detected
+    if not is_detected:
         return f"未检测到 {label}"
+    target = binary or location_hint
+    suffix = f" · {target}" if target else ""
+    if not supports_skill:
+        if mcp_ok:
+            return f"已就绪（MCP 已配置）{suffix}"
+        return f"已安装（可一键配置 MCP）{suffix}"
     if mcp_ok and skill_ok:
-        return f"已就绪（MCP 与技能已配置）· {binary}"
+        return f"已就绪（MCP 与技能已配置）{suffix}"
     if mcp_ok:
-        return f"已安装（全局 MCP 已配置，技能待同步）· {binary}"
+        return f"已安装（全局 MCP 已配置，技能待同步）{suffix}"
     if skill_ok:
-        return f"已安装（技能已同步，全局 MCP 待同步）· {binary}"
-    return f"已安装（app 内可直接调用；可一键同步全局配置）· {binary}"
+        return f"已安装（技能已同步，全局 MCP 待同步）{suffix}"
+    if not can_select:
+        return f"已安装（桌面端一键同步 MCP 与技能）{suffix}"
+    return f"已安装（app 内可直接调用；可一键同步全局配置）{suffix}"
 
 
 def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -246,28 +387,76 @@ def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
     claude_mcp = _has_json_mcp_litloop(home / ".claude.json")
     claude_skill = (home / ".claude" / "skills" / "litloop" / "SKILL.md").is_file()
 
-    # 2. WorkBuddy
+    # 2. WorkBuddy (supports both ~/.workbuddy-ai and ~/.codebuddy distributions)
     wb_bin, wb_mjs = _find_workbuddy_paths(home)
+    wb_detected = bool(wb_bin) or (home / ".workbuddy-ai").is_dir() or (home / ".codebuddy").is_dir()
     wb_mcp = (
         _has_json_mcp_litloop(home / ".workbuddy-ai" / "mcp.json")
         or _has_json_mcp_litloop(home / ".workbuddy-ai" / ".mcp.json")
+        or _has_json_mcp_litloop(home / ".codebuddy" / ".mcp.json")
+        or _has_json_mcp_litloop(home / ".codebuddy" / "mcp.json")
         or _has_json_mcp_litloop(home / ".claude.json")
     )
-    wb_skill = (home / ".workbuddy-ai" / "skills" / "litloop" / "SKILL.md").is_file()
+    wb_skill = (
+        (home / ".workbuddy-ai" / "skills" / "litloop" / "SKILL.md").is_file()
+        or (home / ".codebuddy" / "skills" / "litloop" / "SKILL.md").is_file()
+    )
+    wb_hint = (
+        str(home / ".codebuddy")
+        if (home / ".codebuddy").is_dir()
+        else str(home / ".workbuddy-ai")
+    )
 
     # 3. DeepSeek Harness (dsh)
     dsh_bin = _find_dsh_binary(home)
+    dsh_detected = bool(dsh_bin) or (home / ".dsh").is_dir()
     dsh_desktop_patch = home / ".dsh" / "profiles" / "desktop" / "cordis.patch.yml"
     dsh_headless_patch = home / ".dsh" / "profiles" / "headless" / "cordis.patch.yml"
-    dsh_mcp = _has_dsh_patch_litloop(dsh_desktop_patch) and _has_dsh_patch_litloop(dsh_headless_patch)
+    dsh_global_patch = home / ".dsh" / "cordis.patch.yml"
+    dsh_mcp = (
+        (_has_dsh_patch_litloop(dsh_desktop_patch) and _has_dsh_patch_litloop(dsh_headless_patch))
+        or _has_dsh_patch_litloop(dsh_global_patch)
+    )
     dsh_skill = (home / ".dsh" / "skills" / "litloop" / "SKILL.md").is_file()
 
-    # 4. Codex CLI
+    # 4. Codex (Desktop + CLI share ~/.codex/config.toml; Desktop also reads ~/.agents/skills/)
     codex_bin = _find_codex_binary(home)
-    codex_mcp = _has_codex_litloop(home / ".codex" / "config.toml")
-    codex_skill = (home / ".codex" / "skills" / "litloop" / "SKILL.md").is_file()
+    codex_dir = home / ".codex"
+    codex_app_dirs = _system_install_dirs("codex")
+    codex_detected = bool(codex_bin) or codex_dir.is_dir() or any(d.is_dir() for d in codex_app_dirs)
+    codex_mcp = _has_codex_litloop(codex_dir / "config.toml")
+    codex_skill = (
+        (home / ".agents" / "skills" / "litloop" / "SKILL.md").is_file()
+        or (codex_dir / "skills" / "litloop" / "SKILL.md").is_file()
+    )
 
-    # 5. Built-in Agent
+    # 5. Antigravity (sync only)
+    agy_bin = _which_preferred("agy")
+    agy_detected = (
+        (home / ".gemini" / "antigravity").is_dir()
+        or (home / ".gemini" / "config").is_dir()
+        or bool(agy_bin)
+    )
+    agy_mcp_path = home / ".gemini" / "config" / "mcp_config.json"
+    agy_mcp = _has_json_mcp_litloop(agy_mcp_path)
+    agy_skill = (home / ".gemini" / "config" / "skills" / "litloop" / "SKILL.md").is_file()
+
+    # 6. Claude Desktop (sync MCP only; standard + Windows MSIX)
+    cd_candidates = _claude_desktop_config_paths(home)
+    cd_existing = [p for p in cd_candidates if p.is_file() or p.parent.is_dir()]
+    cd_detected = bool(cd_existing)
+    cd_mcp = any(_has_json_mcp_litloop(p) for p in cd_existing)
+    cd_hint = str(cd_existing[0]) if cd_existing else ""
+
+    # 7. Cursor (sync only)
+    cursor_bin = _which_preferred("cursor")
+    cursor_dir = home / ".cursor"
+    cursor_app_dirs = _system_install_dirs("cursor")
+    cursor_detected = bool(cursor_bin) or cursor_dir.is_dir() or any(d.is_dir() for d in cursor_app_dirs)
+    cursor_mcp = _has_json_mcp_litloop(cursor_dir / "mcp.json")
+    cursor_skill = (cursor_dir / "skills" / "litloop" / "SKILL.md").is_file()
+
+    # 8. Built-in Agent
     builtin_model = str(cfg.get("builtin_agent_model") or "").strip()
     builtin_detail = (
         f"当前模型：{builtin_model}"
@@ -275,10 +464,10 @@ def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
         else "在下方「内置 Agent」填写模型接口与 Key"
     )
 
-    # 6. Custom Command
+    # 9. Custom Command
     custom_cmd = str(cfg.get("agent_command") or "claude").strip()
     custom_args = str(cfg.get("agent_args") or "").strip()
-    custom_found = shutil.which(custom_cmd) or (custom_cmd if Path(custom_cmd).is_file() else None)
+    custom_found = _which_preferred(custom_cmd) or (custom_cmd if Path(custom_cmd).is_file() else None)
     custom_detail = f"{custom_cmd} {custom_args}".strip()
 
     return {
@@ -293,12 +482,14 @@ def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "skill_installed": claude_skill,
             "can_sync": True,
             "can_resume": True,
+            "can_select": True,
+            "supports_skill": True,
             "detail": _external_detail(HARNESS_LABELS["claude"], claude_bin, claude_mcp, claude_skill),
         },
         "workbuddy": {
             "id": "workbuddy",
             "label": HARNESS_LABELS["workbuddy"],
-            "detected": bool(wb_bin),
+            "detected": wb_detected,
             "selected": False,
             "binary": wb_bin,
             "version": None,
@@ -306,13 +497,22 @@ def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "skill_installed": wb_skill,
             "can_sync": True,
             "can_resume": True,
-            "detail": _external_detail(HARNESS_LABELS["workbuddy"], wb_bin, wb_mcp, wb_skill),
+            "can_select": True,
+            "supports_skill": True,
+            "detail": _external_detail(
+                HARNESS_LABELS["workbuddy"],
+                wb_bin,
+                wb_mcp,
+                wb_skill,
+                detected=wb_detected,
+                location_hint=wb_hint,
+            ),
             "_mjs": wb_mjs,
         },
         "dsh": {
             "id": "dsh",
             "label": HARNESS_LABELS["dsh"],
-            "detected": bool(dsh_bin),
+            "detected": dsh_detected,
             "selected": False,
             "binary": dsh_bin,
             "version": None,
@@ -320,20 +520,109 @@ def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "skill_installed": dsh_skill,
             "can_sync": True,
             "can_resume": True,
-            "detail": _external_detail(HARNESS_LABELS["dsh"], dsh_bin, dsh_mcp, dsh_skill),
+            "can_select": True,
+            "supports_skill": True,
+            "detail": _external_detail(
+                HARNESS_LABELS["dsh"],
+                dsh_bin,
+                dsh_mcp,
+                dsh_skill,
+                detected=dsh_detected,
+                location_hint=str(home / ".dsh"),
+            ),
         },
         "codex": {
             "id": "codex",
             "label": HARNESS_LABELS["codex"],
-            "detected": bool(codex_bin),
+            "detected": codex_detected,
             "selected": False,
             "binary": codex_bin,
             "version": None,
             "mcp_configured": codex_mcp,
             "skill_installed": codex_skill,
             "can_sync": True,
-            "can_resume": True,
-            "detail": _external_detail(HARNESS_LABELS["codex"], codex_bin, codex_mcp, codex_skill),
+            "can_resume": bool(codex_bin),
+            "can_select": bool(codex_bin),
+            "supports_skill": True,
+            "detail": _external_detail(
+                HARNESS_LABELS["codex"],
+                codex_bin,
+                codex_mcp,
+                codex_skill,
+                detected=codex_detected,
+                can_select=bool(codex_bin),
+                location_hint=str(codex_dir),
+            ),
+        },
+        "antigravity": {
+            "id": "antigravity",
+            "label": HARNESS_LABELS["antigravity"],
+            "detected": agy_detected,
+            "selected": False,
+            "binary": agy_bin,
+            "version": None,
+            "mcp_configured": agy_mcp,
+            "skill_installed": agy_skill,
+            "can_sync": True,
+            "can_resume": False,
+            "can_select": False,
+            "supports_skill": True,
+            "detail": _external_detail(
+                HARNESS_LABELS["antigravity"],
+                agy_bin,
+                agy_mcp,
+                agy_skill,
+                detected=agy_detected,
+                can_select=False,
+                location_hint=str(agy_mcp_path),
+            ),
+        },
+        "claude_desktop": {
+            "id": "claude_desktop",
+            "label": HARNESS_LABELS["claude_desktop"],
+            "detected": cd_detected,
+            "selected": False,
+            "binary": None,
+            "version": None,
+            "mcp_configured": cd_mcp,
+            "skill_installed": False,
+            "can_sync": True,
+            "can_resume": False,
+            "can_select": False,
+            "supports_skill": False,
+            "detail": _external_detail(
+                HARNESS_LABELS["claude_desktop"],
+                None,
+                cd_mcp,
+                False,
+                detected=cd_detected,
+                supports_skill=False,
+                can_select=False,
+                location_hint=cd_hint,
+            ),
+        },
+        "cursor": {
+            "id": "cursor",
+            "label": HARNESS_LABELS["cursor"],
+            "detected": cursor_detected,
+            "selected": False,
+            "binary": cursor_bin,
+            "version": None,
+            "mcp_configured": cursor_mcp,
+            "skill_installed": cursor_skill,
+            "can_sync": True,
+            "can_resume": False,
+            "can_select": False,
+            "supports_skill": True,
+            "detail": _external_detail(
+                HARNESS_LABELS["cursor"],
+                cursor_bin,
+                cursor_mcp,
+                cursor_skill,
+                detected=cursor_detected,
+                can_select=False,
+                location_hint=str(cursor_dir / "mcp.json"),
+            ),
         },
         "builtin": {
             "id": "builtin",
@@ -346,6 +635,8 @@ def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "skill_installed": True,
             "can_sync": False,
             "can_resume": False,
+            "can_select": True,
+            "supports_skill": False,
             "detail": builtin_detail,
         },
         "custom": {
@@ -359,6 +650,8 @@ def _probe_all(cfg: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "skill_installed": False,
             "can_sync": False,
             "can_resume": False,
+            "can_select": True,
+            "supports_skill": False,
             "detail": custom_detail,
         },
     }
@@ -384,7 +677,11 @@ def _resolve_with_probed(cfg: dict[str, Any], probed: dict[str, dict[str, Any]])
         return "custom"
 
     for hid in AUTO_PROBED_ORDER:
-        if probed.get(hid, {}).get("detected"):
+        info = probed.get(hid, {})
+        if hid == "codex":
+            if info.get("binary"):
+                return hid
+        elif info.get("detected"):
             return hid
     return "claude"
 
@@ -489,14 +786,28 @@ def _merge_dsh_patch_text(
     llm_blocks_to_sync: list[tuple[str, str]] | None = None,
 ) -> str:
     text = existing_text.replace("\r\n", "\n").rstrip()
+    fresh_block = _format_dsh_mcp_litloop_block(python_cmd)
+
+    # In-place replace existing `- insert: ... mcp-litloop` block so Python upgrades refresh command path.
+    mcp_block_re = re.compile(
+        r"(?m)^-\s+insert:\s*\n(?:[ \t]+.*\n?)*?(?=[ \t]+-\s+id:\s*mcp-litloop\b)(?:[ \t]+.*\n?)*?(?=^-\s|\Z)"
+    )
+    if mcp_block_re.search(text):
+        text = mcp_block_re.sub(fresh_block + "\n", text).rstrip()
+        has_mcp = True
+    elif "mcp-litloop" in text or "serverName: litloop" in text:
+        has_mcp = True
+    else:
+        has_mcp = False
+
     parts: list[str] = [text] if text else []
 
     if llm_blocks_to_sync and not re.search(r"(?m)^-\s+id:\s*llm-", text):
         for _, block in llm_blocks_to_sync:
             parts.append(block)
 
-    if "mcp-litloop" not in text and "serverName: litloop" not in text:
-        parts.append(_format_dsh_mcp_litloop_block(python_cmd))
+    if not has_mcp:
+        parts.append(fresh_block)
 
     return "\n".join(parts).rstrip() + "\n"
 
@@ -507,6 +818,8 @@ def _sync_codex_config_toml(config_path: Path, python_cmd: str) -> None:
         "[mcp_servers.litloop]",
         f'command = "{py_posix}"',
         'args = ["-m", "litloop", "run"]',
+        f"startup_timeout_sec = {CODEX_STARTUP_TIMEOUT_SEC}",
+        f"tool_timeout_sec = {CODEX_TOOL_TIMEOUT_SEC}",
     ])
     if not config_path.is_file():
         _write_text_lf(config_path, section + "\n")
@@ -523,6 +836,16 @@ def _sync_codex_config_toml(config_path: Path, python_cmd: str) -> None:
     _write_text_lf(config_path, updated)
 
 
+def _upsert_json_mcp_server(mcp_path: Path, entry: dict[str, Any]) -> None:
+    data = _read_json_dict(mcp_path)
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict):
+        servers = {}
+        data["mcpServers"] = servers
+    servers["litloop"] = entry
+    _write_text_lf(mcp_path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
 def sync_harness(harness_id: str) -> dict[str, Any]:
     """One-click global MCP and skill synchronization for an external harness."""
     hid = str(harness_id or "").strip().lower()
@@ -536,35 +859,28 @@ def sync_harness(harness_id: str) -> dict[str, Any]:
         "command": python_cmd,
         "args": ["-m", "litloop", "run"],
     }
+    plain_stdio_entry = {
+        "command": python_cmd,
+        "args": ["-m", "litloop", "run"],
+    }
     files: list[str] = []
 
     if hid == "claude":
         mcp_path = home / ".claude.json"
-        data = _read_json_dict(mcp_path)
-        servers = data.get("mcpServers")
-        if not isinstance(servers, dict):
-            servers = {}
-            data["mcpServers"] = servers
-        servers["litloop"] = stdio_entry
-        _write_text_lf(mcp_path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        _upsert_json_mcp_server(mcp_path, stdio_entry)
         files.append(str(mcp_path))
         files.extend(_copy_skill_files(home / ".claude" / "skills" / "litloop"))
 
     elif hid == "workbuddy":
-        mcp_path = home / ".workbuddy-ai" / "mcp.json"
-        data = _read_json_dict(mcp_path)
-        servers = data.get("mcpServers")
-        if not isinstance(servers, dict):
-            servers = {}
-            data["mcpServers"] = servers
-        servers["litloop"] = stdio_entry
-        _write_text_lf(mcp_path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        files.append(str(mcp_path))
-        files.extend(_copy_skill_files(home / ".workbuddy-ai" / "skills" / "litloop"))
+        for mcp_path, skill_dir in _workbuddy_config_targets(home):
+            _upsert_json_mcp_server(mcp_path, stdio_entry)
+            files.append(str(mcp_path))
+            files.extend(_copy_skill_files(skill_dir))
 
     elif hid == "dsh":
         desktop_patch = home / ".dsh" / "profiles" / "desktop" / "cordis.patch.yml"
         headless_patch = home / ".dsh" / "profiles" / "headless" / "cordis.patch.yml"
+        web_patch = home / ".dsh" / "profiles" / "web" / "cordis.patch.yml"
         desktop_existing = desktop_patch.read_text(encoding="utf-8") if desktop_patch.is_file() else ""
         llm_blocks = _extract_dsh_llm_blocks(desktop_existing)
 
@@ -579,21 +895,56 @@ def sync_harness(harness_id: str) -> dict[str, Any]:
         _write_text_lf(headless_patch, headless_updated)
         files.append(str(headless_patch))
 
+        if web_patch.parent.is_dir():
+            web_existing = web_patch.read_text(encoding="utf-8") if web_patch.is_file() else ""
+            web_updated = _merge_dsh_patch_text(
+                web_existing, python_cmd, llm_blocks_to_sync=llm_blocks
+            )
+            _write_text_lf(web_patch, web_updated)
+            files.append(str(web_patch))
+
         files.extend(_copy_skill_files(home / ".dsh" / "skills" / "litloop"))
 
     elif hid == "codex":
         config_toml = home / ".codex" / "config.toml"
         _sync_codex_config_toml(config_toml, python_cmd)
         files.append(str(config_toml))
+        # Official Codex Desktop path (~/.agents/skills/) + legacy CLI compatibility (~/.codex/skills/).
+        files.extend(_copy_skill_files(home / ".agents" / "skills" / "litloop"))
         files.extend(_copy_skill_files(home / ".codex" / "skills" / "litloop"))
+
+    elif hid == "antigravity":
+        mcp_path = home / ".gemini" / "config" / "mcp_config.json"
+        _upsert_json_mcp_server(mcp_path, plain_stdio_entry)
+        files.append(str(mcp_path))
+        files.extend(_copy_skill_files(home / ".gemini" / "config" / "skills" / "litloop"))
+
+    elif hid == "claude_desktop":
+        candidates = _claude_desktop_config_paths(home)
+        existing = [p for p in candidates if p.is_file() or p.parent.is_dir()]
+        targets = existing if existing else [_default_claude_desktop_config_path(home)]
+        for mcp_path in targets:
+            _upsert_json_mcp_server(mcp_path, plain_stdio_entry)
+            files.append(str(mcp_path))
+
+    elif hid == "cursor":
+        mcp_path = home / ".cursor" / "mcp.json"
+        _upsert_json_mcp_server(mcp_path, plain_stdio_entry)
+        files.append(str(mcp_path))
+        files.extend(_copy_skill_files(home / ".cursor" / "skills" / "litloop"))
 
     updated_list = detect_harnesses()
     updated_info = next((h for h in updated_list if h["id"] == hid), None)
     label = HARNESS_LABELS.get(hid, hid)
+    message = (
+        f"已配置 {label} 的全局 LitLoop MCP 工具"
+        if hid == "claude_desktop"
+        else f"已配置 {label} 的全局 LitLoop 工具与技能"
+    )
     return {
         "ok": True,
         "harness": updated_info,
-        "message": f"已配置 {label} 的全局 LitLoop 工具与技能",
+        "message": message,
         "files": files,
     }
 
@@ -602,7 +953,7 @@ def select_harness(harness_id: str) -> list[dict[str, Any]]:
     """Switch the active harness in config and return the updated harness list."""
     hid = str(harness_id or "").strip().lower()
     if hid not in VALID_HARNESS_IDS:
-        raise ValueError(f"未知的 Agent 类型：{harness_id}")
+        raise ValueError(f"此平台仅用于同步 MCP 与技能，或类型未知：{harness_id}")
     if hid == "builtin":
         _config.update_config("agent_backend", "builtin")
         _config.update_config("agent_harness", "builtin")
@@ -651,7 +1002,7 @@ def build_invocation(
     probed = _probe_all(active_cfg)
     resolved = (
         str(harness_id).strip().lower()
-        if harness_id and str(harness_id).strip().lower() in HARNESS_ORDER
+        if harness_id and str(harness_id).strip().lower() in RUNNABLE_HARNESSES
         else _resolve_with_probed(active_cfg, probed)
     )
     run_dir = _config.DATA_DIR / "agent_runs"
@@ -729,7 +1080,7 @@ def build_invocation(
 
     # Fallback: custom command (or builtin if caller asked for command invocation)
     cmd_str = str(active_cfg.get("agent_command") or "claude").strip()
-    exe = shutil.which(cmd_str) or cmd_str
+    exe = _which_preferred(cmd_str) or cmd_str
     args = [
         a.strip('"')
         for a in shlex.split(str(active_cfg.get("agent_args") or ""), posix=os.name != "nt")

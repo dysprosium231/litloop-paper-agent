@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "skills-src"
 TARGETS = {
     "litloop.md": "skills/litloop/SKILL.md",           # the skill deploy.py installs into AI clients
-    "zcode-litloop.md": "zcode-plugin/skills/litloop/SKILL.md",  # the ZCode plugin's
     "reference.md": "skills/litloop/reference.md",      # the full reference, next to the skill that links it
 }
 INCLUDE = re.compile(r"(?m)^<!-- include: (shared/[\w.-]+\.md) -->\n\n?")

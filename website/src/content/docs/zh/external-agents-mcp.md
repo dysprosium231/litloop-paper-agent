@@ -12,13 +12,16 @@ slugName: external-agents-mcp
 
 在桌面端「设置 → 外部 Agent（可选）」中，LitLoop 会自动探测本机已安装的以下客户端：
 
-- **Claude Code**
-- **WorkBuddy**
-- **DeepSeek Harness**
-- **Codex CLI**
+- **Antigravity**（`~/.gemini/config/mcp_config.json` 与 `skills/litloop/`，仅一键同步）
+- **Codex（桌面端与 CLI）**（`~/.codex/config.toml`、`~/.agents/skills/litloop/` 与 `~/.codex/skills/litloop/`，默认写 `tool_timeout_sec = 300`）
+- **Claude Desktop**（`claude_desktop_config.json`，含 Windows MSIX 商店版路径，仅一键同步）
+- **Cursor**（`~/.cursor/mcp.json` 与 `~/.cursor/skills/litloop/`，仅一键同步）
+- **WorkBuddy**（兼容 `~/.workbuddy-ai/` 与 `~/.codebuddy/`）
+- **DeepSeek Harness**（`desktop`、`headless` 及已存在的 `web` profile）
+- **Claude Code**（`~/.claude.json` 与 `~/.claude/skills/litloop/`）
 - **自定义命令行**
 
-选择「一键配置 MCP 与技能」，即可将 `litloop` MCP 配置与技能说明同步写入对应客户端的全局配置。
+选择「一键配置 MCP 与技能」，即可将 `litloop` MCP 配置与技能说明同步写入对应客户端的全局配置。Cherry Studio 用户在「设置 → MCP → + 添加 → 从 JSON 导入」中粘贴下方标准 JSON 即可。
 
 ## 手动接入 MCP Server
 

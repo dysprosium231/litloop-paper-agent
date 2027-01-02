@@ -1,4 +1,4 @@
-// Talks to the Python backend (litloop.desktop.server). Field meanings: docs/APP_DATA.md.
+// Talks to the Python backend (litloop.desktop.server). Field meanings: docs/dev/APP_DATA.md.
 import { invoke } from "@tauri-apps/api/core"
 
 export const RELEVANCE = ["高", "中", "低", "不相关"] as const
@@ -56,7 +56,7 @@ export interface Summary {
   stop_reason: string
   api_warnings: string[]
   current_batch: BatchPaper[]
-  /** Deep search only (docs/APP_DATA.md); checked against the backend by tests/test_app_types.py. */
+  /** Deep search only (docs/dev/APP_DATA.md); checked against the backend by tests/test_app_types.py. */
   mode?: "deep"
   updated?: string
   /** "formula" for the first batch, then the model ranking ("model"). */
@@ -70,7 +70,7 @@ export interface Summary {
   coverage?: { doi: string; status: "screened" | "seed" | "in_pool" | "not_found"; relevance?: string; rank?: number }[]
   core_terms?: string[]
   queries?: string[]
-  /** Glossary expansions used this session (docs/APP_DATA.md). */
+  /** Glossary expansions used this session (docs/dev/APP_DATA.md). */
   glossary?: { term: string; with: string[]; id?: string; query?: string; alone?: boolean; core_term?: boolean }[]
 }
 
@@ -160,7 +160,7 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
 
-/** Text to show for a failed call: the backend's own words, or a generic sentence (docs/UI_COPY.md section 7). */
+/** Text to show for a failed call: the backend's own words, or a generic sentence (docs/dev/UI_COPY.md section 7). */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 404 && e.message === "Not Found") return "后台版本与界面不一致。重启 LitLoop 后重试"
@@ -311,7 +311,7 @@ export const paperKey = (p: { doi?: string; title?: string }) =>
 
 // ------------------------------------------------------------------ glossary
 
-/** One entry of the glossary (docs/APP_DATA.md): several wordings of one meaning. */
+/** One entry of the glossary (docs/dev/APP_DATA.md): several wordings of one meaning. */
 export interface GlossaryEntry {
   id: string
   terms: string[]
@@ -427,7 +427,7 @@ export interface AppUpdateInfo {
 }
 
 export interface HarnessInfo {
-  id: "claude" | "workbuddy" | "dsh" | "codex" | "builtin" | "custom"
+  id: "claude" | "workbuddy" | "dsh" | "codex" | "antigravity" | "claude_desktop" | "cursor" | "builtin" | "custom"
   label: string
   detected: boolean
   selected: boolean
@@ -437,6 +437,8 @@ export interface HarnessInfo {
   skill_installed: boolean
   can_sync: boolean
   can_resume: boolean
+  can_select?: boolean
+  supports_skill?: boolean
   detail: string
 }
 
@@ -604,11 +606,11 @@ export interface DownloadItem {
   source?: string | null
   file?: string | null
   error?: string | null
-  /** Shown in the app (docs/UI_COPY.md section 7); the raw error goes in the tooltip. */
+  /** Shown in the app (docs/dev/UI_COPY.md section 7); the raw error goes in the tooltip. */
   error_text?: string | null
   error_hint?: string | null
   error_action?: ErrorAction | null
-  /** The ways it was tried (quick API misses left out), see docs/APP_DATA.md. */
+  /** The ways it was tried (quick API misses left out), see docs/dev/APP_DATA.md. */
   attempts?: DownloadStep[] | null
   zotero?: {
     status: "pushing" | "added" | "reused" | "no_pdf" | "failed"
@@ -649,7 +651,7 @@ export interface DownloadJobEntry {
 export interface DownloadJob extends Omit<DownloadJobEntry, "total" | "done" | "failed" | "queued"> {
   output_dir: string
   error?: string | null
-  /** Shown in the app (docs/UI_COPY.md section 7); the raw error goes in the tooltip. */
+  /** Shown in the app (docs/dev/UI_COPY.md section 7); the raw error goes in the tooltip. */
   error_text?: string | null
   error_hint?: string | null
   error_action?: ErrorAction | null
@@ -951,7 +953,7 @@ export interface ZoteroHistoryEntry {
   started?: string
   finished?: string | null
   error?: string | null
-  /** Shown in the app (docs/UI_COPY.md section 7); the raw error goes in the tooltip. */
+  /** Shown in the app (docs/dev/UI_COPY.md section 7); the raw error goes in the tooltip. */
   error_text?: string | null
   added: number
   reused: number
@@ -995,7 +997,7 @@ export const zoteroApi = {
 
 export interface AgentActionCard {
   id: string
-  kind: "start_search" | "resume_search" | "download" | "retry_download" | "zotero_push" | "add_glossary" | "batch_screen"
+  kind: "start_search" | "resume_search" | "download" | "retry_download" | "zotero_push" | "add_glossary" | "batch_screen" | "start_synthesis" | "add_steering_note"
   title: string
   summary: string
   params: Record<string, unknown>

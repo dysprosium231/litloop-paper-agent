@@ -59,7 +59,7 @@ const ABOUT: Record<string, string> = {
   zotero: "推送到 Zotero 的方式和默认分类。",
   screening: "摘要翻译的范围和翻译服务。",
   [QUOTA]: "各检索接口今日的用量和剩余额度。",
-  agent: "选择在 app 中发起检索时使用的 Agent（支持 Claude Code、WorkBuddy、DeepSeek Harness、Codex CLI 或内置 Agent）。",
+  agent: "选择桌面端发起检索时使用的 Agent，或为 Antigravity、Codex、Claude Desktop、Cursor、WorkBuddy、DeepSeek Harness 与 Claude Code 一键同步 MCP 与技能。",
   builtin_agent: "不装外部 Agent 命令，让 app 直接调用模型接口完成检索与评分。",
   components: "浏览器、WebVPN、代理等可选组件是否已安装。",
 }
@@ -249,12 +249,22 @@ function Page({ id, title, intro, action, children }: {
   )
 }
 
+const GENERIC_MCP_JSON = JSON.stringify({
+  mcpServers: {
+    litloop: {
+      command: "uvx",
+      args: ["litloop", "run"],
+    },
+  },
+}, null, 2)
+
 function HarnessCards({ harnesses, onReload, onFieldUpdated }: {
   harnesses: HarnessInfo[] | null
   onReload: (next?: HarnessInfo[]) => void
   onFieldUpdated: (f: SettingField) => void
 }) {
   const [busy, setBusy] = React.useState<string | null>(null)
+  const [copiedJson, setCopiedJson] = React.useState(false)
   const [feedback, setFeedback] = React.useState<{ id: string; ok: boolean; text: string } | null>(null)
 
   if (!harnesses) {
@@ -295,71 +305,108 @@ function HarnessCards({ harnesses, onReload, onFieldUpdated }: {
     }
   }
 
+  const handleCopyJson = async () => {
+    try {
+      await navigator.clipboard.writeText(GENERIC_MCP_JSON)
+      setCopiedJson(true)
+      window.setTimeout(() => setCopiedJson(false), 1800)
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
   return (
-    <Card className="divide-y">
-      {harnesses.map((h) => {
-        const synced = h.mcp_configured && h.skill_installed
-        const selecting = busy === `select:${h.id}`
-        const syncing = busy === `sync:${h.id}`
-        return (
-          <div key={h.id} className="space-y-2 px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-48 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium">{h.label}</span>
-                  <span className={cn(
-                    "rounded px-1.5 py-0.5 text-xs",
-                    h.detected
-                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                      : "bg-muted text-muted-foreground",
-                  )}>
-                    {h.detected ? "已安装" : "未检测到"}
-                  </span>
-                  {h.can_sync && (
+    <div className="space-y-4">
+      <Card className="divide-y">
+        {harnesses.map((h) => {
+          const supportsSkill = h.supports_skill !== false
+          const canSelect = h.can_select !== false
+          const synced = supportsSkill ? (h.mcp_configured && h.skill_installed) : h.mcp_configured
+          const selecting = busy === `select:${h.id}`
+          const syncing = busy === `sync:${h.id}`
+          return (
+            <div key={h.id} className="space-y-2 px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-48 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">{h.label}</span>
                     <span className={cn(
                       "rounded px-1.5 py-0.5 text-xs",
-                      synced
-                        ? "bg-primary/10 text-primary"
+                      h.detected
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                         : "bg-muted text-muted-foreground",
                     )}>
-                      {synced ? "MCP 与技能已就绪" : "未同步全局配置"}
+                      {h.detected ? "已安装" : "未检测到"}
                     </span>
+                    {h.can_sync && (
+                      <span className={cn(
+                        "rounded px-1.5 py-0.5 text-xs",
+                        synced
+                          ? "bg-primary/10 text-primary"
+                          : "bg-muted text-muted-foreground",
+                      )}>
+                        {synced ? (supportsSkill ? "MCP 与技能已就绪" : "MCP 已就绪") : "未同步全局配置"}
+                      </span>
+                    )}
+                    {h.can_sync && !canSelect && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                        仅同步配置
+                      </span>
+                    )}
+                  </div>
+                  {h.detail && <div className="text-[13px] leading-relaxed text-muted-foreground">{h.detail}</div>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {h.can_sync && h.detected && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(busy)}
+                      onClick={() => handleSync(h.id)}
+                    >
+                      {syncing && <LoaderIcon className="animate-spin" />}
+                      {synced ? "重新同步配置" : (supportsSkill ? "一键配置 MCP 与技能" : "一键配置 MCP")}
+                    </Button>
+                  )}
+                  {canSelect && (
+                    <Button
+                      variant={h.selected ? "secondary" : "default"}
+                      size="sm"
+                      disabled={h.selected || Boolean(busy)}
+                      onClick={() => handleSelect(h.id)}
+                    >
+                      {selecting && <LoaderIcon className="animate-spin" />}
+                      {h.selected ? "当前使用" : "选用"}
+                    </Button>
                   )}
                 </div>
-                {h.detail && <div className="text-[13px] leading-relaxed text-muted-foreground">{h.detail}</div>}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {h.can_sync && h.detected && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={Boolean(busy)}
-                    onClick={() => handleSync(h.id)}
-                  >
-                    {syncing && <LoaderIcon className="animate-spin" />}
-                    {synced ? "重新同步配置" : "一键配置 MCP 与技能"}
-                  </Button>
-                )}
-                <Button
-                  variant={h.selected ? "secondary" : "default"}
-                  size="sm"
-                  disabled={h.selected || Boolean(busy)}
-                  onClick={() => handleSelect(h.id)}
-                >
-                  {selecting && <LoaderIcon className="animate-spin" />}
-                  {h.selected ? "当前使用" : "选用"}
-                </Button>
-              </div>
+              {feedback && feedback.id === h.id && (
+                <p className={cn("text-xs", feedback.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+                  {feedback.text}
+                </p>
+              )}
             </div>
-            {feedback && feedback.id === h.id && (
-              <p className={cn("text-xs", feedback.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
-                {feedback.text}
-              </p>
-            )}
+          )
+        })}
+      </Card>
+
+      <Card className="space-y-3 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="text-sm font-medium">Cherry Studio 与其他 MCP 客户端</div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              在 Cherry Studio 选择「设置 → MCP → + 添加 → 从 JSON 导入」并粘贴下方配置。
+            </p>
           </div>
-        )
-      })}
-    </Card>
+          <Button type="button" size="sm" variant="outline" onClick={() => void handleCopyJson()}>
+            {copiedJson && <CheckIcon className="size-3.5" />}
+            {copiedJson ? "已复制" : "复制 JSON"}
+          </Button>
+        </div>
+        <pre className="overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground"><code>{GENERIC_MCP_JSON}</code></pre>
+      </Card>
+    </div>
   )
 }
 

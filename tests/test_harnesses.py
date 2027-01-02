@@ -396,3 +396,110 @@ def test_server_harnesses_and_session_origin_endpoints(isolated_env):
     assert "origin" in body
     assert body["origin"]["source"] == "external"
     assert sid in body["origin"]["continue_prompt"]
+
+
+def test_desktop_clients_sync_and_compat_fixes(isolated_env, monkeypatch):
+    home = isolated_env["home"]
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+
+    # No hardcoded D:\Program Files drive letters anywhere in harnesses.py
+    src_text = Path(harnesses.__file__).read_text(encoding="utf-8")
+    assert r"D:\Program Files" not in src_text
+    assert r"C:\Program Files" not in src_text
+
+    # 1. Antigravity detection + sync
+    (home / ".gemini" / "antigravity").mkdir(parents=True, exist_ok=True)
+    agy_info = next(h for h in harnesses.detect_harnesses() if h["id"] == "antigravity")
+    assert agy_info["detected"] is True
+    assert agy_info["can_select"] is False
+    assert agy_info["supports_skill"] is True
+    res_agy = harnesses.sync_harness("antigravity")
+    assert res_agy["ok"] is True
+    assert res_agy["harness"]["mcp_configured"] is True
+    assert res_agy["harness"]["skill_installed"] is True
+    agy_cfg = json.loads((home / ".gemini" / "config" / "mcp_config.json").read_text(encoding="utf-8"))
+    assert agy_cfg["mcpServers"]["litloop"]["args"] == ["-m", "litloop", "run"]
+    assert (home / ".gemini" / "config" / "skills" / "litloop" / "SKILL.md").is_file()
+    with pytest.raises(ValueError):
+        harnesses.select_harness("antigravity")
+
+    # 2. Claude Desktop (standard + Windows MSIX package path)
+    msix_dir = home / "AppData" / "Local" / "Packages" / "Claude_pzs8sxrjxfjjc" / "LocalCache" / "Roaming" / "Claude"
+    std_dir = home / "AppData" / "Roaming" / "Claude"
+    msix_dir.mkdir(parents=True, exist_ok=True)
+    std_dir.mkdir(parents=True, exist_ok=True)
+    cd_info = next(h for h in harnesses.detect_harnesses() if h["id"] == "claude_desktop")
+    assert cd_info["detected"] is True
+    assert cd_info["can_select"] is False
+    assert cd_info["supports_skill"] is False
+    res_cd = harnesses.sync_harness("claude_desktop")
+    assert res_cd["ok"] is True
+    assert res_cd["harness"]["mcp_configured"] is True
+    for cfg_dir in (msix_dir, std_dir):
+        cd_cfg = json.loads((cfg_dir / "claude_desktop_config.json").read_text(encoding="utf-8"))
+        assert cd_cfg["mcpServers"]["litloop"]["command"] == sys.executable
+    with pytest.raises(ValueError):
+        harnesses.select_harness("claude_desktop")
+
+    # 3. Cursor detection + sync
+    (home / ".cursor").mkdir(parents=True, exist_ok=True)
+    res_cur = harnesses.sync_harness("cursor")
+    assert res_cur["ok"] is True
+    assert res_cur["harness"]["mcp_configured"] is True
+    assert res_cur["harness"]["skill_installed"] is True
+    assert res_cur["harness"]["can_select"] is False
+    cur_cfg = json.loads((home / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
+    assert cur_cfg["mcpServers"]["litloop"]["args"] == ["-m", "litloop", "run"]
+    assert (home / ".cursor" / "skills" / "litloop" / "SKILL.md").is_file()
+    with pytest.raises(ValueError):
+        harnesses.select_harness("cursor")
+
+    # 4. Codex desktop-only detection (no CLI binary) + 300s timeout + dual skill directories
+    (home / ".codex").mkdir(parents=True, exist_ok=True)
+    cx_info = next(h for h in harnesses.detect_harnesses() if h["id"] == "codex")
+    assert cx_info["detected"] is True
+    assert cx_info["can_select"] is False
+    res_cx = harnesses.sync_harness("codex")
+    assert res_cx["ok"] is True
+    assert res_cx["harness"]["mcp_configured"] is True
+    assert res_cx["harness"]["skill_installed"] is True
+    toml_text = (home / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert "startup_timeout_sec = 30" in toml_text
+    assert "tool_timeout_sec = 300" in toml_text
+    assert (home / ".agents" / "skills" / "litloop" / "SKILL.md").is_file()
+    assert (home / ".codex" / "skills" / "litloop" / "SKILL.md").is_file()
+
+    # 5. WorkBuddy dual-directory compatibility (~/.codebuddy + ~/.workbuddy-ai)
+    (home / ".codebuddy").mkdir(parents=True, exist_ok=True)
+    (home / ".workbuddy-ai").mkdir(parents=True, exist_ok=True)
+    res_wb = harnesses.sync_harness("workbuddy")
+    assert res_wb["ok"] is True
+    assert (home / ".codebuddy" / ".mcp.json").is_file()
+    assert (home / ".codebuddy" / "skills" / "litloop" / "SKILL.md").is_file()
+    assert (home / ".workbuddy-ai" / "mcp.json").is_file()
+    assert (home / ".workbuddy-ai" / "skills" / "litloop" / "SKILL.md").is_file()
+
+    # 6. DSH in-place refresh when python executable changes + web profile sync
+    desktop_patch = home / ".dsh" / "profiles" / "desktop" / "cordis.patch.yml"
+    headless_patch = home / ".dsh" / "profiles" / "headless" / "cordis.patch.yml"
+    web_patch = home / ".dsh" / "profiles" / "web" / "cordis.patch.yml"
+    web_patch.parent.mkdir(parents=True, exist_ok=True)
+    old_py = "C:/old-venv/python.exe"
+    merged_first = harnesses._merge_dsh_patch_text(
+        "- id: llm-deepseek\n  config:\n    key: x\n",
+        old_py,
+    )
+    assert old_py in merged_first
+    desktop_patch.parent.mkdir(parents=True, exist_ok=True)
+    desktop_patch.write_text(merged_first, encoding="utf-8")
+    harnesses.sync_harness("dsh")
+    d_text = desktop_patch.read_text(encoding="utf-8")
+    h_text = headless_patch.read_text(encoding="utf-8")
+    w_text = web_patch.read_text(encoding="utf-8")
+    cur_py_posix = Path(sys.executable).as_posix()
+    assert old_py not in d_text
+    assert cur_py_posix in d_text and d_text.count("mcp-litloop") == 1
+    assert cur_py_posix in h_text and h_text.count("mcp-litloop") == 1
+    assert cur_py_posix in w_text and w_text.count("mcp-litloop") == 1
+    assert "llm-deepseek" in d_text and "llm-deepseek" in h_text and "llm-deepseek" in w_text
