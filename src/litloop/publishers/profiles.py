@@ -829,6 +829,82 @@ OPTICA_PROFILE = PublisherProfile(
     ),
 )
 
+EMERALD_PROFILE = PublisherProfile(
+    name="Emerald",
+    article_url_template="https://www.emerald.com/insight/content/doi/{doi}/full/html",
+    pdf_url_templates=(
+        "https://www.emerald.com/insight/content/doi/{doi}/full/pdf",
+    ),
+    success_url_markers=(
+        "emerald.com/insight/",
+        "emeraldinsight.com/",
+    ),
+    auth_url_markers=(
+        "login.openathens.net",
+        "www.emerald.com/insight/login",
+        "/insight/login",
+        "/saml/",
+        "/sso/",
+        "/login",
+    ),
+    auth_title_markers=("OpenAthens", "Institutional Login", "Sign in", "Login", "Identity"),
+    sso_text_markers=(
+        "institutional login",
+        "log in through your institution",
+        "access through your institution",
+        "access via your institution",
+        "openathens",
+    ),
+    aliases=("emerald", "emerald-insight", "emeraldinsight", "emerald-publishing"),
+    doi_prefixes=("10.1108",),
+    sample_dois=("10.1108/IntR-03-2018-0089",),
+    base_domains=("www.emerald.com", "emerald.com", "www.emeraldinsight.com", "emeraldinsight.com"),
+    pdf_url_markers=("/full/pdf", "/pdf", "download", "pdf"),
+    supplementary_url_markers=("supplementary", "supplement", "suppl_file"),
+)
+
+TANDFONLINE_PROFILE = PublisherProfile(
+    name="Taylor & Francis",
+    article_url_template="https://www.tandfonline.com/doi/{doi}",
+    pdf_url_templates=(
+        "https://www.tandfonline.com/doi/pdf/{doi}",
+        "https://www.tandfonline.com/doi/epdf/{doi}",
+        "https://www.tandfonline.com/doi/pdf/{doi}?needAccess=true",
+    ),
+    success_url_markers=("tandfonline.com/doi/", "www.tandfonline.com/doi/"),
+    auth_url_markers=(
+        "login.openathens.net",
+        "www.tandfonline.com/action/ssostart",
+        "/action/ssostart",
+        "/shibboleth",
+        "/institutional-login",
+        "/saml/",
+        "/sso/",
+        "/login",
+    ),
+    auth_title_markers=("OpenAthens", "Institutional Login", "Sign in", "Login", "Identity"),
+    sso_text_markers=(
+        "institutional login",
+        "log in through your institution",
+        "access through your institution",
+        "shibboleth",
+        "openathens",
+    ),
+    aliases=("tandfonline", "taylor-and-francis", "taylorandfrancis", "tandf", "t&f"),
+    doi_prefixes=("10.1080",),
+    sample_dois=("10.1080/00268976.2019.1660819",),
+    base_domains=("www.tandfonline.com", "tandfonline.com"),
+    pdf_url_markers=("/doi/pdf/", "/doi/epdf/", "pdf"),
+    supplementary_url_markers=("supplementary", "supplement", "suppl_file", "suppdata"),
+    institution_input_selectors=(
+        'input[placeholder*="institution"]',
+        'input[placeholder*="Type the name"]',
+        "#searchInstitution",
+        "input[name='query']",
+    ),
+    institution_result_selectors=("#searchInstitution", ".institution-list a", ".search-results a"),
+)
+
 PUBLISHER_PROFILES = {
     "acs": ACS_PROFILE,
     "aip": AIP_PROFILE,
@@ -837,6 +913,7 @@ PUBLISHER_PROFILES = {
     "annual-reviews": ANNUAL_REVIEWS_PROFILE,
     "aps": APS_PROFILE,
     "copernicus": COPERNICUS_PROFILE,
+    "emerald": EMERALD_PROFILE,
     "wiley": WILEY_PROFILE,
     "elsevier": ELSEVIER_PROFILE,
     "frontiers": FRONTIERS_PROFILE,
@@ -851,6 +928,7 @@ PUBLISHER_PROFILES = {
     "rsc": RSC_PROFILE,
     "science": SCIENCE_PROFILE,
     "springer": SPRINGER_PROFILE,
+    "tandfonline": TANDFONLINE_PROFILE,
     "world-scientific": WORLD_SCIENTIFIC_PROFILE,
 }
 

@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
+
+from ..log import get_logger
+
+log = get_logger()
 
 _DEFAULT_KEY = b"wrdvpnisthebest!"
 
@@ -13,6 +18,7 @@ _DATA_FILE = _DATA_DIR / "webvpn.json"
 
 
 _schools_cache: list["SchoolEntry"] | None = None
+_schools_cache_key: tuple[str, int | None, int | None] | None = None
 
 
 @dataclass
@@ -26,11 +32,73 @@ class SchoolEntry:
     gateway: str = ""  # EasyConnect/aTrust gateway domain
 
 
+def _user_schools_file() -> Path:
+    """Resolve user-supplied schools.json inside the LitLoop data directory."""
+    env_dir = os.environ.get("LITLOOP_DATA_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir) / "schools.json"
+    from ..config import DATA_DIR
+
+    return Path(DATA_DIR) / "schools.json"
+
+
+def _file_cache_key(path: Path) -> tuple[str, int | None, int | None]:
+    try:
+        st = path.stat()
+        return (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (str(path), None, None)
+
+
 def _load_db() -> dict:
     if _DATA_FILE.exists():
         return json.loads(_DATA_FILE.read_text(encoding="utf-8"))
 
     return {}
+
+
+def _load_user_db(path: Path | None = None) -> dict:
+    target = path if path is not None else _user_schools_file()
+    if not target.exists():
+        return {}
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        log.warning("Failed to load user schools file %s: %s", target, exc)
+        return {}
+    if not isinstance(data, dict):
+        log.warning("User schools file %s must contain a JSON object; skipping", target)
+        return {}
+    return data
+
+
+def _iter_db_entries(db: dict) -> list[SchoolEntry]:
+    result: list[SchoolEntry] = []
+    for key, val in db.items():
+        if not isinstance(val, dict):
+            continue
+        # Support flat format {"学校名": {"host": "...", "province": "..."}}
+        if isinstance(val.get("host"), str):
+            province = str(val.get("province") or "自定义")
+            entry = _parse_entry(str(key), province, val)
+            if entry:
+                result.append(entry)
+            continue
+        # Standard province-grouped format matching webvpn.json
+        for name, info in val.items():
+            if not isinstance(info, dict):
+                continue
+            entry = _parse_entry(str(name), str(key), info)
+            if entry:
+                result.append(entry)
+    return result
+
+
+def clear_schools_cache() -> None:
+    """Reset the in-memory school cache."""
+    global _schools_cache, _schools_cache_key
+    _schools_cache = None
+    _schools_cache_key = None
 
 
 def _parse_entry(name: str, province: str, info: dict) -> SchoolEntry | None:
@@ -56,18 +124,21 @@ def _parse_entry(name: str, province: str, info: dict) -> SchoolEntry | None:
 
 
 def list_schools() -> list[SchoolEntry]:
-    global _schools_cache
-    if _schools_cache is not None:
+    global _schools_cache, _schools_cache_key
+    user_file = _user_schools_file()
+    cache_key = _file_cache_key(user_file)
+    if _schools_cache is not None and _schools_cache_key == cache_key:
         return _schools_cache
-    db = _load_db()
-    result = []
-    for province, schools in db.items():
-        for name, info in schools.items():
-            entry = _parse_entry(name, province, info)
-            if entry:
-                result.append(entry)
-    _schools_cache = result
-    return result
+
+    by_name: dict[str, SchoolEntry] = {}
+    for entry in _iter_db_entries(_load_db()):
+        by_name[entry.name] = entry
+    for entry in _iter_db_entries(_load_user_db(user_file)):
+        by_name[entry.name] = entry
+
+    _schools_cache = list(by_name.values())
+    _schools_cache_key = cache_key
+    return _schools_cache
 
 
 _SCHOOL_ALIASES: dict[str, tuple[str, ...]] = {
@@ -120,6 +191,8 @@ _SCHOOL_ALIASES: dict[str, tuple[str, ...]] = {
     "苏州大学": ("苏大", "suda"),
     "郑州大学": ("郑大", "zzu"),
     "华北电力大学": ("华电", "ncepu"),
+    "北京中医药大学": ("北中医", "bucm"),
+    "上海外国语大学": ("上外", "sisu"),
 }
 
 

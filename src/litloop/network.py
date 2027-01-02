@@ -66,7 +66,16 @@ def is_cloudflare_challenge(title: str) -> bool:
     lower = title.lower()
     return any(sig in lower for sig in CLOUDFLARE_CHALLENGE_SIGNALS)
 
-_session_pool: dict[str, requests.Session] = {}
+_session_local = threading.local()
+
+
+def _thread_session_pool() -> dict[str, requests.Session]:
+    """Return the current thread's private requests.Session pool."""
+    pool = getattr(_session_local, "pool", None)
+    if pool is None:
+        pool = {}
+        _session_local.pool = pool
+    return pool
 
 
 def configured_proxy(config: dict[str, Any] | None = None) -> str:
@@ -164,7 +173,8 @@ def apply_host_proxy(session: requests.Session, config: dict[str, Any] | None) -
 def _get_session(config: dict[str, Any]) -> requests.Session:
     proxy = configured_proxy(config)
     key = proxy or "__none__"
-    if key not in _session_pool:
+    pool = _thread_session_pool()
+    if key not in pool:
         s = requests.Session()
         s.trust_env = False
         adapter = HTTPAdapter(pool_connections=20, pool_maxsize=20, max_retries=0)
@@ -175,8 +185,8 @@ def _get_session(config: dict[str, Any]) -> requests.Session:
             if proxy.startswith("socks") and not HAS_SOCKS:
                 log.warning("SOCKS proxy configured but PySocks not installed. Install: pip install requests[socks]")
             s.proxies = {"http": proxy, "https": proxy}
-        _session_pool[key] = s
-    return _session_pool[key]
+        pool[key] = s
+    return pool[key]
 
 
 def request_timeout(config: dict[str, Any]) -> tuple[int, int]:

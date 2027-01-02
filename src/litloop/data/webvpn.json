@@ -99,6 +99,9 @@
     },
     "华北电力大学": {
       "host": "myvpn.ncepu.edu.cn"
+    },
+    "北京中医药大学": {
+      "host": "webvpn.bucm.edu.cn"
     }
   },
   "福建": {
@@ -481,6 +484,9 @@
     "上海第二工业大学": {
       "host": "vpn.sspu.edu.cn",
       "type": "easyconnect"
+    },
+    "上海外国语大学": {
+      "host": "webvpn.shisu.edu.cn"
     }
   },
   "陕西": {

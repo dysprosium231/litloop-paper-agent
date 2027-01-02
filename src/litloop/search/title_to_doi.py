@@ -61,13 +61,22 @@ def resolve_references(lines: list[str], config: dict[str, Any], budget_s: float
     """resolve_reference for each line, three at a time (the polite pool's
     limit), within ``budget_s``; [{"line", "doi", "title", "year"} | {"line"}]."""
     from concurrent.futures import ThreadPoolExecutor, wait
-    ex = ThreadPoolExecutor(max_workers=3)
-    futs = [ex.submit(resolve_reference, ln, config) for ln in lines]
-    wait(futs, timeout=budget_s)
-    ex.shutdown(wait=False, cancel_futures=True)
+    if not lines:
+        return []
+    ex = ThreadPoolExecutor(max_workers=min(3, len(lines)))
+    try:
+        futs = [ex.submit(resolve_reference, ln, config) for ln in lines]
+        wait(futs, timeout=max(0.0, budget_s))
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
     out = []
     for ln, f in zip(lines, futs):
-        hit = f.result() if f.done() and not f.cancelled() and f.exception() is None else None
+        hit = None
+        if f.done() and not f.cancelled() and f.exception() is None:
+            try:
+                hit = f.result()
+            except Exception as exc:
+                log.debug("Reference resolution failed for '%s': %s", ln[:50], exc)
         out.append({"line": ln, **hit} if hit else {"line": ln})
     return out
 
@@ -127,37 +136,90 @@ def batch_resolve(
     entries: list[PaperEntry],
     config: dict[str, Any],
     delay: float = 0.3,
+    max_workers: int = 3,
+    budget_s: float = 120.0,
 ) -> dict[str, Any]:
     """Batch resolve: fix DOI format + search by title for missing DOIs.
 
+    Overlaps HTTP lookups with a bounded thread pool (default 3 workers, below
+    OpenAlex's default host concurrency limit of 5) while keeping the return
+    contract unchanged and handling per-entry failures and timeouts safely.
+
     Returns dict with 'entries' (resolved list) and 'stats'.
     """
+    from concurrent.futures import Future, ThreadPoolExecutor, wait
+
     total = len(entries)
-    fixed_unicode = 0
     resolved_by_title = 0
     already_has_doi = 0
     unresolvable = 0
+    pending: list[PaperEntry] = []
 
-    for i, entry in enumerate(entries):
+    for entry in entries:
         if entry.doi:
             already_has_doi += 1
             continue
-
         if not entry.title:
             unresolvable += 1
             continue
+        pending.append(entry)
 
-        # Search by title
-        doi = resolve_title_to_doi(entry.title, config)
-        if doi:
-            entry.doi = doi
-            resolved_by_title += 1
+    if pending:
+        workers = max(1, min(int(max_workers), len(pending)))
+        deadline = time.monotonic() + max(0.0, float(budget_s))
+        if workers == 1:
+            for i, entry in enumerate(pending):
+                if time.monotonic() >= deadline:
+                    unresolvable += len(pending) - i
+                    break
+                try:
+                    doi = resolve_title_to_doi(entry.title, config)
+                except Exception as exc:
+                    log.debug("Title resolve failed for '%s': %s", entry.title[:50], exc)
+                    doi = None
+                if doi:
+                    entry.doi = doi
+                    resolved_by_title += 1
+                else:
+                    unresolvable += 1
+                if delay > 0 and i < len(pending) - 1:
+                    remaining = deadline - time.monotonic()
+                    if remaining > 0:
+                        time.sleep(min(delay, remaining))
         else:
-            unresolvable += 1
+            futs: list[tuple[PaperEntry, Future[str | None]]] = []
+            ex = ThreadPoolExecutor(max_workers=workers)
+            try:
+                for i, entry in enumerate(pending):
+                    if time.monotonic() >= deadline:
+                        unresolvable += len(pending) - i
+                        break
+                    if delay > 0 and i > 0:
+                        remaining = deadline - time.monotonic()
+                        if remaining > 0:
+                            time.sleep(min(delay, remaining))
+                    futs.append((entry, ex.submit(resolve_title_to_doi, entry.title, config)))
+                if futs:
+                    wait([f for _, f in futs], timeout=max(0.0, deadline - time.monotonic()))
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
 
-        # Rate limit for OpenAlex API
-        if delay > 0 and i < total - 1:
-            time.sleep(delay)
+            for entry, fut in futs:
+                doi = None
+                if fut.done() and not fut.cancelled():
+                    exc = fut.exception()
+                    if exc is None:
+                        try:
+                            doi = fut.result()
+                        except Exception as err:
+                            log.debug("Title resolve failed for '%s': %s", entry.title[:50], err)
+                    else:
+                        log.debug("Title resolve failed for '%s': %s", entry.title[:50], exc)
+                if doi:
+                    entry.doi = doi
+                    resolved_by_title += 1
+                else:
+                    unresolvable += 1
 
     return {
         "entries": entries,
