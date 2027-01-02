@@ -39,11 +39,22 @@ import {
   type SteeringNote,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
-const QUICK_PROMPTS = [
-  "总结当前批次高相关文献的共性",
-  "把下一批重点转向实验验证类文献",
-  "帮我对比当前这篇文献与课题标准的匹配度",
-]
+function getQuickPrompts(currentPaper: Paper | null): string[] {
+  if (currentPaper) {
+    return [
+      "帮我对比当前这篇文献与课题标准的匹配度",
+      "查这篇原文的图注、表注和补充材料",
+      "找这篇文献的施引文献和参考文献",
+      "跨篇对比已下载全文的方法与关键参数",
+    ]
+  }
+  return [
+    "总结当前批次高相关文献的共性",
+    "跨篇对比已下载全文的方法与关键参数",
+    "帮我设计对比表字段并准备抽取",
+    "把下一批重点转向实验验证类文献",
+  ]
+}
 
 
 const EFFORT_OPTIONS: { value: ReasoningEffort; label: string }[] = [
@@ -104,6 +115,9 @@ function formatUsage(usage?: RunUsage | null): string | null {
   const parts: string[] = []
   if (usage.total_tokens > 0) {
     parts.push(`${usage.total_tokens.toLocaleString()} tokens`)
+  }
+  if (usage.cache_read_tokens && usage.cache_read_tokens > 0) {
+    parts.push(`缓存命中 ${usage.cache_read_tokens.toLocaleString()}`)
   }
   if (usage.cost_text) {
     parts.push(usage.cost_text)
@@ -786,7 +800,7 @@ export function AgentDrawer({
               <span>你可以随时针对当前课题、批次或选中文献提问：</span>
             </div>
             <div className="flex flex-col gap-1.5">
-              {QUICK_PROMPTS.map((q) => (
+              {getQuickPrompts(currentPaper).map((q) => (
                 <button
                   key={q}
                   type="button"

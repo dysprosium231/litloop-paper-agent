@@ -362,6 +362,74 @@ def get_page_evidence(pdf_path: str, page: int = 1, quote: str = "") -> dict[str
     }
 
 
+def generate_synthesis_draft(
+    session_id: str,
+    *,
+    focus: str = "",
+    style: str = "comparison",
+    language: str = "zh",
+) -> dict[str, Any]:
+    """Generate and persist a traceable review draft from a saved synthesis table."""
+    import inspect
+
+    rec = db.load_screening(session_id)
+    saved = load_saved_synthesis(session_id)
+    if not saved:
+        raise ValueError("当前会话还没有已生成的对比表，请先完成抽取")
+
+    cfg = _config.load_config()
+    model_cfg = agent_client.model_config(cfg)
+    model_name = str(model_cfg.get("model") or "").strip()
+    if not model_name:
+        raise ValueError("尚未配置内置 Agent 模型，请先在「设置 → 内置 Agent」填写模型名与 Key")
+
+    question = str(rec.get("question") or saved.get("question") or "").strip()
+    usage_by_model: dict[str, dict[str, int]] = {}
+
+    def _generator(sys_p: str, user_p: str) -> str:
+        kwargs: dict[str, Any] = {
+            "system": sys_p,
+            "config": cfg,
+            "max_tokens": 4096,
+            "timeout": 120,
+            "task": "default",
+        }
+        try:
+            sig = inspect.signature(agent_client.chat)
+            has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+            if "cache_control" in sig.parameters or has_varkw:
+                kwargs["cache_control"] = True
+        except (TypeError, ValueError):
+            pass
+        res = agent_client.chat([{"role": "user", "content": user_p}], **kwargs)
+        raw_usage = agent_client.normalize_usage(res.get("usage"))
+        cur = usage_by_model.setdefault(model_name, {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0})
+        cur["input_tokens"] += raw_usage["input_tokens"]
+        cur["output_tokens"] += raw_usage["output_tokens"]
+        cur["total_tokens"] += raw_usage["total_tokens"]
+        if raw_usage.get("cache_read_tokens"):
+            cur["cache_read_tokens"] = cur.get("cache_read_tokens", 0) + int(raw_usage["cache_read_tokens"])
+        return str(res.get("text") or "")
+
+    res = synthesis.draft_synthesis_review(
+        question,
+        saved,
+        generator_fn=_generator,
+        focus=focus,
+        style=style,
+        language=language,
+    )
+    draft_record = {
+        **res,
+        "focus": str(focus or "").strip(),
+        "usage": agent_client.estimate_cost(usage_by_model),
+        "updated": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    saved["draft"] = draft_record
+    store.write_json(_synthesis_path(session_id), saved, indent=1)
+    return draft_record
+
+
 def run_citation_check(
     text: str,
     *,

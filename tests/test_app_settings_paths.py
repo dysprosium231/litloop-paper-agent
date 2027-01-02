@@ -40,3 +40,20 @@ def test_a_rate_limited_openalex_says_what_to_do():
 def test_a_rate_limited_openalex_with_a_key_only_asks_to_wait():
     why = app_settings._openalex_failure("HTTP 403: forbidden", True)
     assert "限流" in why and "Key" not in why
+
+
+def test_new_browser_backend_and_self_signed_settings_exposed_and_saved(tmp_path, monkeypatch):
+    from litloop import config
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+
+    fields = {f["key"]: f for g in app_settings.settings() for f in g["fields"]}
+    assert "browser_backend" in fields
+    assert [o[0] for o in fields["browser_backend"]["options"]] == ["patchright", "ego-lite", "camoufox"]
+    assert "institutional_allow_self_signed" in fields
+    assert fields["institutional_allow_self_signed"]["type"] == "bool"
+
+    updated_b = app_settings.update("browser_backend", "ego-lite")
+    assert updated_b["value"] == "ego-lite"
+    updated_ssl = app_settings.update("institutional_allow_self_signed", True)
+    assert updated_ssl["value"] is True or str(updated_ssl["value"]).lower() == "true"

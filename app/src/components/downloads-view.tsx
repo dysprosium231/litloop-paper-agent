@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CheckCircle2Icon, CheckIcon, ChevronRightIcon, CircleDashedIcon, ClipboardPasteIcon, CopyIcon, FileTextIcon, FolderOpenIcon, LoaderIcon, SkipForwardIcon, XCircleIcon } from "lucide-react"
+import { AlertTriangleIcon, CheckCircle2Icon, CheckIcon, ChevronRightIcon, CircleDashedIcon, ClipboardPasteIcon, CopyIcon, FileTextIcon, FolderOpenIcon, LoaderIcon, SkipForwardIcon, XCircleIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -451,7 +451,12 @@ function ZoteroPanel({ job, onPushed, onErrorAction }: {
 }
 
 function StatusIcon({ item, running }: { item: DownloadItem; running: boolean }) {
-  if (item.status === "done") return <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
+  if (item.status === "done") {
+    if (item.pdf_verify_warning) {
+      return <AlertTriangleIcon className="size-4 text-amber-600 dark:text-amber-400" />
+    }
+    return <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
+  }
   if (item.status === "failed") return <XCircleIcon className="size-4 text-destructive" />
   if (item.status === "queued") return <CircleDashedIcon className="size-4 text-muted-foreground" />
   return running ? <LoaderIcon className="size-4 animate-spin text-muted-foreground" /> : <CircleDashedIcon className="size-4 text-muted-foreground" />
@@ -673,6 +678,24 @@ export function JobPane({ id, live, busy, onChanged, onStarted, onBack, onErrorA
                 </div>
               )}
               {it.status === "done" && it.note && <div className="mt-0.5 text-xs text-muted-foreground">{it.note}</div>}
+              {it.status === "done" && it.pdf_verify_warning && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs text-amber-800 dark:text-amber-300">
+                  <AlertTriangleIcon className="size-3.5 shrink-0" />
+                  <span className="min-w-0 flex-1">PDF 核验异常：{it.pdf_verify_warning}</span>
+                  {!running && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 border-amber-500/40 bg-background/80 px-2 text-xs text-foreground"
+                      disabled={busy}
+                      title="忽略本机缓存并重新下载此文献"
+                      onClick={() => act(async () => onStarted((await downloadsApi.start([it], `${(it.title || it.doi).slice(0, 24)}（重下）`, job.session ?? undefined, undefined, { force: true })).job))}
+                    >
+                      重新下载
+                    </Button>
+                  )}
+                </div>
+              )}
               {it.status === "failed" && it.error && (
                 <div className="mt-0.5 space-y-1">
                   <div className="line-clamp-2 text-xs text-destructive/90" title={it.error}>{it.error_text ?? it.error}</div>

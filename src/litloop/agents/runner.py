@@ -19,7 +19,7 @@ from .. import config as _config
 from ..search import deep, quick, screening
 from ..terms import glossary, text as _terms_text
 from ..zotero import client as zotero_client
-from .client import chat, estimate_cost, model_config, normalize_usage, strip_thinking
+from .client import chat, escape_paper_data, estimate_cost, model_config, normalize_usage, strip_thinking
 from .scorer import collect_user_feedback, score_papers
 
 Tool = Callable[..., Any]
@@ -80,7 +80,7 @@ def _match_glossary_entries(raw_text: str, limit: int = 12) -> list[dict[str, An
                 elif t_norm and (t_norm in norm_tokens or term.lower() in raw_lower.split()):
                     matched = True
                     break
-                elif re.search(rf"(?<![A-Za-z0-9]){re.escape(t_norm)}(?![A-Za-z0-9])", norm_text):
+                elif t_norm and re.search(rf"(?<![A-Za-z0-9]){re.escape(t_norm)}(?![A-Za-z0-9])", norm_text):
                     matched = True
                     break
             else:
@@ -210,11 +210,17 @@ def plan_search(form: dict[str, Any], *, config: dict[str, Any] | None = None) -
 
     mode = "deep" if form.get("mode") == "deep" else "quick"
     raw_criteria = str(form.get("criteria") or "").strip()
+    query_guide = (
+        "其中 queries 给 4–8 条空格分隔的纯英文关键词短语（每条 3–6 个词，如 \"pressureless infiltration SiC aluminum\"，不要写 AND/OR、括号或引号）；"
+        "若研究问题涵盖多个并列子方向、不同材料体系或机制，请确保每个子方向至少独立写 1 条检索词，避免把所有检索词集中在单一子方向；"
+        if mode == "deep"
+        else "其中 queries 给 3–5 条空格分隔的纯英文关键词短语（每条 3–6 个词，如 \"pressureless infiltration SiC aluminum\"，不要写 AND/OR、括号或引号）；"
+    )
     system = (
         "你是学术文献检索规划助手。只输出一个合法 JSON 对象，不要输出任何额外说明或代码块以外的文字。"
         'JSON 字段固定为：{"queries": ["..."], "core_terms": ["..."], "criteria": ["..."]}。'
-        "其中 queries 给 3–5 条空格分隔的纯英文关键词短语（每条 3–6 个词，如 \"pressureless infiltration SiC aluminum\"，不要写 AND/OR、括号或引号）；"
-        "涉及材料斜杠复合词（如 SiC/Al、Ti/Al）时，请保持复合词完整写法，不要拆开；"
+        + query_guide
+        + "涉及材料斜杠复合词（如 SiC/Al、Ti/Al）时，请保持复合词完整写法，不要拆开；"
         "core_terms 给 2–4 条用于过滤候选池的英文核心概念词（每个概念一条，同义词用 | 连接，如 \"Al|aluminum|aluminium\"）；"
         "criteria 给 2–5 条简洁明确的中文纳入标准（如果用户已提供纳入标准，保留并微调即可）。"
     )
@@ -243,7 +249,8 @@ def plan_search(form: dict[str, Any], *, config: dict[str, Any] | None = None) -
     if not isinstance(parsed, dict):
         parsed = {}
 
-    queries = [str(x).strip() for x in (parsed.get("queries") or []) if str(x).strip()][:6]
+    max_queries = 8 if mode == "deep" else 6
+    queries = [str(x).strip() for x in (parsed.get("queries") or []) if str(x).strip()][:max_queries]
     if not queries:
         queries = [question]
     core_terms = [str(x).strip() for x in (parsed.get("core_terms") or []) if str(x).strip()][:6]
@@ -409,8 +416,8 @@ def _select_seeds(
     lines.append("<paper_data>")
     for idx, p in enumerate(pool, 1):
         year = p.get("year") or "未知年份"
-        title = str(p.get("title") or "").strip() or "无标题"
-        journal = str(p.get("journal") or "").strip()
+        title = escape_paper_data(str(p.get("title") or "").strip() or "无标题")
+        journal = escape_paper_data(str(p.get("journal") or "").strip())
         rank = str(p.get("journal_rank") or "").strip()
         cited = p.get("cited_by_count")
         doi = str(p.get("doi") or "").strip()
@@ -425,7 +432,7 @@ def _select_seeds(
         lines.append(header)
         abstract = str(p.get("abstract") or "").strip()
         if abstract:
-            lines.append(f"   摘要：{abstract[:400]}")
+            lines.append(f"   摘要：{escape_paper_data(abstract[:400])}")
     lines.append("</paper_data>")
 
     cfg = model_config(config, task="rate")

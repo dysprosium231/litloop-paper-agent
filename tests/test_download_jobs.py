@@ -1499,3 +1499,47 @@ def test_an_arxiv_id_reported_barely_still_updates_its_item(tmp_path, monkeypatc
     assert data["state"] == "done"
     item = data["items"][0]
     assert item["status"] == "done" and item["source"] == "arxiv"
+
+
+def test_pdf_verify_warning_persisted_and_force_bypasses_local(tmp_path, monkeypatch):
+    """PDF verification flags are persisted into job items and force=True skips local_files()."""
+    doi = "10.1000/verify-warn"
+    pdf = tmp_path / "papers" / "10.1000_verify-warn.pdf"
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.write_bytes(b"%PDF-1.4 stub")
+    (tmp_path / "papers" / ".doi_index.json").write_text(
+        json.dumps({doi: {"file": str(pdf)}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    calls: list[list[str]] = []
+
+    def engine(dois, batch_id=None, keep_attempts=False, rounds="all"):
+        calls.append(list(dois))
+        progress_reporter.advance(True, current=doi)
+        return json.dumps({
+            "results": [{
+                "doi": doi,
+                "success": True,
+                "source": "unpaywall",
+                "file": str(pdf),
+                "pdf_verified": False,
+                "pdf_verify_warning": "标题与 DOI 不一致，可能下错文献",
+            }]
+        })
+
+    monkeypatch.setattr(server, "_batch_download_impl", engine)
+
+    # Default (force=False) short-circuits via local_files().
+    j1 = download_jobs.start([{"doi": doi, "title": "Flagged Paper"}], title="Local Hit")
+    d1 = wait_job(j1["job"])
+    assert d1["items"][0]["source"] == download_jobs.LOCAL
+    assert calls == []
+
+    # force=True bypasses local_files() and persists pdf_verify_warning.
+    j2 = download_jobs.start([{"doi": doi, "title": "Flagged Paper"}], title="Forced", force=True)
+    d2 = wait_job(j2["job"])
+    assert calls == [[doi]]
+    assert d2["items"][0]["status"] == "done"
+    assert d2["items"][0]["pdf_verified"] is False
+    assert "标题与 DOI 不一致" in (d2["items"][0].get("pdf_verify_warning") or "")

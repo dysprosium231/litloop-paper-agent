@@ -55,6 +55,13 @@ GROUPS: list[dict[str, Any]] = [
             {"key": "scihub_skip_from_year", "label": "跳过近年新文献（不查 Sci-Hub）", "type": "select",
              "options": [["0", "不限"], ["2022", "2022 年起"], ["2023", "2023 年起"], ["2024", "2024 年起"], ["2025", "2025 年起"]],
              "help": "Sci-Hub 几乎不收录 2022 年后的新文献，跳过可避免无效等待；缺少年份的文献仍会尝试"},
+            {"key": "browser_backend", "label": "浏览器引擎", "type": "select", "advanced": True,
+             "options": [
+                 ["patchright", "Patchright（默认，本机 Chrome / Edge）"],
+                 ["ego-lite", "EGO Lite（本地 CDP 浏览器）"],
+                 ["camoufox", "Camoufox（防检测 Firefox）"],
+             ],
+             "help": "默认驱动本机浏览器；已启动 EGO Lite 桌面浏览器时可切换为 EGO Lite"},
         ],
     },
     {
@@ -82,6 +89,8 @@ GROUPS: list[dict[str, Any]] = [
             {"key": "vpnsci_enabled", "label": "WebVPN", "type": "bool"},
             {"key": "carsi_enabled", "label": "CARSI", "type": "bool"},
             {"key": "ezproxy_enabled", "label": "EZProxy", "type": "bool"},
+            {"key": "institutional_allow_self_signed", "label": "允许学校网关自签证书", "type": "bool", "advanced": True,
+             "help": "仅在校内 WebVPN 报 SSL 证书错误时临时开启；默认严格校验证书"},
         ],
     },
     {

@@ -232,6 +232,7 @@ export interface RunUsage {
   input_tokens: number
   output_tokens: number
   total_tokens: number
+  cache_read_tokens?: number
   currency?: string | null
   estimated?: number | null
   cost_text?: string | null
@@ -603,6 +604,8 @@ export interface DownloadItem {
   stage?: string | null
   /** What the user should know about the file (a chapter delivered as its whole book). */
   note?: string | null
+  pdf_verified?: boolean | null
+  pdf_verify_warning?: string | null
   source?: string | null
   file?: string | null
   error?: string | null
@@ -922,8 +925,14 @@ export const downloadsApi = {
   pending: () => call<PendingGroup[]>("/api/downloads/pending"),
   notice: () => call<DownloadNotice | null>("/api/downloads/notice"),
   job: (id: string) => call<DownloadJob>(`/api/downloads/${encodeURIComponent(id)}`),
-  start: (papers: PendingGroup["papers"], title: string, session?: string, zoteroTarget?: string) =>
-    call<DownloadJob>("/api/downloads", { papers, title, session: session ?? null, zotero_target: zoteroTarget ?? null }),
+  start: (papers: PendingGroup["papers"], title: string, session?: string, zoteroTarget?: string, opts?: { force?: boolean }) =>
+    call<DownloadJob>("/api/downloads", {
+      papers,
+      title,
+      session: session ?? null,
+      zotero_target: zoteroTarget ?? null,
+      ...(opts?.force ? { force: true } : {}),
+    }),
   parse: (text: string) => call<PastedList>("/api/downloads/parse", { text }),
   resolve: (lines: string[]) => call<{ results: ResolvedLine[] }>("/api/downloads/resolve", { lines }),
   cancel: () => call<{ cancelled: boolean }>("/api/downloads/cancel", {}),
@@ -1208,6 +1217,19 @@ export interface SynthesisRow {
   captions_count?: number
 }
 
+export interface SynthesisDraft {
+  draft: string
+  body: string
+  references: string
+  papers_used: number
+  references_count: number
+  style: "comparison" | "related_work"
+  language: "zh" | "en"
+  focus?: string
+  usage?: RunUsage | null
+  updated?: string
+}
+
 export interface SynthesisResult {
   session?: string
   updated?: string
@@ -1217,6 +1239,7 @@ export interface SynthesisResult {
   rows: SynthesisRow[]
   failures: { label?: string; doi?: string; pdf_path?: string; error: string }[]
   cancelled: boolean
+  draft?: SynthesisDraft | null
   stats: { total: number; succeeded: number; failed: number; irrelevant: number }
 }
 
@@ -1280,6 +1303,10 @@ export const synthesisApi = {
     ),
   pageEvidence: (payload: { pdf_path: string; page: number; quote?: string }) =>
     call<PageEvidence>("/api/synthesis/page-evidence", payload),
+  draft: (
+    session: string,
+    payload?: { focus?: string; style?: "comparison" | "related_work"; language?: "zh" | "en" },
+  ) => call<SynthesisDraft>(`/api/synthesis/${encodeURIComponent(session)}/draft`, payload ?? {}),
 }
 
 // ------------------------------------------------------------------ citations

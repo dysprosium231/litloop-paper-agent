@@ -198,11 +198,12 @@ def queued_dois() -> set[str]:
 
 
 def start(papers: list[dict[str, Any]], title: str, session: str | None = None,
-          zotero_target: str | None = None) -> dict[str, Any]:
+          zotero_target: str | None = None, *, force: bool = False) -> dict[str, Any]:
     """Create a job for papers ({doi, title, year, journal}) and start it in the background.
 
     zotero_target: the collection a later push goes to by default (the attachment
     check sets it to the collection being repaired).
+    force: when True, skip the local_files() short-circuit so a flagged PDF is re-downloaded.
     """
     items, seen = [], set()
     for p in papers:
@@ -214,12 +215,13 @@ def start(papers: list[dict[str, Any]], title: str, session: str | None = None,
                       "journal": p.get("journal"), "status": "waiting", "source": None, "file": None, "error": None})
     if not items:
         raise ValueError("无法下载：没有带 DOI 的文献")
-    # Already in the save folder: done at once, the engine is not asked again.
-    existing = local_files([it["doi"] for it in items])
-    for it in items:
-        f = existing.get(it["doi"])
-        if f:
-            it.update(status="done", source=LOCAL, file=f)
+    # Already in the save folder: done at once, the engine is not asked again (unless forced).
+    if not force:
+        existing = local_files([it["doi"] for it in items])
+        for it in items:
+            f = existing.get(it["doi"])
+            if f:
+                it.update(status="done", source=LOCAL, file=f)
     if not _RUN_LOCK.acquire(blocking=False):
         raise Busy("another download is still running")
     try:
@@ -400,9 +402,22 @@ def _run(job: str, only: list[str] | None = None, rounds: str = "all") -> None:
         if doi:
             ok = bool(r.get("success"))
             from . import error_text
-            _mark(job, doi, status="done" if ok else "failed", retrying=False, stage=None,
-                  source=r.get("source"), file=r.get("file") or None, error=error_text.pick_failure(r),
-                  note=r.get("note"), attempts=error_text.steps_for_app(r.get("attempts")))
+            fields: dict[str, Any] = {
+                "status": "done" if ok else "failed",
+                "retrying": False,
+                "stage": None,
+                "source": r.get("source"),
+                "file": r.get("file") or None,
+                "error": error_text.pick_failure(r),
+                "note": r.get("note"),
+                "attempts": error_text.steps_for_app(r.get("attempts")),
+            }
+            if "pdf_verified" in r or "pdf_verify_warning" in r:
+                fields["pdf_verified"] = r.get("pdf_verified")
+                fields["pdf_verify_warning"] = r.get("pdf_verify_warning") or None
+            elif ok:
+                fields["pdf_verify_warning"] = None
+            _mark(job, doi, **fields)
 
     from ..download import progress as progress_reporter
     from ..sources import _SKIPPED
@@ -444,11 +459,25 @@ def _run(job: str, only: list[str] | None = None, rounds: str = "all") -> None:
                             # The file is a preprint of the paper, not the published
                             # PDF: say so next to a green "done" (2026-11-03).
                             note = note or f"{r['preprint']} 预印本，不是正式发表版"
-                        it.update(status="done" if r.get("success") else "failed", retrying=False, stage=None, source=r.get("source"),
-                                  file=r.get("file") or None,
-                                  error=error_text.pick_failure(r) or (None if r.get("success") else it.get("error")),
-                                  note=note,
-                                  attempts=error_text.steps_for_app(r.get("attempts")) or it.get("attempts"))
+                        update_fields: dict[str, Any] = {
+                            "status": "done" if r.get("success") else "failed",
+                            "retrying": False,
+                            "stage": None,
+                            "source": r.get("source"),
+                            "file": r.get("file") or None,
+                            "error": error_text.pick_failure(r) or (None if r.get("success") else it.get("error")),
+                            "note": note,
+                            "attempts": error_text.steps_for_app(r.get("attempts")) or it.get("attempts"),
+                        }
+                        if "pdf_verified" in r:
+                            update_fields["pdf_verified"] = r.get("pdf_verified")
+                        elif r.get("success") and "pdf_verified" in it:
+                            update_fields["pdf_verified"] = it.get("pdf_verified")
+                        if "pdf_verify_warning" in r:
+                            update_fields["pdf_verify_warning"] = r.get("pdf_verify_warning") or None
+                        elif r.get("success") and "pdf_verify_warning" in it:
+                            update_fields["pdf_verify_warning"] = it.get("pdf_verify_warning")
+                        it.update(**update_fields)
                     elif it["status"] == "waiting" and state == "done":
                         if rounds == "single" and _CURRENT["cancelled"]:
                             it.update(status="queued", retrying=False, stage=None)  # back in its queue

@@ -1208,7 +1208,14 @@ def _branch_label(rec: dict[str, Any]) -> str:
     return ""
 
 
-def _pick_batch(order: list[str], pool: dict[str, dict[str, Any]], batch_size: int) -> list[str]:
+def _pick_batch(
+    order: list[str],
+    pool: dict[str, dict[str, Any]],
+    batch_size: int,
+    *,
+    prior_covered: Counter | None = None,
+    initial_batch: bool = False,
+) -> list[str]:
     """Select ``batch_size`` candidates: exploit top-ranked hits while reserving exploration slots
     for underrepresented query/exact sub-branches so one branch cannot starve the rest.
 
@@ -1227,12 +1234,15 @@ def _pick_batch(order: list[str], pool: dict[str, dict[str, Any]], batch_size: i
     if len(branch_buckets) < 2:
         return order[:batch_size]
 
-    explore = min(max(2, batch_size // 5), len(branch_buckets) - 1, batch_size // 3)
+    if initial_batch and len(branch_buckets) >= 5:
+        explore = min(len(branch_buckets), batch_size // 2)
+    else:
+        explore = min(max(2, batch_size // 5), len(branch_buckets) - 1, batch_size // 3)
     exploit = batch_size - explore
     picked = list(order[:exploit])
     picked_set = set(picked)
 
-    covered: Counter = Counter()
+    covered: Counter = Counter(prior_covered) if prior_covered else Counter()
     for k in picked:
         lbl = _branch_label(pool.get(k) or {})
         if lbl:
@@ -1462,7 +1472,19 @@ def _next_batch(state: dict[str, Any], rated: dict[str, str] | None = None, forc
     pending = [k for k in order if k in served_before]
     if go_on:
         need_fresh = max(0, state["batch_size"] - len(pending))
-        picked = (pending + _pick_batch(fresh, state["pool"], need_fresh))[: state["batch_size"]]
+        prior_covered = Counter(
+            _branch_label(state["pool"].get(k) or {})
+            for b in (state.get("served") or [])
+            for k in b
+            if _branch_label(state["pool"].get(k) or {})
+        )
+        picked = (pending + _pick_batch(
+            fresh,
+            state["pool"],
+            need_fresh,
+            prior_covered=prior_covered,
+            initial_batch=not bool(state.get("served")),
+        ))[: state["batch_size"]]
     else:
         picked = []
     items = [dict(state["pool"][k]) for k in picked]

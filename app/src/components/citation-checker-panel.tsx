@@ -90,9 +90,11 @@ function verdictBadge(verdict: string) {
 export function CitationCheckerPanel({
   sessionId,
   availablePdfCount,
+  incomingDraft,
 }: {
   sessionId: string
   availablePdfCount: number
+  incomingDraft?: { text: string; nonce: number } | null
 }) {
   const [text, setText] = React.useState("")
   const [docxFile, setDocxFile] = React.useState<{ name: string; base64: string } | null>(null)
@@ -107,6 +109,15 @@ export function CitationCheckerPanel({
   const [error, setError] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<string | null>(null)
   const [report, setReport] = React.useState<CitationCheckReport | null>(null)
+
+  React.useEffect(() => {
+    if (!incomingDraft?.text) return
+    setDocxFile(null)
+    setText(incomingDraft.text)
+    setReport(null)
+    setError(null)
+    setNotice("已载入对比小结草稿，选择下方「开始核查」校验引文与论断支撑度。")
+  }, [incomingDraft?.nonce, incomingDraft?.text])
 
   const handleFile = (file: File) => {
     const lower = file.name.toLowerCase()

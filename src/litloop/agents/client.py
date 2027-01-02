@@ -291,6 +291,12 @@ _ANTHROPIC_THINKING_BUDGET: dict[str, int] = {"low": 1024, "medium": 4096, "high
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _THINK_CLOSED_RE = re.compile(r"<think\b[^>]*>.*?</think>", re.IGNORECASE | re.DOTALL)
 _THINK_UNCLOSED_RE = re.compile(r"<think\b[^>]*>.*\Z", re.IGNORECASE | re.DOTALL)
+_PAPER_DATA_CLOSE_RE = re.compile(r"</\s*paper_data\s*>", re.IGNORECASE)
+
+
+def escape_paper_data(text: str) -> str:
+    """Neutralize literal closing ``</paper_data>`` tags inside untrusted paper content."""
+    return _PAPER_DATA_CLOSE_RE.sub(r"<\\/paper_data>", str(text or ""))
 
 
 def strip_thinking(text: str) -> str:

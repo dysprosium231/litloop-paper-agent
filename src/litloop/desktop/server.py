@@ -112,6 +112,7 @@ class NewDownload(BaseModel):
     title: str
     session: str | None = None
     zotero_target: str | None = None
+    force: bool = False
 
 
 class PastedList(BaseModel):
@@ -1361,7 +1362,7 @@ def create_app(token: str) -> FastAPI:
         from . import download_jobs
         try:
             return download_jobs.start([p.model_dump() for p in body.papers], body.title, body.session,
-                                       body.zotero_target)
+                                       body.zotero_target, force=bool(body.force))
         except download_jobs.Busy as exc:
             raise HTTPException(409, "已有下载任务在进行，完成后再开始新的下载") from exc
         except ValueError as exc:
@@ -1664,6 +1665,23 @@ def create_app(token: str) -> FastAPI:
         from . import synthesis_jobs
         _validate_session_id(session_id)
         return synthesis_jobs.cancel_synthesis(session_id)
+
+    @app.post("/api/synthesis/{session_id}/draft")
+    def synthesis_draft(session_id: str, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        from . import synthesis_jobs
+        _record_path(session_id)
+        payload = body if isinstance(body, dict) else {}
+        try:
+            return synthesis_jobs.generate_synthesis_draft(
+                session_id,
+                focus=str(payload.get("focus") or ""),
+                style=str(payload.get("style") or "comparison"),
+                language=str(payload.get("language") or "zh"),
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @app.get("/api/synthesis/{session_id}/export")
     def synthesis_export(session_id: str, format: str = "markdown") -> dict[str, Any]:

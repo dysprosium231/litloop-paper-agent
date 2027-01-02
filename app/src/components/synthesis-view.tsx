@@ -31,6 +31,7 @@ import {
   type SessionListEntry,
   type SynthesisCellProvenance,
   type SynthesisColumn,
+  type SynthesisDraft,
   type SynthesisOverview,
   type SynthesisRow,
 } from "@/lib/api"
@@ -111,9 +112,20 @@ export function SynthesisPage({
   const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc")
   const [copiedMd, setCopiedMd] = React.useState(false)
   const copyMdTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [draftOpen, setDraftOpen] = React.useState(false)
+  const [draftFocus, setDraftFocus] = React.useState("")
+  const [draftStyle, setDraftStyle] = React.useState<"comparison" | "related_work">("comparison")
+  const [draftLang, setDraftLang] = React.useState<"zh" | "en">("zh")
+  const [draftBusy, setDraftBusy] = React.useState(false)
+  const [draftError, setDraftError] = React.useState<string | null>(null)
+  const [draftData, setDraftData] = React.useState<SynthesisDraft | null>(null)
+  const [copiedDraft, setCopiedDraft] = React.useState(false)
+  const [incomingDraft, setIncomingDraft] = React.useState<{ text: string; nonce: number } | null>(null)
+  const copyDraftTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
   React.useEffect(() => () => {
     if (copyMdTimer.current) clearTimeout(copyMdTimer.current)
+    if (copyDraftTimer.current) clearTimeout(copyDraftTimer.current)
   }, [])
 
   React.useEffect(() => {
@@ -135,6 +147,8 @@ export function SynthesisPage({
         const avail = data.papers.filter((p) => p.pdf_exists)
         const preferred = avail.filter((p) => p.decision === "selected" || p.relevance === "高" || p.relevance === "中")
         setSelectedDois((preferred.length > 0 ? preferred : avail).map((p) => p.doi).filter(Boolean))
+        setDraftData(data.saved?.draft ?? null)
+        setDraftError(null)
       }
     } catch (e) {
       setError(errorMessage(e))
@@ -305,6 +319,54 @@ export function SynthesisPage({
     return () => window.removeEventListener("keydown", onKey)
   }, [activeCell, evidence, evidenceLoading, loadEvidencePage])
 
+  const handleGenerateDraft = async () => {
+    if (!sessionId || draftBusy) return
+    setDraftBusy(true)
+    setDraftError(null)
+    try {
+      const res = await synthesisApi.draft(sessionId, {
+        focus: draftFocus.trim() || undefined,
+        style: draftStyle,
+        language: draftLang,
+      })
+      setDraftData(res)
+      setDraftOpen(true)
+    } catch (e) {
+      setDraftError(errorMessage(e))
+    } finally {
+      setDraftBusy(false)
+    }
+  }
+
+  const handleCopyDraft = async () => {
+    if (!draftData?.draft) return
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(draftData.draft)
+      } else {
+        const ta = document.createElement("textarea")
+        ta.value = draftData.draft
+        ta.style.position = "fixed"
+        ta.style.opacity = "0"
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand("copy")
+        document.body.removeChild(ta)
+      }
+      setCopiedDraft(true)
+      if (copyDraftTimer.current) clearTimeout(copyDraftTimer.current)
+      copyDraftTimer.current = setTimeout(() => setCopiedDraft(false), 1800)
+    } catch (e) {
+      setDraftError(errorMessage(e))
+    }
+  }
+
+  const handleSendDraftToCitations = () => {
+    if (!draftData?.draft) return
+    setIncomingDraft({ text: draftData.draft, nonce: Date.now() })
+    setTab("citations")
+  }
+
   const saved = overview?.saved
   const availablePapers = overview?.papers.filter((p) => p.pdf_exists) ?? []
   const columns = saved?.columns ?? schema.map((c) => c.key)
@@ -415,7 +477,11 @@ export function SynthesisPage({
 
       <PageBody wide className="max-w-7xl space-y-4">
         {tab === "citations" ? (
-          <CitationCheckerPanel sessionId={sessionId} availablePdfCount={availablePapers.length} />
+          <CitationCheckerPanel
+            sessionId={sessionId}
+            availablePdfCount={availablePapers.length}
+            incomingDraft={incomingDraft}
+          />
         ) : (
           <>
         {error && (
@@ -638,8 +704,107 @@ export function SynthesisPage({
                   <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => void handleExport("json")}>
                     <DownloadIcon className="mr-1 size-3" />JSON
                   </Button>
+                  {saved.stats.succeeded > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={draftOpen ? "default" : "outline"}
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => setDraftOpen((v) => !v)}
+                    >
+                      <SparklesIcon className="mr-1 size-3" />
+                      {draftData ? "对比小结" : "生成对比小结"}
+                    </Button>
+                  )}
                 </div>
               </div>
+              {draftOpen && saved.stats.succeeded > 0 && (
+                <div className="space-y-3 border-b bg-muted/20 px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select value={draftStyle} onValueChange={(v) => setDraftStyle(v as "comparison" | "related_work")}>
+                      <SelectTrigger className="h-7 w-36 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="comparison">对比小结</SelectItem>
+                        <SelectItem value="related_work">Related Work 段落</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Select value={draftLang} onValueChange={(v) => setDraftLang(v as "zh" | "en")}>
+                      <SelectTrigger className="h-7 w-24 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="zh">中文</SelectItem>
+                        <SelectItem value="en">English</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      value={draftFocus}
+                      onChange={(e) => setDraftFocus(e.target.value)}
+                      placeholder="聚焦方向（可选），如：工艺参数差异与研究空白"
+                      className="h-7 min-w-52 flex-1 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 px-3 text-xs"
+                      disabled={draftBusy}
+                      onClick={() => void handleGenerateDraft()}
+                    >
+                      {draftBusy
+                        ? <><LoaderIcon className="mr-1 size-3 animate-spin" />正在生成…</>
+                        : draftData ? "重新生成" : "生成草稿"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="收起对比小结"
+                      onClick={() => setDraftOpen(false)}
+                      className="size-7 text-muted-foreground hover:text-foreground"
+                    >
+                      <XIcon className="size-3.5" />
+                    </Button>
+                  </div>
+                  {draftError && (
+                    <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive">
+                      {draftError}
+                    </div>
+                  )}
+                  {draftData && (
+                    <div className="space-y-2 rounded-md border bg-background p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <span>
+                          基于 {draftData.papers_used} 篇文献 · {draftData.references_count} 条参考文献
+                          {draftData.usage?.cost_text ? ` · ${draftData.usage.cost_text}` : ""}
+                          {draftData.updated ? ` · ${draftData.updated}` : ""}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => void handleCopyDraft()}>
+                            {copiedDraft ? <><CheckIcon className="mr-1 size-3 text-emerald-600 dark:text-emerald-400" />已复制</> : <><CopyIcon className="mr-1 size-3" />复制 Markdown</>}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-xs"
+                            onClick={() => triggerDownload(`${sessionId}-draft.md`, draftData.draft, "text/markdown;charset=utf-8")}
+                          >
+                            <DownloadIcon className="mr-1 size-3" />导出 .md
+                          </Button>
+                          <Button type="button" size="sm" className="h-6 px-2.5 text-xs" onClick={handleSendDraftToCitations}>
+                            送入引用核查
+                          </Button>
+                        </div>
+                      </div>
+                      <pre className="max-h-72 overflow-y-auto font-sans text-xs leading-relaxed whitespace-pre-wrap text-foreground/90">
+                        {draftData.draft}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">

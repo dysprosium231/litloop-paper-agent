@@ -59,6 +59,36 @@ def test_e3_pick_batch_surfaces_underrepresented_branches_and_preserves_single_b
     assert deep._pick_batch(single_order, single_pool, 20) == single_order[:20]
 
 
+def test_e3_pick_batch_initial_multi_branch_and_prior_covered():
+    from collections import Counter
+
+    pool: dict[str, dict] = {}
+    order: list[str] = []
+    # Dominant branch A occupies top 20 ranks; 6 secondary branches sit below.
+    for i in range(20):
+        k = f"10.1/a{i}"
+        pool[k] = {"rank": 100.0 - i, "via": ["query: branch A"]}
+        order.append(k)
+    for b_idx in range(6):
+        k = f"10.1/b{b_idx}"
+        pool[k] = {"rank": 50.0 - b_idx, "via": [f"query: branch {b_idx}"]}
+        order.append(k)
+
+    # initial_batch=True gives up to batch_size // 2 exploration slots so all 6 secondary branches appear.
+    picked_init = deep._pick_batch(order, pool, batch_size=20, initial_batch=True)
+    hit_init = {deep._branch_label(pool[k]) for k in picked_init}
+    assert len([b for b in hit_init if b.startswith("query: branch ") and b != "query: branch A"]) == 6
+
+    # prior_covered ensures branches with 0 prior hits are preferred in subsequent rounds (batch_size=10 -> 2 explore slots pick branch 2 & 3 by rank, not A/0/1).
+    prior = Counter({"query: branch A": 15, "query: branch 0": 3, "query: branch 1": 2})
+    picked_next = deep._pick_batch(order, pool, batch_size=10, prior_covered=prior)
+    hit_next = {deep._branch_label(pool[k]) for k in picked_next}
+    assert "query: branch 2" in hit_next
+    assert "query: branch 3" in hit_next
+    assert "query: branch 0" not in hit_next
+    assert "query: branch 1" not in hit_next
+
+
 def test_e5_abstract_cache_hits_avoids_network_and_respects_ttl(tmp_path: Path, monkeypatch):
     cfg = {"cache_dir": str(tmp_path / "cache"), "search_fill_abstracts": True, "abstract_cache_ttl_hours": 24}
 

@@ -213,6 +213,9 @@ app 和 Agent 共用，由 `terms/glossary.py` 经 `store` 读写（2026-10-25 �
 
 - `schema_def`：本次抽取使用的字段定义（`[{key, label, unit, description}]`，默认 6 列模板或用户自定义 JSON Schema）。
 - `columns`、`rows`、`failures`、`stats`：按行保存抽取字段 `cells`、每个数据列的逐字摘录与溯源核验 `provenance[col] = {value, quote, coord, pages, verified}`（命中补充材料时可附带 `si_source`），每行可含 `si_files`（关联补充材料文件名列表）与 `captions_count`（抽取到的图注 / 表注数量），以及失败隔离记录。
+- `draft`（可选）：由对比表生成的带溯源 Markdown 对比小结或 Related Work 草稿，含 `draft`（正文 + 自动追加的确定性 `References` 清单）、`body`、`references`、`papers_used`、`references_count`、`style`（`comparison` / `related_work`）、`language`（`zh` / `en`）、`focus`、`usage`、`updated`。
+
+下载任务明细 `<litloop home>/downloads/<job>.json` 的 `items[*]` 可选字段另含 `pdf_verified`（布尔）与 `pdf_verify_warning`（离线 PDF 核验异常说明，供桌面端标黄并触发强制重下 `force=true`）。
 
 ### MCP 异步批量下载 `<litloop home>/mcp_batches/<batch_id>.json`
 
