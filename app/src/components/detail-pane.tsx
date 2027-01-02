@@ -1,5 +1,5 @@
 import * as React from "react"
-import { LanguagesIcon, LoaderIcon, RotateCcwIcon } from "lucide-react"
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, ExternalLinkIcon, KeyboardIcon, LanguagesIcon, LoaderIcon, RotateCcwIcon } from "lucide-react"
 
 import { Card } from "@/components/page"
 import { RelevanceBadge } from "@/components/relevance-badge"
@@ -19,24 +19,41 @@ export type Paper = (BatchPaper | Item) & { item: Item | null }
 export function DetailPane({
   paper,
   emptyHint,
+  emptyAction,
+  position,
+  onPrev,
+  onNext,
   onRate,
   onSelect,
   onExclude,
   translation,
   onTranslate,
+  onOpenShortcuts,
 }: {
   paper: Paper | null
   emptyHint?: string
+  emptyAction?: {
+    label: string
+    onClick: () => void
+    secondaryLabel?: string
+    onSecondaryClick?: () => void
+  }
+  position?: { index: number; total: number }
+  onPrev?: () => void
+  onNext?: () => void
   onRate: (rel: Relevance) => void
   onSelect: () => void
   onExclude: (reason?: string) => void
   translation: TranslationInfo | null
   onTranslate: () => Promise<void>
+  onOpenShortcuts?: () => void
 }) {
   // Kept across papers: whoever prefers the original keeps seeing it.
   const [original, setOriginal] = React.useState(false)
+  const [copiedDoi, setCopiedDoi] = React.useState(false)
   const [translating, setTranslating] = React.useState<{ key: string; error?: string } | null>(null)
   const tried = React.useRef(new Set<string>())  // auto-translate a paper once, even if that failed
+  const copyTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const key = paper ? paper.doi || paper.title : ""
   const item = paper?.item ?? null
   const canTranslate = Boolean(paper?.abstract && item && !item.abstract_zh && translation?.provider !== "agent")
@@ -45,34 +62,124 @@ export function DetailPane({
     onTranslate().then(() => setTranslating(null)).catch((e) => setTranslating({ key, error: errorMessage(e) }))
   }, [key, onTranslate])
   React.useEffect(() => {
+    setCopiedDoi(false)
+    if (copyTimer.current) {
+      clearTimeout(copyTimer.current)
+      copyTimer.current = null
+    }
+  }, [key])
+  React.useEffect(() => () => {
+    if (copyTimer.current) clearTimeout(copyTimer.current)
+  }, [])
+  React.useEffect(() => {
     if (!canTranslate || !translation?.ready || !item || tried.current.has(key)) return
     if (!translation.auto.includes(rating(item))) return
     tried.current.add(key)
     run()
   }, [canTranslate, translation, item, key, run])
+
+  const copyDoi = React.useCallback((doi: string) => {
+    const done = () => {
+      setCopiedDoi(true)
+      if (copyTimer.current) clearTimeout(copyTimer.current)
+      copyTimer.current = setTimeout(() => setCopiedDoi(false), 1800)
+    }
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(doi).then(done).catch(() => {})
+      return
+    }
+    try {
+      const ta = document.createElement("textarea")
+      ta.value = doi
+      ta.style.position = "fixed"
+      ta.style.opacity = "0"
+      document.body.appendChild(ta)
+      ta.select()
+      if (document.execCommand("copy")) done()
+      document.body.removeChild(ta)
+    } catch {
+      /* ignore clipboard error */
+    }
+  }, [])
+
   if (!paper) {
-    return <div className="flex flex-1 items-center justify-center bg-canvas text-sm text-muted-foreground">{emptyHint ?? "选择文献以查看详情"}</div>
+    return (
+      <div className="flex flex-1 items-center justify-center bg-canvas px-6">
+        {emptyAction ? (
+          <Card className="flex max-w-md flex-col items-center gap-3 px-8 py-7 text-center">
+            <p className="text-sm text-muted-foreground">{emptyHint ?? "选择文献以查看详情"}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" onClick={emptyAction.onClick}>{emptyAction.label}</Button>
+              {emptyAction.secondaryLabel && emptyAction.onSecondaryClick && (
+                <Button size="sm" variant="outline" onClick={emptyAction.onSecondaryClick}>{emptyAction.secondaryLabel}</Button>
+              )}
+            </div>
+          </Card>
+        ) : (
+          <div className="text-sm text-muted-foreground">{emptyHint ?? "选择文献以查看详情"}</div>
+        )}
+      </div>
+    )
   }
   const rel = item ? rating(item) : null
   const busy = translating?.key === key && !translating.error
   const failed = translating?.key === key ? translating.error : undefined
   const zh = item?.abstract_zh
   const abstract = zh && !original ? zh : paper.abstract
+  const hasPrev = Boolean(onPrev && position && position.index > 1)
+  const hasNext = Boolean(onNext && position && position.index < position.total)
   return (
     <div className="scrollable min-h-0 flex-1 overflow-y-auto bg-canvas">
       <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4 px-8 py-6">
         <Card className="space-y-4 p-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <RelevanceBadge rel={rel} />
-            {paper.journal_rank && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{paper.journal_rank}</span>}
-            {paper.cited_by_count != null && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">被引 {paper.cited_by_count}</span>}
-            {paper.retracted && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">已撤稿</span>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <RelevanceBadge rel={rel} />
+              {paper.journal_rank && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{paper.journal_rank}</span>}
+              {paper.cited_by_count != null && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">被引 {paper.cited_by_count}</span>}
+              {paper.retracted && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">已撤稿</span>}
+            </div>
+            {position && position.total > 0 && (
+              <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                <span className="mr-1 tabular-nums">第 {position.index} / {position.total} 篇</span>
+                <Button size="icon" variant="ghost" className="size-7" disabled={!hasPrev} onClick={onPrev} aria-label="上一篇" title="上一篇（↑ / K）">
+                  <ChevronUpIcon className="size-4" />
+                </Button>
+                <Button size="icon" variant="ghost" className="size-7" disabled={!hasNext} onClick={onNext} aria-label="下一篇" title="下一篇（↓ / J）">
+                  <ChevronDownIcon className="size-4" />
+                </Button>
+              </div>
+            )}
           </div>
           <h1 className="text-xl leading-snug font-semibold">{paper.title}</h1>
-          <p className="text-sm text-muted-foreground">
-            {[paper.authors?.join(", "), paper.year, paper.journal].filter(Boolean).join(" · ")}
-            {paper.doi && <> · <span className="font-mono text-xs">{paper.doi}</span></>}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
+            <span>{[paper.authors?.join(", "), paper.year, paper.journal].filter(Boolean).join(" · ")}</span>
+            {paper.doi && (
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <span>·</span>
+                <span className="font-mono text-xs">{paper.doi}</span>
+                <button
+                  type="button"
+                  onClick={() => copyDoi(paper.doi!)}
+                  aria-label="复制 DOI"
+                  title={copiedDoi ? "已复制" : "复制 DOI"}
+                  className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  {copiedDoi ? <><CheckIcon className="size-3 text-emerald-600 dark:text-emerald-400" /><span className="text-emerald-600 dark:text-emerald-400">已复制</span></> : <CopyIcon className="size-3" />}
+                </button>
+                <a
+                  href={`https://doi.org/${encodeURIComponent(paper.doi)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="打开原文链接"
+                  title="打开原文链接"
+                  className="inline-flex items-center rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <ExternalLinkIcon className="size-3" />
+                </a>
+              </span>
+            )}
+          </div>
           <section className="space-y-2 border-t pt-4">
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-sm font-semibold">摘要</h2>
@@ -151,7 +258,21 @@ export function DetailPane({
                 </Button>
               </div>
             </div>
-          <p className="text-xs text-muted-foreground">快捷键：↑↓ 切换 · 1–4 评分 · 空格 加入下载 · Ctrl+Z 撤销</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>快捷键：↑↓ / JK 切换 · 1–4 评分 · 空格 加入下载 · X 排除 · / 搜索 · Ctrl+L AI 助手 · Ctrl+Z 撤销</span>
+            {onOpenShortcuts && (
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label="查看快捷键说明"
+                title="查看快捷键说明（?）"
+              >
+                <KeyboardIcon className="size-3.5" />
+                <span>说明（?）</span>
+              </button>
+            )}
+          </div>
         </Card>
       </div>
     </div>

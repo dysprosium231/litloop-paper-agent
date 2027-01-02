@@ -1,5 +1,25 @@
 # 决定与实验记录
 
+## 2027-01-02：官网文案精简与 `/tools` 聚合页及导航下拉接入
+
+- **背景**：Cloudflare 实查显示 `litloop-fracture` Worker 已挂载在 `litloop.net/tools/fracture`（`www.` 同理），提供纯浏览器本地计算的「断裂韧性计算器」，但主站 `website/` 缺少 `工具` 导航入口与 `/tools` 聚合页（访问 `/tools` 返回 404）；同时首页存在“5-tab 说明 + 核心卡点 + 6 步闭环 + 重复声明”的多重冗余文案。
+- **改动**：
+  1. **共享工具目录与导航接入**：[website/src/lib/i18n.ts](../website/src/lib/i18n.ts) 新增 `TOOLS_CATALOG` 单一事实源与双语导航标签；[website/src/layouts/BaseLayout.astro](../website/src/layouts/BaseLayout.astro) 在桌面端导航新增与 `/tools/fracture` 对齐的 `工具` 下拉菜单（外置 Worker 链接统一加 `data-astro-reload` 与 `data-astro-prefetch="false"`），并在移动端导航与页脚补充 `/tools` 入口。
+  2. **新增 `/tools` 与 `/en/tools` 聚合页**：新增 [website/src/components/ToolsView.astro](../website/src/components/ToolsView.astro)、[website/src/pages/tools.astro](../website/src/pages/tools.astro) 与 [website/src/pages/en/tools.astro](../website/src/pages/en/tools.astro)，无需修改任何 Cloudflare 路由或 DNS 配置。
+  3. **官网文案大幅精简**：[website/src/components/HomeView.astro](../website/src/components/HomeView.astro) 合并原「核心卡点」与「6 步闭环」为紧凑 4 步网格，新增单条「在线工具」横条，压缩 5-tab 说明与 4 列本地原则并移除与页脚重复的许可段落；[website/src/components/DownloadView.astro](../website/src/components/DownloadView.astro) 与 [website/src/components/SchoolsView.astro](../website/src/components/SchoolsView.astro) 同步精简副标题、提示与校验说明。
+
+## 2027-01-02：桌面端高频筛选与全局导航用户体验优化（侧栏角标、跨页 `Ctrl+L`、详情页微交互与键盘流）
+
+- **背景**：实测搁置期间，围绕桌面端核心「筛选 → 下载 → Zotero」日常高频动线做一轮纯前端离线 UX 巡检与优化（零后端契约改动）。
+- **改动**：
+  1. **侧边栏实时角标与全局 AI 助手入口**：[app/src/components/app-sidebar.tsx](../app/src/components/app-sidebar.tsx) 在「下载」「Zotero」导航项上展示待处理数量角标及下载进行中呼吸圆点（兼容展开/收起两种侧栏形态），并在底部「设置」上方新增「AI 助手」按钮。
+  2. **全局跨页 `Ctrl+L` 悬浮对话抽屉与可关闭错误条**：[app/src/App.tsx](../app/src/App.tsx) 将 `Ctrl+L` 与 `<AgentDrawer>` 提升至全局 `<SidebarInset>` 层级，在任意页面（下载 / Zotero / 分析归纳 / 设置）均可随时呼出；顶栏错误条新增关闭按钮；加入下载后的顶部通知条新增「前往下载」快捷跳转，并即时刷新侧栏角标。
+  3. **筛选效率与细节微交互**：[app/src/components/detail-pane.tsx](../app/src/components/detail-pane.tsx) 新增 DOI 一键复制（含 1.8s 绿勾反馈）与原文外链按钮、顶部「第 N / M 篇」位置指示与上一篇/下一篇按钮、可操作空状态引导卡片（重置筛选 / 新建检索 / 打开 AI 助手）；[app/src/components/paper-list.tsx](../app/src/components/paper-list.tsx) 新增搜索框内嵌一键清空按钮及键盘切篇自动平滑滚入视口；[app/src/App.tsx](../app/src/App.tsx) 补充 `J`/`K` 上下切篇与 `X` 快速排除快捷键并同步更新底部快捷键提示。
+  4. **短语与语言风格全仓审查精修**：对照 [docs/UI_COPY.md](UI_COPY.md) 扫描并统一桌面端 9 个 `.tsx` 文件及 [settings.py](../src/litloop/desktop/settings.py)、[server.py](../src/litloop/desktop/server.py) 的文案（「点击」→「选择」、「该」→「此」、「…中 / ...」→「正在… / …」、「论文 / 文章」→「文献」、「学校登录 / 学校通道」→「学校认证」、「登录 Cookie」→「学校登录状态」，去除语气词「吧」）。
+  5. **GitHub README 精简化并切换中文为主版**：重写 [README.md](../README.md) 为简洁简体中文主版（约 126 行），新增对称英文版 [README.en.md](../README.en.md)，移除冗余的 `README.zh-CN.md`，并同步更新 [AGENTS.md](../AGENTS.md)、[docs/README.md](README.md) 与 [CHARTER.md](../CHARTER.md) 中的链接引用。
+  6. **第二批桌面端交互体验优化（6 项全离线）**：新增 [app/src/lib/theme.ts](../app/src/lib/theme.ts)（跟随系统 / 浅色 / 深色三态主题切换并接入 [app/src/main.tsx](../app/src/main.tsx) 与 [app-sidebar.tsx](../app/src/components/app-sidebar.tsx)）；[citation-checker-panel.tsx](../app/src/components/citation-checker-panel.tsx) 支持拖入 `.docx`/`.md`/`.tex`/`.bib`、18 MB 体积预检与「全部 / 仅看异常项」过滤；[synthesis-view.tsx](../app/src/components/synthesis-view.tsx) 新增表内搜索、按列数值/中文排序、一键复制 Markdown 与溯源面板 `Esc`/`←`/`→` 键盘操作；[App.tsx](../app/src/App.tsx)、[paper-list.tsx](../app/src/components/paper-list.tsx)、[detail-pane.tsx](../app/src/components/detail-pane.tsx) 补充 `/` 聚焦搜索、按会话记忆上次阅读位置、`Alt+1–5` 切主页面与 `?` 快捷键速查浮层；[downloads-view.tsx](../app/src/components/downloads-view.tsx) 支持粘贴区拖入 `.txt`/`.csv`/`.bib`/`.ris` 清单与任务详情「复制失败 DOI」；[glossary-view.tsx](../app/src/components/glossary-view.tsx) 新增待确认术语「全部确认 / 全部忽略」。
+- **验证**：`app/` 下 `npm run build`、`npm run lint:copy`、`scripts/check_release_consistency.py` 及 `git diff --check` 全部通过。
+
 ## 2026-12-30：深度检索离线消融实验与 4 项胜出改进落地（标题 2-gram、多分支探索槽位、连续 2 批拐点停止、DOI 摘要缓存）
 
 - **背景**：围绕深度检索排序偏科、早期单批波动早停与跨会话重复补摘要问题，按「先建基线 → 逐项独立消融 → 只保留有净增益且无显著回退项」流程，在 4 组跨学科 SYNERGY 本地系统综述评测集（`Wassenaar_2017`、`Bos_2018`、`Radjenovic_2013`、`Smid_2020`，`seeds=2, repeats=3, batch=20, max=400`）与离线单测上逐项验证 5 项改进：

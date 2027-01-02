@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react"
+import { ChevronDownIcon, SlidersHorizontalIcon, XIcon } from "lucide-react"
 
 import { RelevanceBadge } from "@/components/relevance-badge"
 import { Button } from "@/components/ui/button"
@@ -79,6 +79,7 @@ export function PaperList({
   onQuickAction,
   onBatchDecision,
   onBatchRate,
+  searchInputRef,
 }: {
   rows: PaperRow[]
   totalCount: number
@@ -100,11 +101,18 @@ export function PaperList({
   onQuickAction: (kind: QuickBatchKind) => void
   onBatchDecision: (decision: Item["decision"], reason?: string) => void
   onBatchRate: (rel: Relevance | null) => void
+  searchInputRef?: React.RefObject<HTMLInputElement | null>
 }) {
   const [filterOpen, setFilterOpen] = React.useState(false)
+  const rowRefs = React.useRef(new Map<string, HTMLDivElement>())
   const filterCount = activeFilterCount(filters)
   const filtering = hasAnyFilter(filters)
   const allVisibleChecked = rows.length > 0 && rows.every((r) => checked.has(r.key))
+
+  React.useEffect(() => {
+    if (!current) return
+    rowRefs.current.get(current)?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [current])
 
   const updateYear = (field: "yearFrom" | "yearTo", raw: string) => {
     const digits = raw.replace(/\D/g, "").slice(0, 4)
@@ -123,12 +131,30 @@ export function PaperList({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <SidebarInput
-            placeholder="搜索标题、期刊或 Agent 理由"
-            value={filters.query}
-            onChange={(e) => onFilters({ ...filters, query: e.target.value })}
-            className="min-w-0 flex-1"
-          />
+          <div className="relative min-w-0 flex-1">
+            <SidebarInput
+              ref={searchInputRef}
+              placeholder="搜索标题、期刊或 Agent 理由（/）"
+              value={filters.query}
+              onChange={(e) => onFilters({ ...filters, query: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.currentTarget.blur()
+                }
+              }}
+              className={cn("w-full", filters.query && "pr-7")}
+            />
+            {filters.query && (
+              <button
+                type="button"
+                aria-label="清空搜索"
+                onClick={() => onFilters({ ...filters, query: "" })}
+                className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            )}
+          </div>
           <Button
             type="button"
             size="sm"
@@ -342,6 +368,10 @@ export function PaperList({
             {rows.map((r) => (
               <div
                 key={r.key}
+                ref={(el) => {
+                  if (el) rowRefs.current.set(r.key, el)
+                  else rowRefs.current.delete(r.key)
+                }}
                 className={cn(
                   "flex w-full items-start gap-2.5 border-b px-3.5 py-3 text-left text-sm leading-snug last:border-b-0 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                   r.key === current && "bg-sidebar-accent text-sidebar-accent-foreground",

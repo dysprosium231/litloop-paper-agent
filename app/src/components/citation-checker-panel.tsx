@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { citationsApi, errorMessage, type CitationCheckReport } from "@/lib/api"
 
+const MAX_DOCX_BYTES = 18 * 1024 * 1024
 const SAMPLE_DRAFT = [
   "AlphaFold demonstrated atomic-level accuracy in protein structure prediction across challenging targets [1].",
   "A hypothetical follow-up claimed room-temperature superconductivity in porous SiOC aerogels [2].",
@@ -95,6 +96,8 @@ export function CitationCheckerPanel({
 }) {
   const [text, setText] = React.useState("")
   const [docxFile, setDocxFile] = React.useState<{ name: string; base64: string } | null>(null)
+  const [dragging, setDragging] = React.useState(false)
+  const [onlyIssues, setOnlyIssues] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
   const [bibText, setBibText] = React.useState("")
   const [showBib, setShowBib] = React.useState(false)
@@ -105,29 +108,64 @@ export function CitationCheckerPanel({
   const [notice, setNotice] = React.useState<string | null>(null)
   const [report, setReport] = React.useState<CitationCheckReport | null>(null)
 
+  const handleFile = (file: File) => {
+    const lower = file.name.toLowerCase()
+    if (lower.endsWith(".docx")) {
+      if (file.size > MAX_DOCX_BYTES) {
+        setError("Word 文件过大（上限 18 MB），请精简内嵌图片后重试。")
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = () => {
+        const result = typeof reader.result === "string" ? reader.result : ""
+        const b64 = result.includes(",") ? result.split(",", 2)[1] : result
+        if (!b64) {
+          setError("读取 Word 文件失败，请重试。")
+          return
+        }
+        setDocxFile({ name: file.name, base64: b64 })
+        setError(null)
+        setNotice(`已载入 Word 手稿：${file.name}`)
+      }
+      reader.onerror = () => {
+        setError("读取 Word 文件失败。")
+      }
+      reader.readAsDataURL(file)
+      return
+    }
+    if (lower.endsWith(".bib")) {
+      file.text().then((content) => {
+        setBibText(content)
+        setShowBib(true)
+        setError(null)
+        setNotice(`已载入 BibTeX 文件：${file.name}`)
+      }).catch(() => setError("读取 BibTeX 文件失败。"))
+      return
+    }
+    if (lower.endsWith(".md") || lower.endsWith(".tex") || lower.endsWith(".txt")) {
+      file.text().then((content) => {
+        setDocxFile(null)
+        setText(content)
+        setError(null)
+        setNotice(`已载入草稿文件：${file.name}`)
+      }).catch(() => setError("读取草稿文件失败。"))
+      return
+    }
+    setError("请选择或拖入 .docx、.md、.tex、.txt 或 .bib 文件。")
+  }
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ""
     if (!file) return
-    if (!file.name.toLowerCase().endsWith(".docx")) {
-      setError("请选择 .docx 格式的 Word 手稿文件。")
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : ""
-      const b64 = result.includes(",") ? result.split(",", 2)[1] : result
-      if (!b64) {
-        setError("读取 Word 文件失败，请重试。")
-        return
-      }
-      setDocxFile({ name: file.name, base64: b64 })
-      setError(null)
-    }
-    reader.onerror = () => {
-      setError("读取 Word 文件失败。")
-    }
-    reader.readAsDataURL(file)
+    handleFile(file)
+  }
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    if (file) handleFile(file)
   }
 
   const handleCheck = async () => {
@@ -178,21 +216,36 @@ export function CitationCheckerPanel({
     }
   }
 
+  const issueRefs = report ? report.references.filter((r) => r.status !== "verified") : []
+  const issueClaims = report
+    ? report.claims.filter((c) => c.verdict !== "supported" || (Boolean(c.quote) && !c.quote_verified))
+    : []
+  const totalIssues = issueRefs.length + issueClaims.length
+  const shownRefs = report ? (onlyIssues ? issueRefs : report.references) : []
+  const shownClaims = report ? (onlyIssues ? issueClaims : report.claims) : []
+
   return (
     <div className="space-y-4">
-      <Card className="space-y-3 p-4">
+      <div
+        onDragOver={(e) => { e.preventDefault(); if (!dragging) setDragging(true) }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+        }}
+        onDrop={handleDrop}
+      >
+      <Card className={dragging ? "space-y-3 border-primary bg-primary/5 p-4 transition-colors" : "space-y-3 p-4 transition-colors"}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-medium text-foreground">两层引用核查（题录真伪 + 原文支撑度）</h2>
             <p className="text-xs text-muted-foreground">
-              支持 Markdown、LaTeX（\cite&#123;...&#125;）与编号引用（[1]）；可绑定当前会话已下载的 {availablePdfCount} 篇 PDF 进行逐字原文核验。
+              支持 Markdown、LaTeX（\cite&#123;...&#125;）与编号引用（[1]），可直接拖入 .docx、.md、.tex 或 .bib 文件；可绑定当前会话已下载的 {availablePdfCount} 篇 PDF 核验原文。
             </p>
           </div>
           <div className="flex items-center gap-2">
             <input
               ref={fileInputRef}
               type="file"
-              accept=".docx"
+              accept=".docx,.md,.tex,.txt,.bib"
               onChange={handleFileChange}
               className="hidden"
             />
@@ -276,6 +329,7 @@ export function CitationCheckerPanel({
           </label>
         </div>
       </Card>
+      </div>
 
       {error && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
@@ -299,6 +353,24 @@ export function CitationCheckerPanel({
               <span className="text-muted-foreground">
                 论断：共 {report.stats.total_claims} 条（支持 {report.stats.supported} · 部分 {report.stats.partial} · 不支持 {report.stats.unsupported} · 证据不足 {report.stats.insufficient_evidence}）
               </span>
+              <div role="group" aria-label="结果筛选" className="inline-flex rounded-md bg-muted p-0.5 text-xs">
+                <button
+                  type="button"
+                  aria-pressed={!onlyIssues}
+                  onClick={() => setOnlyIssues(false)}
+                  className={!onlyIssues ? "rounded bg-background px-2.5 py-0.5 font-medium text-foreground shadow-xs" : "rounded px-2.5 py-0.5 text-muted-foreground hover:text-foreground"}
+                >
+                  全部
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={onlyIssues}
+                  onClick={() => setOnlyIssues(true)}
+                  className={onlyIssues ? "rounded bg-background px-2.5 py-0.5 font-medium text-foreground shadow-xs" : "rounded px-2.5 py-0.5 text-muted-foreground hover:text-foreground"}
+                >
+                  仅看异常项（{totalIssues}）
+                </button>
+              </div>
             </div>
             <div className="flex items-center gap-1.5">
               <Button type="button" size="sm" variant="outline" onClick={() => void handleCopyMarkdown()}>
@@ -328,10 +400,12 @@ export function CitationCheckerPanel({
 
           <Card className="overflow-hidden">
             <div className="border-b border-border px-4 py-2.5 text-xs font-medium text-foreground">
-              第 1 层：参考文献题录真伪核验（{report.references.length}）
+              第 1 层：参考文献题录真伪核验（{shownRefs.length}{onlyIssues ? ` / ${report.references.length}` : ""}）
             </div>
             {report.references.length === 0 ? (
               <div className="p-4 text-xs text-muted-foreground">未在文本中识别到参考文献条目。</div>
+            ) : shownRefs.length === 0 ? (
+              <div className="p-4 text-xs text-emerald-700 dark:text-emerald-300">未发现异常参考文献。</div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
@@ -343,7 +417,7 @@ export function CitationCheckerPanel({
                     </tr>
                   </thead>
                   <tbody>
-                    {report.references.map((r) => (
+                    {shownRefs.map((r) => (
                       <tr key={r.key} className="border-b border-border/60 last:border-b-0">
                         <td className="px-3 py-2 font-mono font-medium text-foreground">{r.key}</td>
                         <td className="px-3 py-2">{refBadge(r.status)}</td>
@@ -360,16 +434,18 @@ export function CitationCheckerPanel({
 
           <Card className="space-y-3 p-4">
             <div className="flex items-center justify-between text-xs font-medium text-foreground">
-              <span>第 2 层：正文论断支撑度审查（{report.claims.length}）</span>
+              <span>第 2 层：正文论断支撑度审查（{shownClaims.length}{onlyIssues ? ` / ${report.claims.length}` : ""}）</span>
               {!report.layer2_enabled && (
                 <span className="text-muted-foreground">（未启用模型审查或未配置内置 Agent 模型，仅作第 1 层核验）</span>
               )}
             </div>
             {report.claims.length === 0 ? (
               <div className="text-xs text-muted-foreground">未识别到带引用的正文句子。</div>
+            ) : shownClaims.length === 0 ? (
+              <div className="text-xs text-emerald-700 dark:text-emerald-300">未发现异常论断。</div>
             ) : (
               <div className="space-y-2.5">
-                {report.claims.map((c, idx) => (
+                {shownClaims.map((c, idx) => (
                   <div key={`${c.id}-${c.ref_key}-${idx}`} className="space-y-1.5 rounded-md border border-border/80 bg-muted/20 p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">

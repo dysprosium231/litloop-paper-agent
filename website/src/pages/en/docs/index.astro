@@ -5,10 +5,10 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
 const docs = (await getCollection("docs", (d) => d.data.lang === "en")).sort((a, b) => a.data.order - b.data.order);
 ---
 
-<BaseLayout title="Documentation — LitLoop" description="LitLoop documentation: getting started, built-in agent models, deep search & systematic review, campus downloads, Zotero 7, MCP, and privacy." lang="en">
+<BaseLayout title="Documentation | LitLoop" description="LitLoop documentation: getting started, built-in agent models, deep search & systematic review, campus downloads, Zotero 7, MCP, and privacy." lang="en">
   <div class="mx-auto max-w-4xl px-4 py-12 sm:px-6">
     <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">Documentation</h1>
-    <p class="mt-2 text-sm text-muted-foreground">Seven core guides covering installation, screening, institutional downloads, Zotero 7, and MCP.</p>
+    <p class="mt-2 text-sm text-muted-foreground">Seven guides covering setup, screening, campus downloads, Zotero 7, and MCP.</p>
     <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
       {docs.map((doc) => (
         <a href={`/en/docs/${doc.data.slugName}`} class="rounded-xl border border-border bg-card p-5 no-underline transition-colors hover:border-primary/60">

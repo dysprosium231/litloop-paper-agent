@@ -59,6 +59,7 @@ import {
   type ScreeningFilters,
   yearBounds,
 } from "@/lib/screening-filters"
+import { getThemeMode, nextThemeMode, setThemeMode, type ThemeMode } from "@/lib/theme"
 
 const short = (q: string) => (q.length > 28 ? q.slice(0, 28) + "…" : q)
 
@@ -99,6 +100,44 @@ function useStoredWidths(): [Record<Resizable, number>, (s: Resizable, w: number
 
 const RAIL_KEY = "litloop.railOpen"
 const DRAWER_KEY = "litloop.agentDrawerOpen"
+const LAST_PAPER_KEY = "litloop.lastPaperBySession"
+const SECTION_KEYS: Section[] = ["screen", "download", "zotero", "synthesis", "settings"]
+
+function readLastPaperMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(LAST_PAPER_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveLastPaper(sessionId: string, paperK: string): void {
+  if (!sessionId || !paperK) return
+  try {
+    const map = readLastPaperMap()
+    delete map[sessionId]
+    map[sessionId] = paperK
+    const keys = Object.keys(map)
+    while (keys.length > 30) {
+      const oldest = keys.shift()
+      if (oldest) delete map[oldest]
+    }
+    localStorage.setItem(LAST_PAPER_KEY, JSON.stringify(map))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function ShortcutRow({ keys, desc }: { keys: string; desc: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-1 text-xs">
+      <span className="text-muted-foreground">{desc}</span>
+      <kbd className="shrink-0 rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">{keys}</kbd>
+    </div>
+  )
+}
 
 function useDrawerOpen(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = React.useState(() => {
@@ -206,6 +245,14 @@ export default function App() {
   const [widths, setWidth] = useStoredWidths()
   const [railOpen, setRailOpen] = useRailOpen()
   const [drawerOpen, setDrawerOpen] = useDrawerOpen()
+  const [themeMode, setThemeModeState] = React.useState<ThemeMode>(() => getThemeMode())
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false)
+  const searchInputRef = React.useRef<HTMLInputElement | null>(null)
+  const cycleTheme = React.useCallback(() => {
+    const next = nextThemeMode(themeMode)
+    setThemeMode(next)
+    setThemeModeState(next)
+  }, [themeMode])
   const railExtra = railOpen ? RAIL_OPEN - RAIL_COLLAPSED : 0
   const [section, setSection] = React.useState<Section>("screen")
   const [history, setHistory] = React.useState(false)  // the screening section's history page
@@ -344,8 +391,27 @@ export default function App() {
   const lastCheckedRef = React.useRef<string | null>(null)
   const [undoStack, setUndoStack] = React.useState<{ label: string; ops: BatchOp[] }[]>([])
   const [batchBusy, setBatchBusy] = React.useState(false)
-  const [notice, setNotice] = React.useState<{ text: string; canUndo?: boolean } | null>(null)
+  const [notice, setNotice] = React.useState<{
+    text: string
+    canUndo?: boolean
+    action?: { label: string; onClick: () => void }
+  } | null>(null)
   const noticeHoverRef = React.useRef(false)
+
+  // Low-frequency sidebar badge warm-up right after backend boot.
+  const badgesWarmedRef = React.useRef(false)
+  React.useEffect(() => {
+    if (booting || badgesWarmedRef.current) return
+    badgesWarmedRef.current = true
+    void downloads.refresh()
+    zotero.refresh()
+  }, [booting, downloads, zotero])
+
+  const sidebarBadges = React.useMemo(() => ({
+    downloadCount: downloads.pending.reduce((sum, g) => sum + g.papers.length, 0),
+    downloading: Boolean(downloads.running || downloads.external),
+    zoteroCount: zotero.data?.pending?.reduce((sum, g) => sum + g.papers.length, 0) ?? 0,
+  }), [downloads.pending, downloads.running, downloads.external, zotero.data])
 
   React.useEffect(() => {
     setFilters(EMPTY_FILTERS)
@@ -419,8 +485,16 @@ export default function App() {
   const paper = shown[idx] ?? null
 
   React.useEffect(() => {
-    if (shown.length && !shown.some((p) => paperKey(p) === current)) setCurrent(paperKey(shown[0]))
-  }, [shown, current])
+    if (!shown.length) return
+    if (current && shown.some((p) => paperKey(p) === current)) return
+    const remembered = sid ? readLastPaperMap()[sid] : ""
+    const target = remembered && shown.some((p) => paperKey(p) === remembered) ? remembered : paperKey(shown[0])
+    setCurrent(target)
+  }, [shown, current, sid])
+
+  React.useEffect(() => {
+    if (sid && current) saveLastPaper(sid, current)
+  }, [sid, current])
 
   // Read again on each return to screening or onboarding completion: settings may have changed.
   const [translation, setTranslation] = React.useState<TranslationInfo | null>(null)
@@ -438,23 +512,40 @@ export default function App() {
     setUndoStack((prev) => [...prev.slice(-19), { label, ops }])
   }, [])
 
-  const showNotice = React.useCallback((text: string, canUndo = false) => {
+  const showNotice = React.useCallback((
+    text: string,
+    canUndo = false,
+    action?: { label: string; onClick: () => void },
+  ) => {
     noticeHoverRef.current = false
-    setNotice({ text, canUndo })
+    setNotice({ text, canUndo, action })
+  }, [])
+
+  const goDownloadOverview = React.useCallback(() => {
+    setSection("download")
+    setDownloadView(OVERVIEW)
+    setNotice(null)
   }, [])
 
   const runBatch = React.useCallback(
-    async (ops: BatchOp[], labelForCount: (n: number) => string, clearSelection = false) => {
+    async (
+      ops: BatchOp[],
+      labelForCount: (n: number) => string,
+      clearSelection = false,
+      action?: { label: string; onClick: () => void },
+      refreshDownloads = false,
+    ) => {
       if (!sid || !ops.length || batchBusy) return
       setBatchBusy(true)
       try {
         const res = await api.batch(sid, ops)
         reload()
+        if (refreshDownloads) void downloads.refresh()
         if (res.updated > 0) {
           const label = labelForCount(res.updated)
           pushUndo(label, previousToUndoOps(res.previous))
           const text = res.skipped > 0 ? `${label}（跳过 ${res.skipped} 篇待评文献）` : label
-          showNotice(text, true)
+          showNotice(text, true, action)
         } else if (res.skipped > 0) {
           showNotice(`已跳过 ${res.skipped} 篇待评文献，请先评分后再操作`, false)
         }
@@ -468,7 +559,7 @@ export default function App() {
         setBatchBusy(false)
       }
     },
-    [sid, batchBusy, reload, pushUndo, showNotice],
+    [sid, batchBusy, reload, downloads, pushUndo, showNotice],
   )
 
   const undo = React.useCallback(async () => {
@@ -541,8 +632,9 @@ export default function App() {
       decision,
     }))
     const labelForCount = (n: number) => (decision === "selected" ? `已将 ${n} 篇加入下载` : `已排除 ${n} 篇`)
-    void runBatch(ops, labelForCount, false)
-  }, [shown, runBatch])
+    const action = decision === "selected" ? { label: "前往下载", onClick: goDownloadOverview } : undefined
+    void runBatch(ops, labelForCount, false, action, decision === "selected")
+  }, [shown, runBatch, goDownloadOverview])
 
   const handleBatchDecision = React.useCallback((decision: Item["decision"], reason?: string) => {
     const targets = papers.filter((p) => checked.has(paperKey(p)))
@@ -555,8 +647,9 @@ export default function App() {
     }))
     const labelForCount = (n: number) =>
       decision === "selected" ? `已将 ${n} 篇加入下载` : decision === "rejected" ? `已排除 ${n} 篇` : `已清除 ${n} 篇决定`
-    void runBatch(ops, labelForCount, true)
-  }, [papers, checked, runBatch])
+    const action = decision === "selected" ? { label: "前往下载", onClick: goDownloadOverview } : undefined
+    void runBatch(ops, labelForCount, true, action, decision === "selected")
+  }, [papers, checked, runBatch, goDownloadOverview])
 
   const handleBatchRate = React.useCallback((rel: Relevance | null) => {
     const targets = papers.filter((p) => checked.has(paperKey(p)))
@@ -601,8 +694,9 @@ export default function App() {
     api.decide(sid, paper, nextDec).then(() => {
       pushUndo(nextDec === "selected" ? "加入下载" : "移出下载", [undoOp])
       reload()
+      void downloads.refresh()
     }).catch((e) => setError(errorMessage(e)))
-  }, [sid, paper, reload, pushUndo])
+  }, [sid, paper, reload, downloads, pushUndo])
   const exclude = React.useCallback((reason?: string) => {
     if (!sid || !paper?.item) return
     const undoOp = itemToUndoOp(paper)
@@ -613,17 +707,54 @@ export default function App() {
     }).catch((e) => setError(errorMessage(e)))
   }, [sid, paper, reload, pushUndo])
 
-  // Keyboard: Ctrl+L toggle agent drawer (even in inputs), ↑↓ move, 1-4 rate, space select, Ctrl+Z undo, Esc clear checks.
+  const goPrev = React.useCallback(() => {
+    const prev = shown[idx - 1]
+    if (prev) setCurrent(paperKey(prev))
+  }, [shown, idx])
+  const goNext = React.useCallback(() => {
+    const next = shown[idx + 1]
+    if (next) setCurrent(paperKey(next))
+  }, [shown, idx])
+
+  // Keyboard: Ctrl+L toggles AI assistant globally; Alt+1-5 switches sections; ? opens shortcuts; screening keys work inside screening.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (section !== "screen" || fullPage) return
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "l") {
+        if (guide) return
         e.preventDefault()
         setDrawerOpen(!drawerOpen)
         return
       }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && ["1", "2", "3", "4", "5"].includes(e.key)) {
+        if (guide) return
+        const target = SECTION_KEYS[Number(e.key) - 1]
+        if (target) {
+          e.preventDefault()
+          setSection(target)
+        }
+        return
+      }
+      if (e.key === "Escape" && shortcutsOpen) {
+        e.preventDefault()
+        setShortcutsOpen(false)
+        return
+      }
       const t = e.target as HTMLElement
-      if (t.closest("input, textarea, select, [contenteditable=true]")) return
+      const inInput = Boolean(t.closest("input, textarea, select, [contenteditable=true]"))
+      if (!inInput && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === "?") {
+        if (guide) return
+        e.preventDefault()
+        setShortcutsOpen((o) => !o)
+        return
+      }
+      if (section !== "screen" || fullPage || guide) return
+      if (inInput) return
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === "/") {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+        return
+      }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
         e.preventDefault()
         void undo()
@@ -635,19 +766,26 @@ export default function App() {
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const next = shown[idx + (e.key === "ArrowDown" ? 1 : -1)]
+      const keyLow = e.key.toLowerCase()
+      if (e.key === "ArrowDown" || keyLow === "j") {
+        const next = shown[idx + 1]
         if (next) { setCurrent(paperKey(next)); e.preventDefault() }
+      } else if (e.key === "ArrowUp" || keyLow === "k") {
+        const prev = shown[idx - 1]
+        if (prev) { setCurrent(paperKey(prev)); e.preventDefault() }
       } else if (["1", "2", "3", "4"].includes(e.key)) {
         rate(RELEVANCE[Number(e.key) - 1])
       } else if (e.key === " ") {
         toggleSelect()
         e.preventDefault()
+      } else if (keyLow === "x") {
+        exclude()
+        e.preventDefault()
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [shown, idx, rate, toggleSelect, section, fullPage, undo, checked.size, clearCheck, drawerOpen, setDrawerOpen])
+  }, [shown, idx, rate, toggleSelect, exclude, section, fullPage, guide, undo, checked.size, clearCheck, drawerOpen, setDrawerOpen, shortcutsOpen])
 
   const handleAgentActionConfirmed = React.useCallback((action: AgentActionCard, result?: Record<string, unknown>) => {
     if (action.kind === "start_search") {
@@ -723,7 +861,17 @@ export default function App() {
     <TooltipProvider>
       {/* The header's toggle hides the list; the rail then shows icons only (--sidebar-width-icon). */}
       <SidebarProvider className="h-svh overflow-hidden" style={{ "--sidebar-width": `${(section === "screen" && !fullPage ? widths.screen : RAIL_COLLAPSED) + railExtra}px` } as React.CSSProperties}>
-        <AppSidebar section={section} onSection={setSection} railOpen={railOpen} onRailOpen={setRailOpen}>
+        <AppSidebar
+          section={section}
+          onSection={setSection}
+          railOpen={railOpen}
+          onRailOpen={setRailOpen}
+          badges={sidebarBadges}
+          drawerOpen={drawerOpen}
+          onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
+          themeMode={themeMode}
+          onCycleTheme={cycleTheme}
+        >
           {section === "screen" && !fullPage ? (
             <PaperList
               rows={rows}
@@ -746,6 +894,7 @@ export default function App() {
               onQuickAction={handleQuickAction}
               onBatchDecision={handleBatchDecision}
               onBatchRate={handleBatchRate}
+              searchInputRef={searchInputRef}
             />
           ) : null}
         </AppSidebar>
@@ -754,7 +903,19 @@ export default function App() {
             <ResizeHandle key={section} width={widths[section]} min={WIDTHS[section].min} initial={WIDTHS[section].initial}
               offset={railExtra} onWidth={(w) => setWidth(section, w)} />
           )}
-          {error && <p className="m-4 rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+          {error && (
+            <div className="m-4 flex items-center justify-between gap-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <span className="min-w-0 break-words">{error}</span>
+              <button
+                type="button"
+                aria-label="关闭错误提示"
+                onClick={() => setError(null)}
+                className="shrink-0 rounded p-0.5 hover:bg-destructive/15"
+              >
+                <XIcon className="size-4" />
+              </button>
+            </div>
+          )}
           {booting && !error ? (
             <div className="flex flex-1 items-center justify-center bg-canvas text-sm text-muted-foreground">
               正在启动后台…
@@ -879,6 +1040,11 @@ export default function App() {
                 >
                   <span className="min-w-0 truncate">{notice.text}</span>
                   <div className="flex shrink-0 items-center gap-2">
+                    {notice.action && (
+                      <Button size="sm" variant="outline" onClick={notice.action.onClick} className="h-7 px-2.5 text-xs">
+                        {notice.action.label}
+                      </Button>
+                    )}
                     {notice.canUndo && undoStack.length > 0 && (
                       <Button size="sm" variant="outline" disabled={batchBusy} onClick={() => void undo()} className="h-7 px-2.5 text-xs">
                         撤销
@@ -897,27 +1063,100 @@ export default function App() {
               )}
               <DetailPane
                 paper={paper}
-                emptyHint={papers.length > 0 && shown.length === 0 ? "当前筛选条件下没有匹配的文献" : undefined}
+                emptyHint={
+                  papers.length > 0 && shown.length === 0
+                    ? "当前筛选条件下没有匹配的文献"
+                    : !sid
+                      ? "暂无检索会话，选择「新建检索」开始文献调研"
+                      : undefined
+                }
+                emptyAction={
+                  papers.length > 0 && shown.length === 0
+                    ? { label: "重置筛选", onClick: () => setFilters(EMPTY_FILTERS) }
+                    : !sid
+                      ? {
+                          label: "新建检索",
+                          onClick: () => setNewSearch(true),
+                          secondaryLabel: "打开 AI 助手",
+                          onSecondaryClick: () => setDrawerOpen(true),
+                        }
+                      : undefined
+                }
+                position={shown.length > 0 ? { index: idx + 1, total: shown.length } : undefined}
+                onPrev={goPrev}
+                onNext={goNext}
                 onRate={rate}
                 onSelect={toggleSelect}
                 onExclude={exclude}
                 translation={translation}
                 onTranslate={translateAbstract}
+                onOpenShortcuts={() => setShortcutsOpen(true)}
               />
             </div>
           </div>
-          {drawerOpen && (
-            <AgentDrawer
-              sessionId={sid ?? "__draft__"}
-              sessionTitle={record?.question ?? null}
-              currentPaper={paper}
-              onClose={() => setDrawerOpen(false)}
-              onActionConfirmed={handleAgentActionConfirmed}
-              onSelectPaperByNumber={handleSelectPaperByNumber}
-            />
-          )}
           </>)}
             </React.Suspense>
+          )}
+          {!booting && drawerOpen && (
+            <React.Suspense fallback={null}>
+              <AgentDrawer
+                sessionId={sid ?? "__draft__"}
+                sessionTitle={record?.question ?? null}
+                currentPaper={section === "screen" && !fullPage ? paper : null}
+                onClose={() => setDrawerOpen(false)}
+                onActionConfirmed={handleAgentActionConfirmed}
+                onSelectPaperByNumber={handleSelectPaperByNumber}
+              />
+            </React.Suspense>
+          )}
+          {shortcutsOpen && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+              onClick={() => setShortcutsOpen(false)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="快捷键说明"
+                className="w-full max-w-md rounded-xl border bg-background p-5 shadow-xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-sm font-semibold">快捷键说明</h2>
+                  <button
+                    type="button"
+                    aria-label="关闭快捷键说明"
+                    onClick={() => setShortcutsOpen(false)}
+                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <XIcon className="size-4" />
+                  </button>
+                </div>
+                <div className="space-y-4">
+                  <div>
+                    <div className="mb-1 text-xs font-medium text-foreground">全局</div>
+                    <ShortcutRow keys="Ctrl+L" desc="开关 AI 助手悬浮窗" />
+                    <ShortcutRow keys="Alt+1–5" desc="切换筛选 / 下载 / Zotero / 分析归纳 / 设置" />
+                    <ShortcutRow keys="?" desc="打开或关闭快捷键说明" />
+                  </div>
+                  <div className="border-t pt-3">
+                    <div className="mb-1 text-xs font-medium text-foreground">筛选</div>
+                    <ShortcutRow keys="↑ / ↓ 或 K / J" desc="切换上一篇 / 下一篇" />
+                    <ShortcutRow keys="1–4" desc="评为高 / 中 / 低 / 不相关" />
+                    <ShortcutRow keys="空格" desc="加入下载 / 移出下载" />
+                    <ShortcutRow keys="X" desc="排除 / 取消排除" />
+                    <ShortcutRow keys="/" desc="聚焦左侧搜索框" />
+                    <ShortcutRow keys="Ctrl+Z" desc="撤销上一步评分或决定" />
+                    <ShortcutRow keys="Esc" desc="清空已勾选列表" />
+                  </div>
+                  <div className="border-t pt-3">
+                    <div className="mb-1 text-xs font-medium text-foreground">分析归纳（原文溯源面板）</div>
+                    <ShortcutRow keys="← / →" desc="翻阅原 PDF 上一页 / 下一页" />
+                    <ShortcutRow keys="Esc" desc="关闭原文溯源面板" />
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
         </SidebarInset>
       </SidebarProvider>

@@ -87,7 +87,7 @@ function SessionRow({ entry: s, watched, onWatched, onOpen, onDownloaded }: {
       onWatched()
       setNote({
         text: w.already_exists
-          ? "该会话已在「定期追踪」中，请直接在上方卡片检查更新"
+          ? "此检索会话已在定期追踪中，可在上方卡片检查更新"
           : "已开启定期追踪，可在页面上方「定期追踪」卡片中检查新增文献",
       })
     }).catch((e) => setNote({ text: errorMessage(e), bad: true }))
@@ -200,7 +200,7 @@ function WatchesCard({ items, onReload, onOpen, onMerged }: {
       .then((r) => {
         setNote({
           text: r.new.length
-            ? `「${w.question || w.query}」新增 ${r.new.length} 篇文献，请点击「评分并前往筛选查看」`
+            ? `「${w.question || w.query}」新增 ${r.new.length} 篇文献，选择「评分并前往筛选查看」`
             : "本次检查未发现新文献",
         })
         onReload()
@@ -260,7 +260,7 @@ function WatchesCard({ items, onReload, onOpen, onMerged }: {
                   </div>
                 </div>
                 <Button size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => check(w)}>
-                  {isChecking ? <><LoaderIcon className="size-3.5 animate-spin" />检查中…</> : "检查更新"}
+                  {isChecking ? <><LoaderIcon className="size-3.5 animate-spin" />正在检查…</> : "检查更新"}
                 </Button>
                 <Button size="sm" variant="ghost" disabled={isChecking} onClick={() => remove(w)}>删除</Button>
               </div>

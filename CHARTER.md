@@ -1,6 +1,6 @@
 # LitLoop 纲领
 
-> 本文件只记录项目长期有效的目标、原则、各环节验收标准与当前有效的设计定稿。当前进度与待办见 [TODO.md](TODO.md)；历史决策与实验结论见 [docs/DECISIONS.md](docs/DECISIONS.md)；安装与使用见 [README.zh-CN.md](README.zh-CN.md) 与 [docs/README.md](docs/README.md)。
+> 本文件只记录项目长期有效的目标、原则、各环节验收标准与当前有效的设计定稿。当前进度与待办见 [TODO.md](TODO.md)；历史决策与实验结论见 [docs/DECISIONS.md](docs/DECISIONS.md)；安装与使用见 [README.md](README.md) 与 [docs/README.md](docs/README.md)。
 
 ## 目标
 

@@ -17,11 +17,31 @@ const SOURCE = { auto: "自动发现", agent: "Agent 建议", user: "" } as Reco
 export function GlossaryPage({ onBack }: { onBack: () => void }) {
   const [data, setData] = React.useState<{ active: GlossaryEntry[]; suggested: GlossaryEntry[] } | null>(null)
   const [error, setError] = React.useState<string | null>(null)
+  const [busyAll, setBusyAll] = React.useState(false)
   const [tab, setTab] = React.useState("mine")
   const load = React.useCallback(() => {
     glossaryApi.list().then((d) => { setData(d); setError(null) }).catch((e) => setError(errorMessage(e)))
   }, [])
   React.useEffect(load, [load])
+
+  const handleBatchSuggested = async (action: "confirm" | "ignore") => {
+    const items = data?.suggested ?? []
+    if (!items.length || busyAll) return
+    setBusyAll(true)
+    setError(null)
+    try {
+      const results = await Promise.allSettled(
+        items.map((e) => (action === "confirm" ? glossaryApi.update(e.id, { confirm: true }) : glossaryApi.remove(e.id))),
+      )
+      const failed = results.filter((r) => r.status === "rejected")
+      if (failed.length > 0) {
+        setError(`有 ${failed.length} 条术语${action === "confirm" ? "确认" : "忽略"}失败，请重试。`)
+      }
+      load()
+    } finally {
+      setBusyAll(false)
+    }
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader title="术语表" active={tab} onTab={setTab} onBack={onBack}
@@ -32,7 +52,14 @@ export function GlossaryPage({ onBack }: { onBack: () => void }) {
         {!data && !error && <p className="text-sm text-muted-foreground">正在读取术语表…</p>}
         {data && data.suggested.length > 0 && (
           <section>
-            <SectionTitle title={`待确认（${data.suggested.length}）`} note="确认后才用于检索" />
+            <SectionTitle title={`待确认（${data.suggested.length}）`} note="确认后才用于检索">
+              <Button size="sm" variant="outline" disabled={busyAll} onClick={() => void handleBatchSuggested("confirm")}>
+                全部确认
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busyAll} onClick={() => void handleBatchSuggested("ignore")}>
+                全部忽略
+              </Button>
+            </SectionTitle>
             <Card>
               <ul className="divide-y">
                 {data.suggested.map((e) => <EntryRow key={e.id} entry={e} onChanged={load} />)}

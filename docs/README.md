@@ -8,7 +8,7 @@
 
 | 文件 / 目录 | 读者 | 单一职责 | 不写什么 |
 |---|---|---|---|
-| [../README.md](../README.md) · [../README.zh-CN.md](../README.zh-CN.md) | 访客、新用户 | 项目定位、核心界面导览、快速安装与 CLI 速查、延伸文档入口 | 完整 `config.json` 键表、详细反爬参数、历史待办流水账 |
+| [../README.md](../README.md) · [../README.en.md](../README.en.md) | 访客、新用户 | 项目定位、核心能力总览、快速上手与文档入口（中文为主版） | 完整 `config.json` 键表、详细反爬参数、历史待办流水账 |
 | `../website/src/content/docs/{zh,en}/` | 普通终端用户 | 发布于 `litloop.net/docs/` 的双语分步入门与使用教程 | 内部 Schema 细节、源码布局、开发规范 |
 | [../CHANGELOG.md](../CHANGELOG.md) | 用户 | 按版本归纳面向用户的新增功能、改进与修复 | 尚未开始的计划、内部重构推理过程 |
 | [../PRIVACY.md](../PRIVACY.md) | 用户 | 本地数据存储位置、联网请求触发边界、日志与诊断包脱敏范围 | 配置项教程、接口限额数字 |

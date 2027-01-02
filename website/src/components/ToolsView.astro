@@ -1,0 +1,77 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { TOOLS_CATALOG, type Lang } from "../lib/i18n";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+
+const t = lang === "zh"
+  ? {
+      title: "在线科研工具 | LitLoop",
+      desc: "LitLoop 在线科研计算工具合集，全部在浏览器本地计算，原始数据不上传。",
+      heading: "在线科研工具",
+      sub: "全部在浏览器本地计算，原始数据不上传。",
+      openBtn: "打开工具 →",
+      footerNote: "更多科研计算工具持续补充。",
+    }
+  : {
+      title: "Research tools | LitLoop",
+      desc: "Browser-local research calculators from LitLoop. Raw data never leaves your device.",
+      heading: "Research tools",
+      sub: "Browser-local research calculators. Raw data never leaves your device.",
+      openBtn: "Open tool →",
+      footerNote: "More research calculators are on the way.",
+    };
+---
+
+<BaseLayout title={t.title} description={t.desc} lang={lang}>
+  <div class="mx-auto max-w-5xl px-5 py-12 sm:px-6 sm:py-14">
+    <header class="border-b border-border pb-8">
+      <h1 class="text-[clamp(1.75rem,3vw,2.35rem)] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground">
+        {t.heading}
+      </h1>
+      <p class="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-muted-foreground">{t.sub}</p>
+    </header>
+
+    <section class="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+      {TOOLS_CATALOG.map((tool) => (
+        <article class="flex flex-col justify-between rounded-xl border border-border bg-card p-6">
+          <div>
+            <div class="text-[0.8125rem] font-medium text-primary">{tool.shortDesc[lang]}</div>
+            <h2 class="mt-2 text-[1.25rem] font-semibold tracking-[-0.02em] text-foreground">
+              {tool.title[lang]}
+            </h2>
+            <p class="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">
+              {tool.summary[lang]}
+            </p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              {tool.tags[lang].map((tag) => (
+                <span class="rounded-md border border-border bg-surface-subtle px-2 py-0.5 font-mono text-[0.75rem] text-muted-foreground">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div class="mt-6">
+            <a
+              href={tool.href}
+              data-astro-reload
+              data-astro-prefetch="false"
+              class="ui-transition inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-[0.875rem] font-medium text-primary-foreground no-underline hover:bg-primary-hover"
+            >
+              {t.openBtn}
+            </a>
+          </div>
+        </article>
+      ))}
+    </section>
+
+    <p class="mt-10 border-t border-border pt-6 text-[0.875rem] text-muted-foreground">
+      {t.footerNote}
+    </p>
+  </div>
+</BaseLayout>

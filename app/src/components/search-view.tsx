@@ -148,7 +148,7 @@ export function SearchPage({ onBack, onOpen }: { onBack: () => void; onOpen: (se
               className={textarea}
               value={form.criteria}
               onChange={(e) => set("criteria", e.target.value)}
-              placeholder={"例如（每行一条）：\n研究体系包含 MXene 与聚合物复合\n包含电磁屏蔽效能（EMI SE）实测数据\n排除纯综述与仅理论模拟文章"}
+              placeholder={"例如（每行一条）：\n研究体系包含 MXene 与聚合物复合\n包含电磁屏蔽效能（EMI SE）实测数据\n排除纯综述与仅理论模拟文献"}
             />
           </Field>
           <div className="grid gap-5 sm:grid-cols-2">

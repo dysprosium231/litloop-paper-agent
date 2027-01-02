@@ -6,6 +6,7 @@ import {
   PYPI_URL,
   REPO_URL,
   SITE_URL,
+  TOOLS_CATALOG,
   UPSTREAM_URL,
   alternateUrls,
   switchLangPath,
@@ -35,6 +36,14 @@ const navItems = [
   { href: `${prefix}/download`, label: nav.download },
   { href: `${prefix}/schools`, label: nav.schools },
   { href: `${prefix}/docs/getting-started`, label: nav.docs, matchPrefix: `${prefix}/docs` },
+];
+
+const toolsHref = `${prefix}/tools`;
+const isToolsActive = isActive(toolsHref, toolsHref);
+
+const mobileNavItems = [
+  ...navItems,
+  { href: toolsHref, label: nav.tools, matchPrefix: toolsHref },
 ];
 
 function isActive(href: string, matchPrefix?: string): boolean {
@@ -121,7 +130,7 @@ function isActive(href: string, matchPrefix?: string): boolean {
           <span class="text-[1.125rem] font-semibold tracking-[-0.025em]">LitLoop</span>
         </a>
 
-        <nav aria-label="Main navigation" class="hidden h-full items-center gap-6 md:flex">
+        <nav aria-label={lang === "zh" ? "主导航" : "Main navigation"} class="hidden h-full items-center gap-6 md:flex">
           {navItems.map((item) => {
             const active = isActive(item.href, item.matchPrefix);
             return (
@@ -144,6 +153,75 @@ function isActive(href: string, matchPrefix?: string): boolean {
               </a>
             );
           })}
+
+          <div class="relative inline-flex h-full items-center" id="toolsDropdown">
+            <button
+              id="toolsMenuBtn"
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              class:list={[
+                "ui-transition relative inline-flex h-full cursor-pointer items-center gap-1 text-[0.875rem]",
+                isToolsActive
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              ]}
+            >
+              <span>{nav.tools}</span>
+              <svg
+                class="h-3.5 w-3.5 opacity-75"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                aria-hidden="true"
+              >
+                <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              {isToolsActive && (
+                <span
+                  aria-hidden="true"
+                  class="absolute right-0 bottom-0 left-0 h-[2px] bg-primary"
+                />
+              )}
+            </button>
+
+            <div
+              id="toolsMenuPanel"
+              role="menu"
+              aria-labelledby="toolsMenuBtn"
+              class="absolute top-[calc(100%-6px)] right-0 z-50 hidden w-64 rounded-lg border border-border bg-card p-1.5 shadow-lg"
+            >
+              {TOOLS_CATALOG.map((tool) => (
+                <a
+                  href={tool.href}
+                  role="menuitem"
+                  data-astro-reload
+                  data-astro-prefetch="false"
+                  class="ui-transition block rounded-md px-3 py-2 no-underline hover:bg-surface-subtle"
+                >
+                  <span class="block text-[0.875rem] font-medium text-foreground">
+                    {tool.title[lang]}
+                  </span>
+                  <span class="mt-0.5 block text-[0.75rem] text-muted-foreground">
+                    {tool.shortDesc[lang]}
+                  </span>
+                </a>
+              ))}
+              <div class="my-1.5 border-t border-border" role="separator" />
+              <a
+                href={toolsHref}
+                role="menuitem"
+                class="ui-transition flex items-center justify-between rounded-md px-3 py-1.5 text-[0.8125rem] font-medium text-primary no-underline hover:bg-surface-subtle"
+              >
+                <span>{nav.allTools}</span>
+                <span aria-hidden="true">→</span>
+              </a>
+              <p class="px-3 pt-1 pb-1.5 text-[0.75rem] text-muted-foreground">
+                {nav.moreToolsHint}
+              </p>
+            </div>
+          </div>
         </nav>
 
         <div class="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -180,10 +258,10 @@ function isActive(href: string, matchPrefix?: string): boolean {
       </div>
 
       <nav
-        aria-label="Mobile navigation"
+        aria-label={lang === "zh" ? "移动导航" : "Mobile navigation"}
         class="flex items-center gap-4 overflow-x-auto border-t border-border/70 bg-background/95 px-5 py-2 backdrop-blur-md md:hidden"
       >
-        {navItems.map((item) => {
+        {mobileNavItems.map((item) => {
           const active = isActive(item.href, item.matchPrefix);
           return (
             <a
@@ -216,11 +294,11 @@ function isActive(href: string, matchPrefix?: string): boolean {
             </a>
             {lang === "zh" ? (
               <p class="max-w-md text-[0.875rem] leading-relaxed text-muted-foreground">
-                纯本地运行的开源文献研究工作台。仅用于合法学术研究，不保存学校密码，不绕过验证码，不上报遥测。
+                纯本地开源文献工作台。不保存学校密码，不绕过验证码，不上报遥测。
               </p>
             ) : (
               <p class="max-w-md text-[0.875rem] leading-relaxed text-muted-foreground">
-                Local-first open-source literature workbench for legitimate academic research. Stores no institutional passwords, never bypasses verification, and collects no telemetry.
+                Local-first open-source literature workbench. No stored passwords, no captcha bypass, zero telemetry.
               </p>
             )}
           </div>
@@ -233,12 +311,13 @@ function isActive(href: string, matchPrefix?: string): boolean {
               <li><a href={`${prefix}/download`} class="ui-transition text-muted-foreground no-underline hover:text-foreground">{nav.download}</a></li>
               <li><a href={`${prefix}/schools`} class="ui-transition text-muted-foreground no-underline hover:text-foreground">{nav.schools}</a></li>
               <li><a href={`${prefix}/docs/getting-started`} class="ui-transition text-muted-foreground no-underline hover:text-foreground">{nav.docs}</a></li>
+              <li><a href={toolsHref} class="ui-transition text-muted-foreground no-underline hover:text-foreground">{nav.tools}</a></li>
             </ul>
           </div>
 
           <div class="space-y-3 lg:col-span-3">
             <h3 class="text-[0.875rem] font-semibold text-foreground">
-              {lang === "zh" ? "开源与合规" : "Open Source"}
+              {lang === "zh" ? "开源与隐私" : "Open source"}
             </h3>
             <ul class="space-y-2 text-[0.875rem]">
               <li><a href={REPO_URL} target="_blank" rel="noreferrer" class="ui-transition text-muted-foreground no-underline hover:text-foreground">GitHub</a></li>
@@ -307,6 +386,38 @@ function isActive(href: string, matchPrefix?: string): boolean {
           window.__litloopHeaderScrollBound = true;
           window.addEventListener("scroll", updateHeaderScroll, { passive: true });
           document.addEventListener("astro:page-load", updateHeaderScroll);
+        }
+
+        function closeToolsMenu() {
+          var btn = document.getElementById("toolsMenuBtn");
+          var panel = document.getElementById("toolsMenuPanel");
+          if (btn) btn.setAttribute("aria-expanded", "false");
+          if (panel) panel.classList.add("hidden");
+        }
+
+        if (!window.__litloopToolsMenuBound) {
+          window.__litloopToolsMenuBound = true;
+          document.addEventListener("click", function (e) {
+            var target = e.target;
+            var btn = target && target.closest ? target.closest("#toolsMenuBtn") : null;
+            var dropdown = target && target.closest ? target.closest("#toolsDropdown") : null;
+            if (btn) {
+              var panel = document.getElementById("toolsMenuPanel");
+              if (!panel) return;
+              var open = panel.classList.contains("hidden");
+              panel.classList.toggle("hidden", !open);
+              btn.setAttribute("aria-expanded", open ? "true" : "false");
+              return;
+            }
+            if (!dropdown) {
+              closeToolsMenu();
+            }
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") closeToolsMenu();
+          });
+          document.addEventListener("astro:after-swap", closeToolsMenu);
+          document.addEventListener("astro:page-load", closeToolsMenu);
         }
       })();
     </script>

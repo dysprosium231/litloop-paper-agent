@@ -54,7 +54,7 @@ GROUPS: list[dict[str, Any]] = [
              "help": "可能违反出版商条款或学校规定，自行判断是否开启", "warn": True},
             {"key": "scihub_skip_from_year", "label": "跳过近年新文献（不查 Sci-Hub）", "type": "select",
              "options": [["0", "不限"], ["2022", "2022 年起"], ["2023", "2023 年起"], ["2024", "2024 年起"], ["2025", "2025 年起"]],
-             "help": "Sci-Hub 几乎不收录 2022 年后的新论文，跳过可避免无效等待；缺少年份的文献仍会尝试"},
+             "help": "Sci-Hub 几乎不收录 2022 年后的新文献，跳过可避免无效等待；缺少年份的文献仍会尝试"},
         ],
     },
     {
@@ -168,11 +168,11 @@ _FIELDS = {f["key"]: f for g in GROUPS for f in g["fields"]}
 # with why it matters. Every step can be checked on the spot or skipped.
 STEPS = [
     {"group": "builtin_agent", "intro": "配置一个模型接口即可在 app 内独立完成检索与评分。选择常见服务商预设可自动填好接口地址和推荐模型；也可以先跳过，稍后再设。"},
-    {"group": "sources", "intro": "配置检索与补摘要接口（不填也可先试快速检索）。建议填写免费的 OpenAlex Key、Elsevier Key 与联系邮箱，填好后点击右上角「检测」验证可用性。"},
+    {"group": "sources", "intro": "配置检索与补摘要接口（不填也可先试快速检索）。建议填写免费的 OpenAlex Key、Elsevier Key 与联系邮箱，填好后选择右上角「检测」。"},
     {"group": "screening", "intro": "筛选时可自动将英文摘要翻译为中文。默认复用「内置 Agent」模型，也可切换为外部 Agent 或 DeepL；不需要可先跳过。"},
     {"group": "downloads", "intro": "设置 PDF 的保存位置和文件名。Sci-Hub、LibGen 等来源可能违反出版商条款或学校规定，默认不使用，是否开启由你决定。"},
-    {"group": "network", "intro": "按顺序完成 3 步：① 先点右上角「检测」查看当前出口 IP；② 确认下方「已连接校园网」开关与代理软件地址；③ 点底部「学术站点分流测速」生成并应用建议走代理的域名清单。"},
-    {"group": "school", "intro": "下载学校订阅的期刊需要学校认证。可在下方搜索选择你的高校并开启认证方式；不在校园网时可点击「立即弹窗登录」提前保存登录状态。"},
+    {"group": "network", "intro": "按顺序完成 3 步：① 选择右上角「检测」查看当前出口 IP；② 确认下方「已连接校园网」开关与代理软件地址；③ 选择底部「学术站点分流测速」生成并应用建议走代理的域名清单。"},
+    {"group": "school", "intro": "下载学校订阅的期刊需要学校认证。可在下方搜索选择你的高校并开启认证方式；不在校园网时可选择「立即弹窗登录」提前保存登录状态。"},
     {"group": "components", "intro": "下面这些组件不装也能检索和下载开放获取文献，缺了只影响列出的功能。"
                                      "装好后选择「检测」再看一次。"},
     {"group": "zotero", "intro": "下载的文献可一键推送到 Zotero 7。请先打开本机 Zotero 7 客户端，再在下方完成 zotero-mcp 安装与本地写入授权（免 API Key），最后用右上角「检测」验证连通性。"},
@@ -431,7 +431,7 @@ def test_network() -> list[dict[str, Any]]:
     out = []
     cfg = _config.load_config()
     if str(cfg.get("network_proxy") or "").strip():
-        out.append(_result("校园出口代理", None, "已填写：LitLoop 会跳过学校登录。只填学校提供的代理地址。"))
+        out.append(_result("校园出口代理", None, "已填写：LitLoop 会跳过学校认证。只填学校提供的代理地址。"))
     found = proxy_check.detect()
     names, paths = found["direct_processes"], proxy_check.litloop_paths()
     programs = "、".join(found["programs"]) or "代理软件"
@@ -552,11 +552,11 @@ def test_components() -> list[dict[str, Any]]:
     cfg = _config.load_config()
     out = []
     if not browser_backend.is_available():
-        out.append(_result("浏览器组件", False, "未安装 patchright：出版商官网和学校登录不可用。运行 pip install patchright"))
+        out.append(_result("浏览器组件", False, "未安装 patchright：出版商官网和学校认证不可用。运行 pip install patchright"))
     else:
         info = browser_backend.browser_info(cfg)
         if info.get("binary") == "channel=chrome":
-            out.append(_result("浏览器组件", False, "找不到 Chrome：出版商官网和学校登录不可用。安装 Chrome 后重新检测"))
+            out.append(_result("浏览器组件", False, "找不到 Chrome：出版商官网和学校认证不可用。安装 Chrome 后重新检测"))
         else:
             out.append(_result("浏览器组件", True, f"Chrome {info.get('version') or ''}".strip()))
     out.append(_result("WebVPN 加密", True, "已安装") if deps.check_dependency("Crypto")

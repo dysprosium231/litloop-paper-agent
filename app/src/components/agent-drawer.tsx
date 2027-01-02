@@ -41,7 +41,7 @@ import {
 import { cn } from "@/lib/utils"
 const QUICK_PROMPTS = [
   "总结当前批次高相关文献的共性",
-  "把下一批重点转向实验验证类论文",
+  "把下一批重点转向实验验证类文献",
   "帮我对比当前这篇文献与课题标准的匹配度",
 ]
 
@@ -746,7 +746,7 @@ export function AgentDrawer({
                   setNoteInput("")
                 }
               }}
-              placeholder="例如：只保留实验验证论文、排除纯综述…"
+              placeholder="例如：只保留实验验证文献、排除纯综述…"
               className="h-7 text-xs"
             />
             <Button size="sm" className="h-7 px-2.5 text-xs" disabled={noteBusy} onClick={() => void handleAddNote()}>

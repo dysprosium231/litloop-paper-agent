@@ -1,8 +1,11 @@
 import * as React from "react"
 import {
+  ArrowUpDownIcon,
   CheckCircle2Icon,
+  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CopyIcon,
   DownloadIcon,
   ExternalLinkIcon,
   FileTextIcon,
@@ -103,6 +106,15 @@ export function SynthesisPage({
   const [evidenceLoading, setEvidenceLoading] = React.useState(false)
   const [evidenceError, setEvidenceError] = React.useState<string | null>(null)
   const [exportNotice, setExportNotice] = React.useState<string | null>(null)
+  const [tableQuery, setTableQuery] = React.useState("")
+  const [sortCol, setSortCol] = React.useState<string | null>(null)
+  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("asc")
+  const [copiedMd, setCopiedMd] = React.useState(false)
+  const copyMdTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  React.useEffect(() => () => {
+    if (copyMdTimer.current) clearTimeout(copyMdTimer.current)
+  }, [])
 
   React.useEffect(() => {
     if (!sessionId && sessions.length > 0) {
@@ -168,7 +180,7 @@ export function SynthesisPage({
     setActiveCell({ row, col, prov })
     if (!row.pdf_path) {
       setEvidence(null)
-      setEvidenceError("该文献没有本地 PDF 路径，无法定位原文。")
+      setEvidenceError("无法定位原文：此文献没有本地 PDF。")
       return
     }
     const targetPage = prov?.pages?.[0] || row.cited_pages?.[0] || 1
@@ -247,9 +259,95 @@ export function SynthesisPage({
     }
   }
 
+  const handleCopyMarkdown = async () => {
+    if (!sessionId) return
+    setExportNotice(null)
+    try {
+      const res = await synthesisApi.exportTable(sessionId, "markdown")
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(res.content)
+      } else {
+        const ta = document.createElement("textarea")
+        ta.value = res.content
+        ta.style.position = "fixed"
+        ta.style.opacity = "0"
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand("copy")
+        document.body.removeChild(ta)
+      }
+      setCopiedMd(true)
+      if (copyMdTimer.current) clearTimeout(copyMdTimer.current)
+      copyMdTimer.current = setTimeout(() => setCopiedMd(false), 1800)
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
+  // Keyboard support for the evidence drawer: Esc closes it, ← / → flips PDF pages.
+  React.useEffect(() => {
+    if (!activeCell) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest("input, textarea, select, [contenteditable=true]")) return
+      if (e.key === "Escape") {
+        e.preventDefault()
+        setActiveCell(null)
+      } else if (e.key === "ArrowLeft" && evidence && evidence.page > 1 && !evidenceLoading) {
+        e.preventDefault()
+        void loadEvidencePage(evidence.pdf_path, evidence.page - 1, activeCell.prov?.quote || "")
+      } else if (e.key === "ArrowRight" && evidence && evidence.page < evidence.total_pages && !evidenceLoading) {
+        e.preventDefault()
+        void loadEvidencePage(evidence.pdf_path, evidence.page + 1, activeCell.prov?.quote || "")
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [activeCell, evidence, evidenceLoading, loadEvidencePage])
+
   const saved = overview?.saved
   const availablePapers = overview?.papers.filter((p) => p.pdf_exists) ?? []
   const columns = saved?.columns ?? schema.map((c) => c.key)
+
+  const toggleSort = (col: string) => {
+    if (sortCol !== col) {
+      setSortCol(col)
+      setSortDir("asc")
+    } else if (sortDir === "asc") {
+      setSortDir("desc")
+    } else {
+      setSortCol(null)
+    }
+  }
+
+  const displayedRows = React.useMemo(() => {
+    const rows = saved?.rows ?? []
+    const q = tableQuery.trim().toLowerCase()
+    const filtered = q
+      ? rows.filter((r) =>
+          (r.doi || "").toLowerCase().includes(q) ||
+          columns.some((c) => String(r.cells[c] ?? "").toLowerCase().includes(q)),
+        )
+      : rows
+    if (!sortCol) return filtered
+    const numOf = (raw: string): number | null => {
+      const m = /-?\d+(?:\.\d+)?/.exec(raw)
+      return m ? Number(m[0]) : null
+    }
+    const copy = [...filtered]
+    copy.sort((a, b) => {
+      const av = String(a.cells[sortCol] ?? "")
+      const bv = String(b.cells[sortCol] ?? "")
+      const aMissing = !av || av === "文中未见"
+      const bMissing = !bv || bv === "文中未见"
+      if (aMissing !== bMissing) return aMissing ? 1 : -1
+      const an = numOf(av)
+      const bn = numOf(bv)
+      const cmp = an !== null && bn !== null ? an - bn : av.localeCompare(bv, "zh-CN")
+      return sortDir === "asc" ? cmp : -cmp
+    })
+    return copy
+  }, [saved, tableQuery, columns, sortCol, sortDir])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -487,7 +585,7 @@ export function SynthesisPage({
           <Card className="flex flex-col items-start gap-3 p-6 text-sm">
             <div className="font-medium text-foreground">当前会话还没有已下载的 PDF</div>
             <p className="text-xs text-muted-foreground">
-              「分析归纳」需要基于已下载到本地的论文 PDF 提取数据与页码溯源。先去「下载」页获取高相关文献全文吧。
+              分析归纳基于本地已下载的文献 PDF 提取数据并定位页码。可先在「下载」中获取高相关文献全文。
             </p>
             <Button type="button" size="sm" onClick={onGoDownload}>前往下载</Button>
           </Card>
@@ -500,11 +598,37 @@ export function SynthesisPage({
                 <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
                   <span className="font-medium text-foreground">结构化对比表</span>
                   <span>·</span>
-                  <span>成功 {saved.stats.succeeded} / {saved.stats.total} 篇</span>
+                  <span>
+                    {tableQuery.trim()
+                      ? `显示 ${displayedRows.length} / ${saved.rows.length} 篇`
+                      : `成功 ${saved.stats.succeeded} / ${saved.stats.total} 篇`}
+                  </span>
                   {saved.stats.irrelevant > 0 && <span>· 无关 {saved.stats.irrelevant} 篇</span>}
                   {saved.updated && <span>· 更新于 {saved.updated}</span>}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="relative">
+                    <Input
+                      value={tableQuery}
+                      onChange={(e) => setTableQuery(e.target.value)}
+                      placeholder="搜索表内内容"
+                      aria-label="搜索对比表"
+                      className={cn("h-7 w-40 text-xs", tableQuery && "pr-6")}
+                    />
+                    {tableQuery && (
+                      <button
+                        type="button"
+                        aria-label="清空表内搜索"
+                        onClick={() => setTableQuery("")}
+                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    )}
+                  </div>
+                  <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => void handleCopyMarkdown()}>
+                    {copiedMd ? <><CheckIcon className="mr-1 size-3 text-emerald-600 dark:text-emerald-400" />已复制</> : <><CopyIcon className="mr-1 size-3" />复制 Markdown</>}
+                  </Button>
                   <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => void handleExport("markdown")}>
                     <DownloadIcon className="mr-1 size-3" />Markdown
                   </Button>
@@ -523,13 +647,24 @@ export function SynthesisPage({
                     <tr className="border-b bg-muted/40 text-muted-foreground">
                       {columns.map((col) => (
                         <th key={col} className="px-3 py-2.5 font-medium whitespace-nowrap">
-                          {col}
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col)}
+                            className={cn(
+                              "inline-flex items-center gap-1 hover:text-foreground",
+                              sortCol === col && "text-primary",
+                            )}
+                            title={sortCol === col ? `当前按此列${sortDir === "asc" ? "升序" : "降序"}排列，选择切换` : "按此列排序"}
+                          >
+                            <span>{col}</span>
+                            <ArrowUpDownIcon className="size-3 opacity-60" />
+                          </button>
                         </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {saved.rows.map((row, idx) => (
+                    {displayedRows.map((row, idx) => (
                       <tr key={`${row.doi}-${idx}`} className={cn(!row.relevant && "bg-amber-500/5")}>
                         {columns.map((col) => {
                           const val = row.cells[col] ?? "文中未见"
@@ -616,6 +751,7 @@ export function SynthesisPage({
                   <button
                     type="button"
                     aria-label="关闭溯源面板"
+                    title="关闭（Esc） · 翻页（← / →）"
                     onClick={() => setActiveCell(null)}
                     className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
@@ -647,7 +783,7 @@ export function SynthesisPage({
                       </blockquote>
                     </div>
                   ) : (
-                    <p className="text-muted-foreground">该格未附带逐字摘录，可下方翻页核对 PDF 原文。</p>
+                    <p className="text-muted-foreground">此格未附带逐字摘录，可在下方翻页核对 PDF 原文。</p>
                   )}
 
                   {activeCell.row.si_files && activeCell.row.si_files.length > 0 && (

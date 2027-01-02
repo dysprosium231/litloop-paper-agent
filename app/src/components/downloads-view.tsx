@@ -1,5 +1,5 @@
 import * as React from "react"
-import { CheckCircle2Icon, ChevronRightIcon, CircleDashedIcon, ClipboardPasteIcon, FileTextIcon, FolderOpenIcon, LoaderIcon, SkipForwardIcon, XCircleIcon } from "lucide-react"
+import { CheckCircle2Icon, CheckIcon, ChevronRightIcon, CircleDashedIcon, ClipboardPasteIcon, CopyIcon, FileTextIcon, FolderOpenIcon, LoaderIcon, SkipForwardIcon, XCircleIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -133,6 +133,28 @@ function PasteList({ busy, onStart, onClose }: {
   const [error, setError] = React.useState<string | null>(null)
   const [resolved, setResolved] = React.useState<ResolvedLine[] | null>(null)
   const [resolving, setResolving] = React.useState(false)
+  const [dragging, setDragging] = React.useState(false)
+  const handleDropFile = (e: React.DragEvent<HTMLTextAreaElement>) => {
+    e.preventDefault()
+    setDragging(false)
+    const file = e.dataTransfer.files?.[0]
+    if (!file) return
+    const lower = file.name.toLowerCase()
+    if (![".txt", ".csv", ".bib", ".ris"].some((ext) => lower.endsWith(ext))) {
+      setError("请拖入 .txt、.csv、.bib 或 .ris 清单文件。")
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("清单文件过大（上限 5 MB），请拆分后再导入。")
+      return
+    }
+    file.text().then((content) => {
+      setText(content)
+      setError(null)
+      const base = file.name.replace(/\.[^.]+$/, "").trim()
+      if (base) setTitle(base)
+    }).catch(() => setError("无法读取拖入的清单文件。"))
+  }
   React.useEffect(() => {
     setResolved(null)
     if (!text.trim()) { setParsed(null); return }
@@ -159,8 +181,14 @@ function PasteList({ busy, onStart, onClose }: {
   return (
     <Card className="mb-4 space-y-3 px-5 py-4">
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} autoFocus
-        placeholder="粘贴 DOI、doi.org 链接或 arXiv 编号，每行一个，也可以夹在其他文字里"
-        className="w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-[13px] outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:border-foreground/30 dark:bg-input/30" />
+        onDragOver={(e) => { e.preventDefault(); if (!dragging) setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDropFile}
+        placeholder="粘贴或拖入 .txt / .csv / .bib / .ris 文件；每行一个 DOI、doi.org 链接或 arXiv 编号，也可以夹在其他文字里"
+        className={cn(
+          "w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 font-mono text-[13px] outline-none placeholder:font-sans placeholder:text-muted-foreground focus-visible:border-foreground/30 dark:bg-input/30",
+          dragging && "border-primary bg-primary/5",
+        )} />
       {error && <p className="text-sm text-destructive">{error}</p>}
       {parsed && (
         <div className="space-y-1 text-xs text-muted-foreground">
@@ -483,6 +511,36 @@ export function JobPane({ id, live, busy, onChanged, onStarted, onBack, onErrorA
   // Skips and the cancel take a few seconds to land (the sources wind down): say so at once.
   const [skipping, setSkipping] = React.useState<Set<string>>(() => new Set())
   const [cancelling, setCancelling] = React.useState(false)
+  const [copiedFailed, setCopiedFailed] = React.useState(false)
+  const copyFailedTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  React.useEffect(() => () => {
+    if (copyFailedTimer.current) clearTimeout(copyFailedTimer.current)
+  }, [])
+  const copyFailedDois = (dois: string[]) => {
+    const text = dois.join("\n")
+    if (!text) return
+    const done = () => {
+      setCopiedFailed(true)
+      if (copyFailedTimer.current) clearTimeout(copyFailedTimer.current)
+      copyFailedTimer.current = setTimeout(() => setCopiedFailed(false), 1800)
+    }
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => {})
+      return
+    }
+    try {
+      const ta = document.createElement("textarea")
+      ta.value = text
+      ta.style.position = "fixed"
+      ta.style.opacity = "0"
+      document.body.appendChild(ta)
+      ta.select()
+      if (document.execCommand("copy")) done()
+      document.body.removeChild(ta)
+    } catch {
+      /* ignore clipboard error */
+    }
+  }
   const skip = (doi: string) => {
     setSkipping((s) => new Set(s).add(doi.toLowerCase()))
     act(() => downloadsApi.skip(doi)).catch(() => undefined)
@@ -513,6 +571,11 @@ export function JobPane({ id, live, busy, onChanged, onStarted, onBack, onErrorA
         {running && (
           <Button size="sm" variant="outline" disabled={cancelling} onClick={cancel}>
             {cancelling ? <><LoaderIcon className="animate-spin" />正在停止…</> : "取消下载"}
+          </Button>
+        )}
+        {!running && failed.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => copyFailedDois(failed.map((i) => i.doi))}>
+            {copiedFailed ? <><CheckIcon className="text-emerald-600 dark:text-emerald-400" />已复制</> : <><CopyIcon />复制失败 DOI</>}
           </Button>
         )}
         {!running && missing.length > 0 && (
@@ -572,7 +635,7 @@ export function JobPane({ id, live, busy, onChanged, onStarted, onBack, onErrorA
           <div>
             <div className="text-sm font-medium">需要学校权限的文献 · {queued} 篇</div>
             <p className="mt-1 text-xs text-muted-foreground">
-              开放获取和 Sci-Hub 没有下到。按出版商分组，逐篇打开出版商官网，不行再走学校通道，可能需要你登录学校账号或完成人机验证。有空时逐个开始，同一出版商的登录和验证会集中在一起。
+              开放获取和 Sci-Hub 没有下到。按出版商分组，逐篇打开出版商官网，未获取到时改走学校认证，可能需要登录学校账号或完成人机验证。有空时逐个开始，同一出版商的登录和验证会集中在一起。
             </p>
           </div>
           <ul className="divide-y rounded-md border">

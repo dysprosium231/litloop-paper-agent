@@ -52,7 +52,7 @@ const SECTIONS: { title: string; ids: string[] }[] = [
 
 // One line under each page title.
 const ABOUT: Record<string, string> = {
-  sources: "配置检索接口的 API Key 与联系邮箱，填写后可点击右上角「检测」验证。",
+  sources: "配置检索接口的 API Key 与联系邮箱，填写后可选择右上角「检测」。",
   downloads: "PDF 的保存位置、文件名和下载方式。",
   network: "代理和校园网的访问方式。",
   school: "通过学校认证下载订阅期刊。",
@@ -409,7 +409,7 @@ function BuiltinPresetCard({ fields, onFieldUpdated }: {
     <Card className="space-y-3 p-5">
       <div className="space-y-1">
         <div className="text-sm font-medium">常见服务商一键预设</div>
-        <p className="text-xs text-muted-foreground">点击服务商自动填入接口地址、协议与推荐模型；除本地 Ollama 外均需填写对应 Key。</p>
+        <p className="text-xs text-muted-foreground">选择服务商即可自动填入接口地址、协议与推荐模型；除本地 Ollama 外均需填写对应 Key。</p>
       </div>
       {presets === null ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -809,7 +809,7 @@ export function SettingsPage({ groups, current, onPick, onSaved, onGuide }: {
       const { relaunch } = await import("@tauri-apps/plugin-process")
       const update = await check()
       if (!update) {
-        setInstallError("当前发布未检测到签名更新包，请点击下方按钮前往下载")
+        setInstallError("当前版本未提供自动更新包，请选择下方按钮前往下载")
         return
       }
       let total = 0
@@ -860,7 +860,7 @@ export function SettingsPage({ groups, current, onPick, onSaved, onGuide }: {
         <div className="flex flex-wrap items-center gap-x-2 border-b bg-muted/40 px-8 py-2 text-sm text-muted-foreground">
           <span>数据目录</span>
           <span className="font-mono text-xs text-foreground" title={dataDir}>{dataDir}</span>
-          <span>（论文、检索记录与设置都在这里，卸载不会删除）</span>
+          <span>（文献、检索会话与设置均保存在此，卸载不会删除）</span>
           <Button variant="link" size="sm" className="h-auto px-0" onClick={() => downloadsApi.open(dataDir).catch(() => {})}>
             打开
           </Button>

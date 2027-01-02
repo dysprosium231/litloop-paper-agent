@@ -409,7 +409,7 @@ export function ActionCardView({
       {isPending && (
         <div className="mt-3 flex items-center justify-between gap-2">
           {!canAct ? (
-            <span className="text-[11px] text-muted-foreground">生成中，完成后可操作</span>
+            <span className="text-[11px] text-muted-foreground">正在生成，完成后可操作</span>
           ) : (
             <span />
           )}

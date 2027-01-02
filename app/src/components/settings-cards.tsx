@@ -203,7 +203,7 @@ export function RouteBenchmarkCard({
         <Button size="sm" variant="outline" onClick={runBenchmark} disabled={running}>
           {running && <LoaderIcon className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
           {running
-            ? (progress ? `测速中 ${progress.done}/${progress.total}` : "测速中...")
+            ? (progress ? `正在测速 ${progress.done}/${progress.total}` : "正在测速…")
             : report ? "重新测速" : "开始测速"}
         </Button>
       </div>
@@ -389,7 +389,7 @@ export function SchoolAuthCard({
           <span className="text-xs text-muted-foreground">已收录 {totalSchools || "100+"} 所支持 WebVPN 的高校</span>
         </div>
         <p className="text-xs text-muted-foreground">
-          搜索并点击你的学校即可自动填好网关并开启 WebVPN（也可直接输入自定义学校名或代号保存）；若当前不在校园网，可点击「立即弹窗登录」提前保存登录 Cookie。
+          搜索并选择你的学校即可自动填好网关并开启 WebVPN（也可直接输入自定义学校名或代号保存）；当前不在校园网时，可选择「立即弹窗登录」提前保存登录状态。
         </p>
       </div>
 

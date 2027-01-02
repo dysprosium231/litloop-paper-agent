@@ -13,7 +13,7 @@
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 发生过什么 | 做了什么、为什么、实验结论、用户的决定，带日期和提交号 | 计划；旧条目不改，只追加 |
 
 其余文档写之前先对准位置，不要跨文件复制同一段内容：
-- **门面与在线教程**：`README.md` / `README.zh-CN.md` 只做功能总览、快速上手与文档索引；面向普通用户的分步教程写在 `website/src/content/docs/{zh,en}/`；发版记录写 `CHANGELOG.md`；本地数据与联网/脱敏边界写 `PRIVACY.md`。
+- **门面与在线教程**：`README.md`（中文主版） / `README.en.md` 只做功能总览、快速上手与文档索引；面向普通用户的分步教程写在 `website/src/content/docs/{zh,en}/`；发版记录写 `CHANGELOG.md`；本地数据与联网/脱敏边界写 `PRIVACY.md`。
 - **用户深水区参考**：外部 Agent / MCP / CLI 写 [docs/AGENT.md](docs/AGENT.md)；下载通道、代理与被封 IP 排障只写 [docs/DOWNLOAD.md](docs/DOWNLOAD.md)；`config.json` 配置键全表只写 [docs/CONFIG.md](docs/CONFIG.md)。
 - **工程契约**：代码子包布局写 [docs/LAYOUT.md](docs/LAYOUT.md)；`~/.litloop/` 共享数据格式写 [docs/APP_DATA.md](docs/APP_DATA.md)；外部 API 官方限额写 [docs/API_LIMITS.md](docs/API_LIMITS.md)；桌面界面文案规范写 [docs/UI_COPY.md](docs/UI_COPY.md)；反爬与 Elsevier 全文权益机制写 [docs/PLAYBOOK.md](docs/PLAYBOOK.md)。
 - **发版与推广备忘**：代码签名写 [docs/SIGNING.md](docs/SIGNING.md)；MCP 目录提交与演示 GIF 分镜写 [docs/DIRECTORIES.md](docs/DIRECTORIES.md)。

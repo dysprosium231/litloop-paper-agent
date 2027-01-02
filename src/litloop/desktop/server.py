@@ -974,7 +974,7 @@ def create_app(token: str) -> FastAPI:
                 message = "尚未选择高校或填写网关地址"
             elif not has_cookies:
                 session_state = "none"
-                message = "尚未保存登录 Cookie，请先点击「立即弹窗登录」"
+                message = "尚未保存学校登录状态，请先选择「立即弹窗登录」"
             else:
                 try:
                     state = str(vpnsci.session_status(cfg, timeout=(3.5, 5.0)) or "unreachable")
@@ -988,7 +988,7 @@ def create_app(token: str) -> FastAPI:
                     message = "登录状态有效，可正常通过学校 WebVPN 下载"
                 elif session_state == "expired":
                     session_valid = False
-                    message = "登录已过期，请点击「立即弹窗登录」重新认证"
+                    message = "学校认证已过期，请选择「立即弹窗登录」重新登录"
                 elif session_state == "unreachable":
                     session_valid = False
                     message = (
@@ -998,7 +998,7 @@ def create_app(token: str) -> FastAPI:
                     )
                 else:
                     session_valid = False
-                    message = "尚未保存登录 Cookie，请先点击「立即弹窗登录」"
+                    message = "尚未保存学校登录状态，请先选择「立即弹窗登录」"
         return {
             "enabled": enabled,
             "school": school,
@@ -1523,7 +1523,7 @@ def create_app(token: str) -> FastAPI:
     @app.delete("/api/agent/steering/{note_id}")
     def agent_steering_delete(note_id: int) -> dict[str, Any]:
         if not db.remove_steering_note(note_id):
-            raise HTTPException(404, "未找到该补充筛选要求")
+            raise HTTPException(404, "未找到此补充筛选要求")
         return {"removed": True}
 
     @app.post("/api/downloads/parse")
