@@ -1,36 +1,7 @@
-# 决定与实验记录
+# 决定与实验记录（2026 归档）
 
-## 2027-01-02：借鉴 `scansci-pdf` / `instsci` 合入 P0 安全/PDF 修复与 P1 性能/校验/中文底座/`ego-lite` 后端
-
-- **背景**：对照上游 `scansci-pdf` 与 `instsci` 近期演进，筛选可安全回移的 P0 安全与准确度修复及 P1 新功能，按零冲突独立分支逐项开发、独立验收后顺序 cherry-pick 合入主干（保留 `__init__.py` 的 `NO_PROXY="*"` / `truststore` 注入及 `network.py` 的代理契约不变）。
-- **合入明细（5 个 cherry-pick）**：
-  1. **`p0-security-pdf`（原 `5f406b1` → 主干 `0c310c4`）**：`http_utils.py` 新增 `institutional_ssl_verify()`（默认严格 TLS 校验，仅在 `institutional_allow_self_signed=True` 或 `LITLOOP_ALLOW_SELF_SIGNED=1` 时显式放宽）；清理 `institutional/auth.py`、`institutional/carsi_login.py`、`sources/instsci.py` 残留的 `verify=False` / `disable_warnings`；收紧 `publishers/strategies/_core.py` 与 `sources/elsevier_api.py` 的 `%PDF-` 头部校验及 Elsevier `-main.pdf`/`-mainext.pdf` 优先与 `-am.pdf`/`accepted-manuscript` 降权评分；强化 `server.py` `FastMCP` `instructions` 中的不可信数据边界说明。主干接线同时将 `sources/instsci.py` `_fetch_via_webvpn()` 无 SOCKS5 分支改为统一调用 `institutional_ssl_verify(config, label="WebVPN gateway")`。
-  2. **`p1-perf-schools`（原 `c22d2c1` → 主干 `cebfbea`）**：`network.py` 将 `_session_pool` 升级为 `threading.local()` 消除多线程会话竞争；`search/title_to_doi.py` 增加批量并发标题转 DOI；`data/webvpn.json` 与 `institutional/schools.py` 新增 BUCM / SISU 并支持用户本地 `schools.json` 覆盖；`publishers/profiles.py` 补充 Emerald / Taylor & Francis 画像。
-  3. **`p1-verify-pdf`（原 `b5998fc` → 主干 `10b1e75`）**：新增 `download/verify.py`（复用 `terms/text.py` 的 `STOPWORDS`/`plain`/`title_key`），在 `download/pipeline.py` 中接入非破坏性下载后离线 PDF 核验告警（不删文件、不改 `success`），并补齐 MDPI slug 映射。
-  4. **`p1-cn-sources`（原 `5b2bb04` → 主干 `9db263d`）**：新增 `sources/chinese.py` 中文文献标识解析与 OA 页面探测底座（自建会话 `trust_env=False`、`verify=True`，反爬/登录仅探测不绕过），暂未接入下载源总路由。
-  5. **`p1-browser-egolite`（原 `e2b8cc6` → 主干 `e5df01f`）**：新增 `browser/ego_lite.py`（零新增 Python 依赖，通过 CDP 直连本地 EGO Lite 桌面浏览器，自动拉起严格限定 loopback，`close()` 仅 detach 不杀进程）；`browser/backend.py` 注册 `ego-lite` 后端并正式弃用 `cloakbrowser`（发出 `DeprecationWarning`，保留现有回退兼容逻辑）。
-- **主干接线**：同步在 `docs/LAYOUT.md` 登记 3 个新增模块，在 `src/litloop/config.py` `DEFAULT_CONFIG` 与 `docs/CONFIG.md` 补充 `institutional_allow_self_signed` 与 5 个 `ego_lite_*` 默认键，并同步 `TODO.md` 对应条目。
-- **验证**：合入与接线后运行 `scripts/check_release_consistency.py`、`git diff --check`、CRLF 检查与全量 `pytest`。
-
-## 2027-01-02：官网文案精简与 `/tools` 聚合页及导航下拉接入
-
-- **背景**：Cloudflare 实查显示 `litloop-fracture` Worker 已挂载在 `litloop.net/tools/fracture`（`www.` 同理），提供纯浏览器本地计算的「断裂韧性计算器」，但主站 `website/` 缺少 `工具` 导航入口与 `/tools` 聚合页（访问 `/tools` 返回 404）；同时首页存在“5-tab 说明 + 核心卡点 + 6 步闭环 + 重复声明”的多重冗余文案。
-- **改动**：
-  1. **共享工具目录与导航接入**：[website/src/lib/i18n.ts](../website/src/lib/i18n.ts) 新增 `TOOLS_CATALOG` 单一事实源与双语导航标签；[website/src/layouts/BaseLayout.astro](../website/src/layouts/BaseLayout.astro) 在桌面端导航新增与 `/tools/fracture` 对齐的 `工具` 下拉菜单（外置 Worker 链接统一加 `data-astro-reload` 与 `data-astro-prefetch="false"`），并在移动端导航与页脚补充 `/tools` 入口。
-  2. **新增 `/tools` 与 `/en/tools` 聚合页**：新增 [website/src/components/ToolsView.astro](../website/src/components/ToolsView.astro)、[website/src/pages/tools.astro](../website/src/pages/tools.astro) 与 [website/src/pages/en/tools.astro](../website/src/pages/en/tools.astro)，无需修改任何 Cloudflare 路由或 DNS 配置。
-  3. **官网文案大幅精简**：[website/src/components/HomeView.astro](../website/src/components/HomeView.astro) 合并原「核心卡点」与「6 步闭环」为紧凑 4 步网格，新增单条「在线工具」横条，压缩 5-tab 说明与 4 列本地原则并移除与页脚重复的许可段落；[website/src/components/DownloadView.astro](../website/src/components/DownloadView.astro) 与 [website/src/components/SchoolsView.astro](../website/src/components/SchoolsView.astro) 同步精简副标题、提示与校验说明。
-
-## 2027-01-02：桌面端高频筛选与全局导航用户体验优化（侧栏角标、跨页 `Ctrl+L`、详情页微交互与键盘流）
-
-- **背景**：实测搁置期间，围绕桌面端核心「筛选 → 下载 → Zotero」日常高频动线做一轮纯前端离线 UX 巡检与优化（零后端契约改动）。
-- **改动**：
-  1. **侧边栏实时角标与全局 AI 助手入口**：[app/src/components/app-sidebar.tsx](../app/src/components/app-sidebar.tsx) 在「下载」「Zotero」导航项上展示待处理数量角标及下载进行中呼吸圆点（兼容展开/收起两种侧栏形态），并在底部「设置」上方新增「AI 助手」按钮。
-  2. **全局跨页 `Ctrl+L` 悬浮对话抽屉与可关闭错误条**：[app/src/App.tsx](../app/src/App.tsx) 将 `Ctrl+L` 与 `<AgentDrawer>` 提升至全局 `<SidebarInset>` 层级，在任意页面（下载 / Zotero / 分析归纳 / 设置）均可随时呼出；顶栏错误条新增关闭按钮；加入下载后的顶部通知条新增「前往下载」快捷跳转，并即时刷新侧栏角标。
-  3. **筛选效率与细节微交互**：[app/src/components/detail-pane.tsx](../app/src/components/detail-pane.tsx) 新增 DOI 一键复制（含 1.8s 绿勾反馈）与原文外链按钮、顶部「第 N / M 篇」位置指示与上一篇/下一篇按钮、可操作空状态引导卡片（重置筛选 / 新建检索 / 打开 AI 助手）；[app/src/components/paper-list.tsx](../app/src/components/paper-list.tsx) 新增搜索框内嵌一键清空按钮及键盘切篇自动平滑滚入视口；[app/src/App.tsx](../app/src/App.tsx) 补充 `J`/`K` 上下切篇与 `X` 快速排除快捷键并同步更新底部快捷键提示。
-  4. **短语与语言风格全仓审查精修**：对照 [docs/UI_COPY.md](UI_COPY.md) 扫描并统一桌面端 9 个 `.tsx` 文件及 [settings.py](../src/litloop/desktop/settings.py)、[server.py](../src/litloop/desktop/server.py) 的文案（「点击」→「选择」、「该」→「此」、「…中 / ...」→「正在… / …」、「论文 / 文章」→「文献」、「学校登录 / 学校通道」→「学校认证」、「登录 Cookie」→「学校登录状态」，去除语气词「吧」）。
-  5. **GitHub README 精简化并切换中文为主版**：重写 [README.md](../README.md) 为简洁简体中文主版（约 126 行），新增对称英文版 [README.en.md](../README.en.md)，移除冗余的 `README.zh-CN.md`，并同步更新 [AGENTS.md](../AGENTS.md)、[docs/README.md](README.md) 与 [CHARTER.md](../CHARTER.md) 中的链接引用。
-  6. **第二批桌面端交互体验优化（6 项全离线）**：新增 [app/src/lib/theme.ts](../app/src/lib/theme.ts)（跟随系统 / 浅色 / 深色三态主题切换并接入 [app/src/main.tsx](../app/src/main.tsx) 与 [app-sidebar.tsx](../app/src/components/app-sidebar.tsx)）；[citation-checker-panel.tsx](../app/src/components/citation-checker-panel.tsx) 支持拖入 `.docx`/`.md`/`.tex`/`.bib`、18 MB 体积预检与「全部 / 仅看异常项」过滤；[synthesis-view.tsx](../app/src/components/synthesis-view.tsx) 新增表内搜索、按列数值/中文排序、一键复制 Markdown 与溯源面板 `Esc`/`←`/`→` 键盘操作；[App.tsx](../app/src/App.tsx)、[paper-list.tsx](../app/src/components/paper-list.tsx)、[detail-pane.tsx](../app/src/components/detail-pane.tsx) 补充 `/` 聚焦搜索、按会话记忆上次阅读位置、`Alt+1–5` 切主页面与 `?` 快捷键速查浮层；[downloads-view.tsx](../app/src/components/downloads-view.tsx) 支持粘贴区拖入 `.txt`/`.csv`/`.bib`/`.ris` 清单与任务详情「复制失败 DOI」；[glossary-view.tsx](../app/src/components/glossary-view.tsx) 新增待确认术语「全部确认 / 全部忽略」。
-- **验证**：`app/` 下 `npm run build`、`npm run lint:copy`、`scripts/check_release_consistency.py` 及 `git diff --check` 全部通过。
+> 本文件为 2026 年历史决定与实验记录的只读归档（自原 `docs/DECISIONS.md` 原样迁入，未删改任何条目）。
+> 新决定请追加到 [2027.md](2027.md)。
 
 ## 2026-12-30：深度检索离线消融实验与 4 项胜出改进落地（标题 2-gram、多分支探索槽位、连续 2 批拐点停止、DOI 摘要缓存）
 
@@ -1768,4 +1739,3 @@ before 中没有时间戳的几家（Elsevier、ACS、Wiley、Nature），“优
 见 [litloop-journal-rank 的 TODO](https://github.com/dysprosium231/litloop-journal-rank/blob/main/TODO.md)（机构数据、公开发布前移除分区数据等）。
 
 </details>
-

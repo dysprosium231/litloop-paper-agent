@@ -7,7 +7,7 @@ agent all describe the same things the same way. Values are read with
 shown as their first and last characters only.
 
 Each test makes the smallest real request it can. Those that spend a unit of
-a provider's quota say so in ``cost`` (limits: docs/API_LIMITS.md).
+a provider's quota say so in ``cost`` (limits: docs/reference/api-limits.md).
 """
 
 from __future__ import annotations
@@ -292,7 +292,7 @@ def _get(url: str, **kw: Any):
 
 
 def _cannot_reach(name: str, raw: Any) -> str:
-    """'无法连接 <name>：<reason>' with the raw error translated (docs/UI_COPY.md 7.2)."""
+    """'无法连接 <name>：<reason>' with the raw error translated (docs/dev/UI_COPY.md 7.2)."""
     from . import error_text
     why = error_text.reason(str(raw)) if raw else "没有响应"
     return f"无法连接 {name}" if why == "出现意外错误" else f"无法连接 {name}：{why}"

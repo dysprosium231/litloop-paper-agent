@@ -15,9 +15,6 @@ description: >
 
 # litloop — 学术论文下载 MCP 服务
 
-
-<!-- include: shared/anti-scraping.md -->
-
 ## 概述
 
 litloop 是一个 MCP 服务器，提供 **22 个高层工具**，覆盖学术论文的搜索、下载（开放获取 / 灰色源 / 机构渠道）、发现与队列准备、引文导出和诊断排障。下载引擎支持 13+ 数据源并行竞速、100+ 中国高校 WebVPN。

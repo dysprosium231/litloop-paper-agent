@@ -4,7 +4,7 @@ Used by the lane fetcher (``fetcher``, ``publisher_pdf_router``) and the
 publisher access checks (``publisher_access``). The SSO fields
 (auth_url_markers, sso_text_markers, institution_input_selectors,
 institution_result_selectors) were read by the per-publisher batch
-downloader, removed 2026-10-20 (docs/DECISIONS.md); the publisher windows
+downloader, removed 2026-10-20 (docs/dev/decisions/2027.md); the publisher windows
 use ``_publisher_strategies_core._PUBLISHER_SSO_CONFIG`` instead.
 """
 

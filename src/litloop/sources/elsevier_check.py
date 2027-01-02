@@ -1,6 +1,6 @@
 """Elsevier API key 权限自检与逐篇探测（纯查询，零正文下载）。
 
-标准化流程（对应 docs/PLAYBOOK.md 的 key 权限自检）：
+标准化流程（对应 docs/dev/PLAYBOOK.md 的 key 权限自检）：
 1. 固定自检样本：大刊（Lancet）/ OA 对照 / 无 key 基线 —— 诊断 key 本身
 2. 用户样本：--doi 或 --file 逐篇双路由探测 —— 诊断具体文献
 3. 产出规范表格（固定 7 列，判定为规范化枚举）+ key 画像汇总

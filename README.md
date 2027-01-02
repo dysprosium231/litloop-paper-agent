@@ -51,7 +51,7 @@
 前往 [GitHub Releases](https://github.com/dysprosium231/litloop-paper-agent/releases/latest) 下载 Windows 安装包（**NSIS** `*-setup.exe` 或 **MSI** `*.msi`，均内置 Python 运行时，开箱即用）：
 
 - 首次打开会进入 8 步引导，填入模型接口、OpenAlex Key 与联系邮箱即可开始（不填也可先用 Crossref 试跑快速检索）；
-- **提示**：当前安装包未做代码签名（原因与计划见 [docs/SIGNING.md](docs/SIGNING.md)），首次启动若出现 SmartScreen 拦截，选择「更多信息 → 仍要运行」；应用内更新已启用 Ed25519 签名校验。
+- **提示**：当前安装包未做代码签名（原因与计划见 [docs/SIGNING.md](docs/dev/release/SIGNING.md)），首次启动若出现 SmartScreen 拦截，选择「更多信息 → 仍要运行」；应用内更新已启用 Ed25519 签名校验。
 
 ### Python / MCP / 外部 Agent
 
@@ -114,12 +114,12 @@ python scripts/build_release.py --bundle
 
 | 文档 | 内容 |
 |---|---|
-| [docs/DOWNLOAD.md](docs/DOWNLOAD.md) | 下载分层、高校认证、TUN 代理直连规则、出版商路由表与排障 |
-| [docs/AGENT.md](docs/AGENT.md) | 外部 Agent / MCP 接入、22 个工具全表、异步批量防超时与 CLI 速查 |
-| [docs/CONFIG.md](docs/CONFIG.md) | `~/.litloop/config.json` 配置键全表与默认值 |
-| [docs/API_LIMITS.md](docs/API_LIMITS.md) | 各外部接口官方限额（含核对日期）与节奏控制 |
+| [docs/DOWNLOAD.md](docs/reference/download-routes.md) | 下载分层、高校认证、TUN 代理直连规则、出版商路由表与排障 |
+| [docs/AGENT.md](docs/reference/mcp-cli.md) | 外部 Agent / MCP 接入、22 个工具全表、异步批量防超时与 CLI 速查 |
+| [docs/CONFIG.md](docs/reference/config.md) | `~/.litloop/config.json` 配置键全表与默认值 |
+| [docs/API_LIMITS.md](docs/reference/api-limits.md) | 各外部接口官方限额（含核对日期）与节奏控制 |
 | [PRIVACY.md](PRIVACY.md) | 本地存储、联网触发边界与日志/诊断包脱敏说明 |
-| [CHARTER.md](CHARTER.md) · [TODO.md](TODO.md) · [docs/DECISIONS.md](docs/DECISIONS.md) | 目标与验收标准 · 活跃进度与待办 · 决策与实验记录 |
+| [CHARTER.md](docs/dev/CHARTER.md) · [TODO.md](docs/dev/TODO.md) · [docs/DECISIONS.md](docs/dev/decisions/2027.md) | 目标与验收标准 · 活跃进度与待办 · 决策与实验记录 |
 | [CHANGELOG.md](CHANGELOG.md) | 各版本更新日志 |
 
 ## 致谢与许可证

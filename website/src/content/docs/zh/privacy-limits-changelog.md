@@ -24,7 +24,7 @@ LitLoop 纯本地运行，**没有账号系统，不上报遥测，不收集使�
 | Crossref | 免费开放；填写联系邮箱进入 Polite Pool（更高并发） | `email` |
 | Semantic Scholar | 无 Key 共享限流；可配个人 Key 提升稳定性 | 环境变量 `SEMANTIC_SCHOLAR_API_KEY` |
 
-完整核对记录与来源链接见主仓库 [docs/API_LIMITS.md](https://github.com/dysprosium231/litloop-paper-agent/blob/main/docs/API_LIMITS.md)。
+完整核对记录与来源链接见主仓库 [docs/reference/api-limits.md](https://github.com/dysprosium231/litloop-paper-agent/blob/main/docs/reference/api-limits.md)。
 
 ## 近期更新日志
 

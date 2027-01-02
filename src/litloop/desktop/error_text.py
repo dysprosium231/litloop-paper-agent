@@ -1,6 +1,6 @@
 """Raw errors (download engine, zotero-mcp, APIs) -> text the app shows.
 
-The one place that turns raw error strings into the wording docs/UI_COPY.md
+The one place that turns raw error strings into the wording docs/dev/UI_COPY.md
 (section 7) asks for. Files keep the raw text for logs and debugging; the app
 backend translates when it hands data to the app, and the app shows the raw
 text only in a tooltip.
@@ -151,7 +151,7 @@ def reason(raw: str | None) -> str | None:
     if not raw:
         return None
     hit = _match(str(raw))
-    return hit[0] if hit else "出现意外错误"  # docs/UI_COPY.md 7: the raw text goes in the tooltip
+    return hit[0] if hit else "出现意外错误"  # docs/dev/UI_COPY.md 7: the raw text goes in the tooltip
 
 
 def next_step(raw: str | None) -> str | None:

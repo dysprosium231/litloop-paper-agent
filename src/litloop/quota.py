@@ -25,7 +25,7 @@ from typing import Any
 
 from . import config as _config
 
-# Official limits (checked 2026-10-16; full list with sources in docs/API_LIMITS.md).
+# Official limits (checked 2026-10-16; full list with sources in docs/reference/api-limits.md).
 # PER_SECOND stays a little below each published per-second figure. CONCURRENCY
 # is official only for Crossref (1 public / 3 polite); the providers below that
 # publish no concurrency limit get LitLoop's own conservative choice.
@@ -165,7 +165,7 @@ DISPLAY = {"openalex": "OpenAlex", "scopus": "Scopus", "springer": "Springer Nat
 def warnings(lang: str = "en") -> list[str]:
     """Plain-language notes for providers that are nearly out of budget or being throttled.
 
-    ``lang="zh"`` gives the app's wording (docs/UI_COPY.md); agents get English.
+    ``lang="zh"`` gives the app's wording (docs/dev/UI_COPY.md); agents get English.
     """
     notes = []
     for name, s in summary().items():

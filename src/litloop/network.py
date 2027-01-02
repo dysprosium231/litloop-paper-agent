@@ -328,7 +328,7 @@ def polite_delay(config: dict[str, Any]) -> None:
 _domain_locks: dict[str, threading.Lock] = {}
 _domain_last_request: dict[str, float] = {}
 _DOMAIN_RATE_LIMIT = 0.5  # seconds between requests to same domain
-# Longer gaps where the provider's terms ask for them (docs/API_LIMITS.md):
+# Longer gaps where the provider's terms ask for them (docs/reference/api-limits.md):
 # arXiv API "no more than one request every three seconds"; CORE "five single
 # requests per 10 seconds".
 _DOMAIN_MIN_INTERVAL = {"export.arxiv.org": 3.0, "arxiv.org": 3.0, "api.core.ac.uk": 2.0}
@@ -374,7 +374,7 @@ def domain_rate_limit(url: str) -> None:
 # Per-host concurrency control (scimesh-style)
 # ============================================================
 # Inherited from the original project; not published by the providers, except
-# arXiv (single connection) and CORE (see _DOMAIN_MIN_INTERVAL). docs/API_LIMITS.md.
+# arXiv (single connection) and CORE (see _DOMAIN_MIN_INTERVAL). docs/reference/api-limits.md.
 _DEFAULT_HOST_CONCURRENCY: dict[str, int] = {
     "unpaywall.org": 3,
     "api.openalex.org": 5,

@@ -297,7 +297,7 @@ def build_resume_prompt(
     """Build the prompt to resume an interrupted or paused deep-search session.
 
     Reads only the small screening record and optional summary; never reads the
-    (potentially huge) candidate pool file (docs/APP_DATA.md).
+    (potentially huge) candidate pool file (docs/dev/APP_DATA.md).
     """
     from ..search import deep as deep_search, screening
 

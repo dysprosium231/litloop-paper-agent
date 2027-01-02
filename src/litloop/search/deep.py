@@ -9,7 +9,7 @@ routes and hands it to the agent in ranked batches for screening:
   core term in title/abstract, plus the seeds' own references and citing works.
 
 On the acceptance sets neither route alone found most targets, together they
-did (TODO.md, 2026-10-15). The first batch is ranked by
+did (docs/dev/TODO.md, 2026-10-15). The first batch is ranked by
 
     score = shared references with the seeds (anchored to the user's seeds)
             + 2 x queries the record fully matches
@@ -79,7 +79,7 @@ KNEE_RATIO = 6         # stop when 高 per batch falls below 1/6 of the best bat
 KNEE_PATIENCE = 2      # require consecutive low-yield batches before suggesting stop (SYNERGY: 0.475 -> 0.623)
 WORKERS = 4            # parallel OpenAlex requests (each chunk of 50 ids is independent)
 # OpenAlex budget guards (LitLoop's own choices, not official limits; the daily budget
-# itself is in docs/API_LIMITS.md). A reference cited by thousands of on-topic papers
+# itself is in docs/reference/api-limits.md). A reference cited by thousands of on-topic papers
 # (common in biomedicine) used to cost 50 credits for its 1000 most cited citers;
 # one 2026-10-16 round spent 2184 credits this way.
 SINGLE_REF_CAP = 200   # one reference over the cap: keep only its 200 most cited citers (one page)
@@ -627,7 +627,7 @@ def _orig_seeds(state: dict[str, Any]) -> list[str]:
 # Negative ratings pull the ranking back when snowballing drifts. On the
 # SiC/Al set, after the first 90 ratings, the 6 targets still unscreened
 # ranked [18, 39, 68, 70, 98, 1196] by the old formula and [9, 19, 30, 38, 52,
-# 56] by the model (TODO.md, 2026-10-15).
+# 56] by the model (docs/dev/TODO.md, 2026-10-15).
 
 _WORD = re.compile(r"[a-z][a-z0-9]+")
 
@@ -886,7 +886,7 @@ def _start(session: str, t0: float, question: str, queries: list[str], seeds: li
         _add(pool, rec, "seed")
     # Off by default: measured 2026-11-07 on the rare-earth set, it puts 8 of the 9 targets
     # into the pool but the ranking buries them again (the read window found 1 instead of 2).
-    # See docs/DECISIONS.md; keep it for experiments until the scorer can tell the hits apart.
+    # See docs/dev/decisions/2027.md; keep it for experiments until the scorer can tell the hits apart.
     exact_terms = _exact_terms(queries, core_terms) if load_config().get("deep_exact_queries") else []
     _phase("keywords", len(all_queries) + len(exact_terms))
     if exact_terms and not _time_exceeded(deadline, reserve_s=10.0):

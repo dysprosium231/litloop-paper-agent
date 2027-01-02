@@ -1,13 +1,17 @@
 # 外部 Agent、MCP 与命令行参考
 
 > LitLoop 桌面端默认使用**内置 Agent** 独立完成全流程，无需安装外部 CLI。本文件面向习惯在 **Claude Code、Codex CLI、WorkBuddy、DeepSeek Harness、Cursor** 等外部客户端或终端脚本中调用 LitLoop 的用户，汇总 MCP（22 个工具）与 CLI 的接入方式及关键参数。
-> 项目设计原则见 [CHARTER.md](../CHARTER.md)；配置键全表见 [CONFIG.md](CONFIG.md)；下载与机构通道细节见 [DOWNLOAD.md](DOWNLOAD.md)。
+> 项目设计原则见 [CHARTER.md](../dev/CHARTER.md)；配置键全表见 [CONFIG.md](config.md)；下载与机构通道细节见 [DOWNLOAD.md](download-routes.md)。
 
 ## 接入 MCP Server
 
 ### 方式一：桌面端一键同步（推荐）
 
-装有桌面 app 时，打开 **「设置 → 外部 Agent（可选）」**，程序会自动探测本机已安装的 **Claude Code、WorkBuddy、DeepSeek Harness、Codex CLI**，点击 **「一键配置 MCP 与技能」** 即可把 `litloop` MCP 服务与 `SKILL.md` 写入对应客户端的全局配置。
+装有桌面 app 时，打开 **「设置 → 外部 Agent（可选）」**，程序会自动探测本机已安装的 **Antigravity、Codex（桌面端 / CLI）、Claude Desktop、Cursor、WorkBuddy、DeepSeek Harness、Claude Code**，选择 **「一键配置 MCP 与技能」**（Claude Desktop 为 **「一键配置 MCP」**）即可把 `litloop` MCP 服务与技能同步写入对应客户端的全局配置。
+
+- **仅一键同步 MCP 与技能**：Antigravity、Claude Desktop（同时兼容标准版与 Windows MSIX 商店版）、Cursor，以及无 CLI 的 Codex 桌面端。
+- **可同步并作为桌面后台执行器**：Claude Code、WorkBuddy（兼容 `~/.workbuddy-ai` 与 `~/.codebuddy`）、DeepSeek Harness（同步 `desktop` / `headless` 及存在的 `web` profile，重装换路径自动刷新）、Codex CLI。
+- **Cherry Studio**：配置存在应用内部数据库里，请在 Cherry Studio 选择 **「设置 → MCP → + 添加 → 从 JSON 导入」**，粘贴下方标准 JSON 片段（桌面端设置页也提供一键复制）。
 
 ### 方式二：`uvx` / `pip` 标准接入
 
@@ -33,7 +37,7 @@ git clone https://github.com/dysprosium231/litloop-paper-agent.git ~/plugins/lit
 python ~/plugins/litloop-paper-agent/scripts/deploy.py
 ```
 
-常用参数：`--extras fast,vpnsci,patchright,zotero`（加装可选依赖）、`--with-find`（加装 `scansci-find`）、`--dry-run`（仅预览不修改）、`--clients none`（仅建 `~/.litloop/venv` 不改客户端配置）。仓库同时自带 Codex（`.codex-plugin/`）与 ZCode（`zcode-plugin/`）插件清单。
+常用参数：`--extras fast,vpnsci,patchright,zotero`（加装可选依赖）、`--with-find`（加装 `scansci-find`）、`--dry-run`（仅预览不修改）、`--clients none`（仅建 `~/.litloop/venv` 不改客户端配置）。仓库同时自带 Codex 插件清单（`.codex-plugin/`）。
 
 ### 其他服务模式（HTTP / 轻量 Web 下载页）
 
@@ -60,7 +64,7 @@ litloop web --port 8080                                           # 浏览器轻
 | **归档与引文** | `litloop_zotero_push` · `litloop_citation` | 免 API Key 本地写入 Zotero 7（支持缓存 / `file_path` / `.doi_index.json` 三级兜底）；导出 BibTeX / RIS / EndNote / APA |
 | **配置、缓存与诊断** | `litloop_config` · `litloop_diagnostics` · `litloop_cache_clear` · `litloop_tor` | 读写 `config.json`、健康/网络/通道自检、清理检索或下载缓存、可选 Tor 代理控制 |
 
-每个工具的详细参数签名由 MCP `tools/list` 自带，完整工作流规范见 [skills/litloop/reference.md](../skills/litloop/reference.md)。
+每个工具的详细参数签名由 MCP `tools/list` 自带，完整工作流规范见 [skills/litloop/reference.md](../../skills/litloop/reference.md)。
 
 </details>
 <!-- mcp-tools:end -->
@@ -77,8 +81,8 @@ litloop web --port 8080                                           # 浏览器轻
 ### 2. 输出裁剪与时间预算
 - **上下文裁剪**：`litloop_search` 与 `litloop_deep_search` 均支持 `compact=True`（剔除 `referenced_works` 等大体积内部字段）和 `abstract_chars=250`（按字符数截断摘要），防止大批量检索撑爆 Agent 上下文窗口。
 - **过滤参数**（`litloop_search`，默认均不过滤，被过滤篇数在 `filtered` 字段如实报告）：`year_from` / `year_to`、`max_cas_zone`、`max_cas_sub_zone`、`max_jcr_quartile`、`exclude_warning`、`exclude_retracted`。
-- **深度检索兼容与软预算**：`litloop_deep_search(action="rate")` 同时接受中文（`高` / `中` / `低` / `不相关`）与英文别名（`high` / `medium` / `low` / `irrelevant`）；`action="start"` 默认启用 `time_budget_s=90.0` 软时间预算守卫；开放获取配额保护上限集中记录于 [API_LIMITS.md](API_LIMITS.md)。
-- **与桌面端共享会话**：外部对话保存的筛选会话会返回 `litloop://session/<session>` 深度链接，点击即可直接唤起桌面 app 查看同一份记录（共享格式见 [APP_DATA.md](APP_DATA.md)）。
+- **深度检索兼容与软预算**：`litloop_deep_search(action="rate")` 同时接受中文（`高` / `中` / `低` / `不相关`）与英文别名（`high` / `medium` / `low` / `irrelevant`）；`action="start"` 默认启用 `time_budget_s=90.0` 软时间预算守卫；开放获取配额保护上限集中记录于 [API_LIMITS.md](api-limits.md)。
+- **与桌面端共享会话**：外部对话保存的筛选会话会返回 `litloop://session/<session>` 深度链接，点击即可直接唤起桌面 app 查看同一份记录（共享格式见 [APP_DATA.md](../dev/APP_DATA.md)）。
 
 ---
 
@@ -108,7 +112,7 @@ litloop diagnose
 
 ### 检索离线评测脚本（开发者用）
 
-修改检索或排序逻辑前后，使用 `tests/acceptance/` 测试集对比召回曲线（历史评测数据见 [DECISIONS.md](DECISIONS.md)）：
+修改检索或排序逻辑前后，使用 `tests/acceptance/` 测试集对比召回曲线（历史评测数据见 [DECISIONS.md](../dev/decisions/2027.md)）：
 
 ```bash
 python scripts/eval_deep_search.py <测试集>

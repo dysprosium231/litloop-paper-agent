@@ -1,6 +1,6 @@
 export { cn } from "cn"
 
-/** A duration written as docs/UI_COPY.md 4.10 asks: seconds under a minute, minutes and seconds under an hour, else hours and minutes. */
+/** A duration written as docs/dev/UI_COPY.md 4.10 asks: seconds under a minute, minutes and seconds under an hour, else hours and minutes. */
 export function duration(seconds: number): string {
   const s = Math.max(1, Math.round(seconds))
   if (s < 60) return `${s} 秒`

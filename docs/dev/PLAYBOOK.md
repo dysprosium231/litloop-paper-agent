@@ -1,7 +1,7 @@
 # 反爬、镜像状态墙与 Elsevier 权益维护手册（PLAYBOOK）
 
 > **职责边界**：本文件仅供开发者与编码 Agent 在修改 **`sources/scihub*.py`、`browser/` 生命周期或 `sources/elsevier_*.py`** 时查阅底层机制与历史踩坑教训。
-> 仓库日常开发总约定见 [AGENTS.md](../AGENTS.md)；面向用户的下载与排障说明见 [DOWNLOAD.md](DOWNLOAD.md)。
+> 仓库日常开发总约定见 [AGENTS.md](../../AGENTS.md)；面向用户的下载与排障说明见 [DOWNLOAD.md](../reference/download-routes.md)。
 
 ## 维护铁律（每条均对应历史真实故障）
 

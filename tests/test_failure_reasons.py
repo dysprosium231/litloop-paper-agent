@@ -73,7 +73,7 @@ def test_every_browser_error_type_has_a_reason(etype):
 
 
 def test_unknown_reason_uses_the_generic_sentence():
-    # docs/UI_COPY.md 7: unmatched reasons get the generic sentence, the raw text the tooltip.
+    # docs/dev/UI_COPY.md 7: unmatched reasons get the generic sentence, the raw text the tooltip.
     assert error_text.reason("something new went wrong") == "出现意外错误"
 
 

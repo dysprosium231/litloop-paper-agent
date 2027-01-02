@@ -1,6 +1,6 @@
 # 下载分层、高校通道与网络排障
 
-> 全量配置项默认值速查见 [CONFIG.md](CONFIG.md)；反爬机制与 Elsevier 权益底层排查备忘（供开发者维护用）见 [PLAYBOOK.md](PLAYBOOK.md)。
+> 全量配置项默认值速查见 [CONFIG.md](config.md)；反爬机制与 Elsevier 权益底层排查备忘（供开发者维护用）见 [PLAYBOOK.md](../dev/PLAYBOOK.md)。
 
 下载单篇文献时，默认采用按历史成功率排序的**错峰对冲竞速（`race_mode=hedge`）**，分层推进、首个拿到有效正式版 PDF 即返回（若先拿到预印本会暂存并继续等待正式版，所有通道均无正式版时才保留预印本并标记 `_preprint`）：
 

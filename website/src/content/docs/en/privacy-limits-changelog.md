@@ -23,7 +23,7 @@ LitLoop runs locally on your computer with **no user accounts, no telemetry, and
 | Crossref | Free; polite pool with contact email | `email` |
 | Semantic Scholar | Shared keyless rate limit; optional personal key | `SEMANTIC_SCHOLAR_API_KEY` env |
 
-See the full verified list in [docs/API_LIMITS.md](https://github.com/dysprosium231/litloop-paper-agent/blob/main/docs/API_LIMITS.md).
+See the full verified list in [docs/reference/api-limits.md](https://github.com/dysprosium231/litloop-paper-agent/blob/main/docs/reference/api-limits.md).
 
 ## Recent highlights
 

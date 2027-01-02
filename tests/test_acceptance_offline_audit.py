@@ -72,7 +72,7 @@ def test_acceptance_judgments_have_valid_labels_and_rare_earth_coverage():
         assert counts["高"] >= 5, f"{name}: expected >=5 high-relevance judgments, got {counts}"
         assert (counts["低"] + counts["不相关"]) >= 5, f"{name}: expected >=5 negative judgments, got {counts}"
 
-    # Specific audit for the multi-branch low-cross-citation set tracked in TODO.md.
+    # Specific audit for the multi-branch low-cross-citation set tracked in docs/dev/TODO.md.
     re_main = _load_json(ACCEPTANCE_DIR / "rare_earth_drug_carriers.json")
     assert len(re_main["seeds"]) == 3
     assert len(re_main["targets"]) == 9

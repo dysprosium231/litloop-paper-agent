@@ -1,6 +1,6 @@
 # LitLoop 桌面 app
 
-Tauri 2 外壳 + React / shadcn/ui 界面 + LitLoop 的 Python 后台（`litloop.desktop.server`）。设计见仓库根目录 [CHARTER.md](../CHARTER.md)「可视化 app」，数据格式见 [docs/APP_DATA.md](../docs/APP_DATA.md)。
+Tauri 2 外壳 + React / shadcn/ui 界面 + LitLoop 的 Python 后台（`litloop.desktop.server`）。设计见仓库根目录 [CHARTER.md](../docs/dev/CHARTER.md)「可视化 app」，数据格式见 [docs/APP_DATA.md](../docs/dev/APP_DATA.md)。
 
 ## 开发
 

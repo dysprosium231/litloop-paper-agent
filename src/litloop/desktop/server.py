@@ -11,7 +11,7 @@ line to stdout before serving, so the shell knows where to connect:
 
 Every request must carry the token (header ``X-LitLoop-Token``), so another
 web page in the user's browser cannot call it. Data comes from the files
-described in docs/APP_DATA.md, read and written through ``store``.
+described in docs/dev/APP_DATA.md, read and written through ``store``.
 """
 
 from __future__ import annotations
@@ -267,7 +267,7 @@ def _parse_version_tuple(version: str) -> tuple[int, ...] | None:
 
 
 def _explain(d: dict[str, Any] | None, action: str = "下载", full: bool = False) -> None:
-    """Add ``error_text`` (docs/UI_COPY.md section 7) next to a raw ``error``; the raw text stays for the tooltip."""
+    """Add ``error_text`` (docs/dev/UI_COPY.md section 7) next to a raw ``error``; the raw text stays for the tooltip."""
     from . import error_text
     if d and d.get("error"):
         d["error_text"] = error_text.message(d["error"], action) if full else error_text.reason(d["error"])

@@ -6,7 +6,7 @@ LitLoop 是纯本地运行的软件：检索、筛选、下载、Zotero 归档�
 
 - **`~/.litloop/`（可通过环境变量 `LITLOOP_DATA_DIR` 更改）**：
   - `config.json`：所有配置项与你填写的数据库 / 模型 API Key；
-  - `litloop.db`（SQLite）与 `screening/`、`syntheses/`、`downloads/`、`mcp_batches/`：筛选会话、定期追踪、对话记录、对比表结果与下载进度（详细结构见 [docs/APP_DATA.md](docs/APP_DATA.md)）；
+  - `litloop.db`（SQLite）与 `screening/`、`syntheses/`、`downloads/`、`mcp_batches/`：筛选会话、定期追踪、对话记录、对比表结果与下载进度（详细结构见 [docs/APP_DATA.md](docs/dev/APP_DATA.md)）；
   - `glossary.json`、`cache/`、`logs/litloop.log`：术语表、检索/下载缓存与本地轮转日志；
   - 学校或出版商登录产生的本地会话 cookie（权限设为仅当前用户可读；**LitLoop 从不经手或保存学校账号密码**）。
   - 删除 `~/.litloop/` 即可彻底清空全部本地设置与记录。

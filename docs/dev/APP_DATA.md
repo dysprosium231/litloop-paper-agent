@@ -4,8 +4,8 @@
 
 ## 规则
 
-- **SQLite 数据库（`litloop.db`）**：筛选会话（`sessions` 表，含 `summary_json` 与 `pool_state_json` 元数据）、每篇文献的评分与用户决策（`decisions` 表）、定期追踪（`watches` 表）、深度检索候选池表（`pool_items`）、内置 Agent 对话记录（`agent_messages` 表）与纠偏备注（`steering_notes` 表）存放在 `<litloop home>/litloop.db`，由 [`src/litloop/db.py`](../src/litloop/db.py) 读写（WAL 模式 + `busy_timeout=30000` + `IMMEDIATE` 写事务，支持多进程并发安全更新，app 对单篇评分/决定的修改直接走按行事务更新）。旧版 `<session>.json` / `<session>.pool.json` / `<session>.summary.json` / `watches.json` 在首次读取时自动幂等导入 `litloop.db`（不删除原文件），新会话不再写入这些旧 JSON 文件。
-- **JSON 文件（`store.py`）**：其余共享 JSON 文件（进度、下载任务、Agent 续跑记录、术语表等）由 [`src/litloop/store.py`](../src/litloop/store.py) 读写，写前拿 `.lock` 锁在锁内“读 → 改 → 写”并先写临时文件再原子替换，读时直接调用 `store.read_json(path)`。
+- **SQLite 数据库（`litloop.db`）**：筛选会话（`sessions` 表，含 `summary_json` 与 `pool_state_json` 元数据）、每篇文献的评分与用户决策（`decisions` 表）、定期追踪（`watches` 表）、深度检索候选池表（`pool_items`）、内置 Agent 对话记录（`agent_messages` 表）与纠偏备注（`steering_notes` 表）存放在 `<litloop home>/litloop.db`，由 [`src/litloop/db.py`](../../src/litloop/db.py) 读写（WAL 模式 + `busy_timeout=30000` + `IMMEDIATE` 写事务，支持多进程并发安全更新，app 对单篇评分/决定的修改直接走按行事务更新）。旧版 `<session>.json` / `<session>.pool.json` / `<session>.summary.json` / `watches.json` 在首次读取时自动幂等导入 `litloop.db`（不删除原文件），新会话不再写入这些旧 JSON 文件。
+- **JSON 文件（`store.py`）**：其余共享 JSON 文件（进度、下载任务、Agent 续跑记录、术语表等）由 [`src/litloop/store.py`](../../src/litloop/store.py) 读写，写前拿 `.lock` 锁在锁内“读 → 改 → 写”并先写临时文件再原子替换，读时直接调用 `store.read_json(path)`。
 - **版本**：每个 JSON 文件带 `schema`（`store.SCHEMA`，当前为 1），`litloop.db` 通过 `PRAGMA user_version`（`db.DB_SCHEMA`，当前为 2）和 `schema_migrations` 表记录迁移版本。读到比自己新的版本时抛 `SchemaTooNew`，app 应提示“请更新 LitLoop”，不要硬读。改字段含义或删字段时加版本号；只加字段不用。
 - **app 不读候选池**：`pool_items` 表一次深度检索可达数千篇、上百 MB，只给 Agent（`deep.py`）用；app 需要的都在 `sessions`（含 `summary_json`、`pool_state_json` 的 `last_batch`）、`decisions` 表和进度文件里。
 - **刷新**：进度文件每 0.5 秒内最多写一次，app 每 1–2 秒读一次即可；概况与筛选记录每出一批或每存一次评分才变，可按修改时间或接口响应判断是否重读。

@@ -6,8 +6,6 @@ Asserts that the version is identical across:
 - pyproject.toml
 - src/litloop/__init__.py
 - .codex-plugin/plugin.json
-- zcode-plugin/.zcode-plugin/plugin.json
-- zcode-plugin/marketplace.json
 - app/src-tauri/tauri.conf.json (the installer's file name and version)
 - server.json (the MCP registry entry, when present)
 
@@ -73,16 +71,9 @@ def _read_version_sources() -> list[tuple[str, str]]:
 
     for rel in (
         ".codex-plugin/plugin.json",
-        "zcode-plugin/.zcode-plugin/plugin.json",
     ):
         data = json.loads((ROOT / rel).read_text(encoding="utf-8"))
         sources.append((rel, str(data.get("version", ""))))
-
-    marketplace = json.loads((ROOT / "zcode-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    for plugin in marketplace.get("plugins", []):
-        if plugin.get("name") == "litloop":
-            sources.append(("zcode-plugin/marketplace.json", str(plugin.get("version", ""))))
-            break
 
     tauri = json.loads((ROOT / "app" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
     sources.append(("app/src-tauri/tauri.conf.json", str(tauri.get("version", ""))))
@@ -126,7 +117,7 @@ def _check_skill_docs() -> list[str]:
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         problems.append(r.stdout.strip() or r.stderr.strip())
-    for rel in ("skills/litloop/reference.md", "skills/litloop/SKILL.md", "zcode-plugin/skills/litloop/SKILL.md"):
+    for rel in ("skills/litloop/reference.md", "skills/litloop/SKILL.md"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         for retired in RETIRED_TOOLS:
             if retired in text:
@@ -160,13 +151,13 @@ def _check_swallowed_exceptions() -> list[str]:
 
 
 def _check_layout() -> list[str]:
-    """Every module of src/litloop is named in docs/LAYOUT.md (AGENTS.md "where code goes"):
+    """Every module of src/litloop is named in docs/dev/LAYOUT.md (AGENTS.md "where code goes"):
     a subpackage's module in that subpackage's table row, a top-level one in the 顶层 line.
     Subpackages LAYOUT describes as a group (many sources, publisher strategies,
     extractors) only need their folder named."""
-    layout_path = ROOT / "docs" / "LAYOUT.md"
+    layout_path = ROOT / "docs" / "dev" / "LAYOUT.md"
     if not layout_path.exists():
-        return ["docs/LAYOUT.md is missing"]
+        return ["docs/dev/LAYOUT.md is missing"]
     layout = layout_path.read_text(encoding="utf-8")
     rows = {m.group(1): m.group(0) for m in re.finditer(r"(?m)^\| `([\w/]+)/` \|.*$", layout)}
     top = next((line for line in layout.splitlines() if line.startswith("顶层：")), "")
@@ -181,17 +172,17 @@ def _check_layout() -> list[str]:
         if folder == ".":
             if path.name in ("__init__.py", "__main__.py") or f"`{path.name}`" in top:
                 continue
-            problems.append(f"module not in docs/LAYOUT.md: {rel.as_posix()} (top level: add it to the top-level line, or move it into a subpackage)")
+            problems.append(f"module not in docs/dev/LAYOUT.md: {rel.as_posix()} (top level: add it to the top-level line, or move it into a subpackage)")
             continue
         if path.name == "__init__.py":
             continue
         group = next((g for g in grouped if folder == g or folder.startswith(g + "/")), None)
         if group:
             if f"`{group.split('/')[0]}/`" not in layout:
-                problems.append(f"subpackage not in docs/LAYOUT.md: {group}/")
+                problems.append(f"subpackage not in docs/dev/LAYOUT.md: {group}/")
             continue
         if f"`{path.name}`" not in rows.get(folder, ""):
-            problems.append(f"module not in docs/LAYOUT.md: {rel.as_posix()} (add it to the `{folder}/` row)")
+            problems.append(f"module not in docs/dev/LAYOUT.md: {rel.as_posix()} (add it to the `{folder}/` row)")
     return sorted(set(problems))
 
 

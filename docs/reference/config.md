@@ -2,7 +2,7 @@
 
 所有设置保存在 `~/.litloop/config.json`（可通过环境变量 `LITLOOP_DATA_DIR` 修改根目录），可通过桌面端「设置」页、MCP 工具 `litloop_config` 或命令行 `litloop config-cmd <key> [value]` 查看与修改。
 
-> 下载分层、高校认证、TUN 代理规则以及**批量下载被封 IP 的应对方法**见 [DOWNLOAD.md](DOWNLOAD.md)；各外部接口的官方限额与节流依据见 [API_LIMITS.md](API_LIMITS.md)。
+> 下载分层、高校认证、TUN 代理规则以及**批量下载被封 IP 的应对方法**见 [DOWNLOAD.md](download-routes.md)；各外部接口的官方限额与节流依据见 [API_LIMITS.md](api-limits.md)。
 
 ## 路径、命名与缓存
 
@@ -21,7 +21,7 @@
 | 配置项 | 默认值 | 说明 |
 |---|---:|---|
 | `agent_backend` | `builtin` | 桌面端任务执行后端：`builtin`（默认，内置 Agent 直连模型 API）或 `command`（调用外部 CLI Harness） |
-| `builtin_agent_preset` | 空 | 内置 Agent 服务商预设 ID（`deepseek`、`qwen`、`kimi`、`glm`、`siliconflow`、`openai`、`anthropic`、`openrouter`、`ollama`） |
+| `builtin_agent_preset` | 空 | 内置 Agent 服务商预设 ID（`deepseek`、`qwen`、`kimi`、`glm`、`siliconflow`、`openai`、`anthropic`、`gemini`、`openrouter`、`ollama`） |
 | `builtin_agent_provider` | `openai` | 接口协议：`openai`（OpenAI 兼容接口）或 `anthropic`（Anthropic Messages 原生接口） |
 | `builtin_agent_base_url` | 空 | 模型接口地址；留空使用对应服务商默认地址（本地 Ollama 如 `http://127.0.0.1:11434/v1`） |
 | `builtin_agent_api_key` | 空 | 内置 Agent 的 API Key（本地 Ollama / vLLM 无需填写） |

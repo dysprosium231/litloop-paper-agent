@@ -13,9 +13,6 @@ download queues, access diagnostics, and result reporting. The full workflow
 reference is `reference.md` in this skill's folder; read it when the task needs
 detailed tool routing or configuration guidance.
 
-
-<!-- include: shared/anti-scraping.md -->
-
 ## Route by intent
 
 - Search or identify papers: `litloop_search`, `litloop_deep_search` (pass

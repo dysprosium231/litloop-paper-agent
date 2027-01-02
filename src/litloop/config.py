@@ -124,7 +124,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "is_campus_network": False,
     "tor_proxy": os.environ.get("TOR_PROXY", ""),
     # Optional Springer Nature Meta API key (not the TDM key above): abstracts of Springer Nature papers,
-    # free plan 500 requests/day. See docs/API_LIMITS.md.
+    # free plan 500 requests/day. See docs/reference/api-limits.md.
     "springer_meta_api_key": "",
     "springer_meta_daily_limit": 500,
     "tor_use_bridges": False,

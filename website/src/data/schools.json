@@ -110,6 +110,11 @@
     "type": "webvpn"
   },
   {
+    "name": "北京中医药大学",
+    "province": "北京",
+    "type": "webvpn"
+  },
+  {
     "name": "华北电力大学",
     "province": "北京",
     "type": "webvpn"
@@ -621,6 +626,11 @@
   },
   {
     "name": "上海交通大学医学院",
+    "province": "上海",
+    "type": "webvpn"
+  },
+  {
+    "name": "上海外国语大学",
     "province": "上海",
     "type": "webvpn"
   },

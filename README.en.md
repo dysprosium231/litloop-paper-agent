@@ -51,7 +51,7 @@ Press `Ctrl+L` on any screen to toggle the floating built-in AI assistant drawer
 Download a Windows installer from [GitHub Releases](https://github.com/dysprosium231/litloop-paper-agent/releases/latest) (**NSIS** `*-setup.exe` or **MSI** `*.msi`, both bundle their own Python runtime):
 
 - The 8-step first-run guide walks you through setting up a model endpoint, OpenAlex key and contact email (quick search also works keyless via Crossref);
-- **Note**: installers are currently unsigned (see [docs/SIGNING.md](docs/SIGNING.md)) — on first launch click **More info → Run anyway** on SmartScreen. In-app updates are Ed25519-signed.
+- **Note**: installers are currently unsigned (see [docs/SIGNING.md](docs/dev/release/SIGNING.md)) — on first launch click **More info → Run anyway** on SmartScreen. In-app updates are Ed25519-signed.
 
 ### Python / MCP / External Agents
 
@@ -114,12 +114,12 @@ Step-by-step user guides live on [litloop.net/en/docs](https://litloop.net/en/do
 
 | Document | Contents |
 |---|---|
-| [docs/DOWNLOAD.md](docs/DOWNLOAD.md) | Download layers, campus routes, TUN proxy direct rules, publisher table & troubleshooting |
-| [docs/AGENT.md](docs/AGENT.md) | External agent / MCP setup, 22-tool reference, async batch polling & CLI reference |
-| [docs/CONFIG.md](docs/CONFIG.md) | Full `~/.litloop/config.json` key reference and defaults |
-| [docs/API_LIMITS.md](docs/API_LIMITS.md) | Official external API limits (with check dates) and pacing rules |
+| [docs/DOWNLOAD.md](docs/reference/download-routes.md) | Download layers, campus routes, TUN proxy direct rules, publisher table & troubleshooting |
+| [docs/AGENT.md](docs/reference/mcp-cli.md) | External agent / MCP setup, 22-tool reference, async batch polling & CLI reference |
+| [docs/CONFIG.md](docs/reference/config.md) | Full `~/.litloop/config.json` key reference and defaults |
+| [docs/API_LIMITS.md](docs/reference/api-limits.md) | Official external API limits (with check dates) and pacing rules |
 | [PRIVACY.md](PRIVACY.md) | Local storage, outbound request boundaries and log/diagnostic redaction |
-| [CHARTER.md](CHARTER.md) · [TODO.md](TODO.md) · [docs/DECISIONS.md](docs/DECISIONS.md) | Goals & acceptance criteria · active roadmap & to-dos · decisions & experiment log |
+| [CHARTER.md](docs/dev/CHARTER.md) · [TODO.md](docs/dev/TODO.md) · [docs/DECISIONS.md](docs/dev/decisions/2027.md) | Goals & acceptance criteria · active roadmap & to-dos · decisions & experiment log |
 | [CHANGELOG.md](CHANGELOG.md) | Release notes per version |
 
 ## Credits & License

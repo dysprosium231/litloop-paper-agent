@@ -12,7 +12,7 @@ which is larger than at the time, so its estimates run high: use replayed
 points for when the rule fires, logged ones for the estimate.
 
 Nothing here changes a session; the rule is not tuned until there are a dozen
-or so stop points (TODO.md, review item 13).
+or so stop points (docs/dev/TODO.md, review item 13).
 
     python scripts/stop_calibration.py            # every session
     python scripts/stop_calibration.py --since 20261017 --all-points

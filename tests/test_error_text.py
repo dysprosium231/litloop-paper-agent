@@ -1,4 +1,4 @@
-"""Raw engine / Zotero errors become the wording of docs/UI_COPY.md section 7."""
+"""Raw engine / Zotero errors become the wording of docs/dev/UI_COPY.md section 7."""
 
 import pytest
 

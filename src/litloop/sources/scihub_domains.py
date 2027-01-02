@@ -3,7 +3,7 @@
 Also the single persistent home for verification-wall state (ALTCHA /
 interactive gates) — scihub.py's pacing helpers read/write the wall_state
 table here. Do NOT build parallel in-memory or JSON health stores: three
-generations of exactly that caused constant rework (see docs/PLAYBOOK.md).
+generations of exactly that caused constant rework (see docs/dev/PLAYBOOK.md).
 """
 
 from __future__ import annotations
