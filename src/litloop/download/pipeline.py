@@ -231,6 +231,10 @@ _MDPI_SLUGS = {
     # 2026-10-18, HTTP probe: 10.3390/ma17071608 -> materials-17-01608.pdf,
     # 10.3390/nano8110961 -> nanomaterials-08-00961.pdf (the short form 404s).
     "ma": "materials", "nano": "nanomaterials",
+    # 2027-01-02, verified from public DOI/CDN records (not live-probed offline):
+    # 10.3390/catal13030607 -> catalysts, 10.3390/cryst -> crystals,
+    # 10.3390/met -> metals, 10.3390/s -> sensors.
+    "catal": "catalysts", "cryst": "crystals", "met": "metals", "s": "sensors",
 }
 
 
@@ -592,18 +596,23 @@ def run_scihub_then_single(
     fast = [e for e in entries if e.identifier in ids and (
         e.oa_url or (e.channel if e.channel not in ("", "auto") else predict_channel(e.identifier)) in fast_channels
         or (springer_key and e.identifier.lower().startswith("10.1007/")))]
+    fast_titles = {e.identifier: e.title for e in fast if e.identifier and e.title}
     if fast:
         _progress.update(phase="开放获取")
         for e in fast:
             _progress.item_stage(e.identifier, "正在下载开放获取全文")
         for r in _run_fast_lane(fast, out, config, workers=min(8, len(fast)), progress=None):
             if r.get("success"):
+                title_hint = fast_titles.get(str(r.get("doi") or ""), "")
                 # Safety net when _run_fast_lane is replaced or returns an unindexed hit.
-                _persist_fast_lane_result(r, out, config, skip_if_indexed=True)
+                _persist_fast_lane_result(r, out, config, skip_if_indexed=True, title=title_hint)
+                _attach_pdf_verification(r, title=title_hint)
                 results[r["doi"]] = r
                 _progress.advance(True, current=r["doi"])
                 _progress.item_result(r["doi"], r)
         _lap(f"open-access round, {len(results)}/{len(fast)} papers")
+
+    entry_titles = {e.identifier: e.title for e in entries if e.identifier and e.title}
 
     def _one(ident: str, **kw: Any) -> dict[str, Any]:
         if _sources._CANCEL_GEN[0] != gen0:
@@ -615,6 +624,8 @@ def run_scihub_then_single(
             r = {"success": False, "error": str(exc)}
         r.setdefault("doi", ident)
         r.setdefault("identifier", ident)
+        if r.get("success"):
+            _attach_pdf_verification(r, title=entry_titles.get(ident, ""))
         return r
 
     from ..sources.scihub import too_new
@@ -1063,12 +1074,42 @@ def _fetch_si_for_results(results: list[dict[str, Any]], out: Path, config: dict
 _OA_BROWSER_LOCK = threading.Lock()
 
 
+def _attach_pdf_verification(result: dict[str, Any], *, title: str = "") -> None:
+    """Attach non-destructive PDF verification summary fields to a result dict.
+
+    Never deletes downloaded files and never flips ``success`` to False.
+    """
+    if not result.get("success") or "pdf_verified" in result:
+        return
+    file_str = str(result.get("file") or "")
+    if not file_str:
+        return
+    try:
+        from .verify import verify_pdf
+
+        check = verify_pdf(file_str, title=title)
+        verified = bool(check.get("verified"))
+        warning = str(check.get("warning") or "")
+        result["pdf_verified"] = verified
+        result["pdf_verify_warning"] = warning
+        if not verified and warning:
+            logger.warning(
+                "PDF verification warning for %s (%s): %s",
+                result.get("doi") or file_str,
+                check.get("reason") or "warning",
+                warning,
+            )
+    except Exception as exc:
+        logger.debug("PDF verification skipped for %s: %s", result.get("doi") or file_str, exc)
+
+
 def _persist_fast_lane_result(
     result: dict[str, Any],
     out: Path,
     config: dict[str, Any],
     *,
     skip_if_indexed: bool = False,
+    title: str = "",
 ) -> None:
     """Persist a successful fast-lane download to DOI index(es) and global cache immediately."""
     if not result.get("success") or not result.get("doi"):
@@ -1089,6 +1130,7 @@ def _persist_fast_lane_result(
         from ..sources import _auto_rename, _same_dir, _update_doi_index
 
         _auto_rename(result, doi, config, doi=doi, target_dir=out)
+        _attach_pdf_verification(result, title=title)
         file_str = str(result.get("file") or "")
         if file_str:
             file_path = Path(file_str)
@@ -1206,7 +1248,8 @@ def _run_fast_lane(
             except Exception as exc:
                 r = {"success": False, "doi": entry.identifier, "identifier": entry.identifier, "error": str(exc)}
             if r.get("success"):
-                _persist_fast_lane_result(r, out, config)
+                _persist_fast_lane_result(r, out, config, title=entry.title)
+                _attach_pdf_verification(r, title=entry.title)
             else:
                 r.setdefault("identifier", entry.identifier)
             if progress is not None:
