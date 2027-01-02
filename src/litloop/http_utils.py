@@ -3,19 +3,43 @@
 import logging
 import os
 import time
-import urllib3
 
 import requests
 
 logger = logging.getLogger(__name__)
 
-# Auto-detect local HTTP connector and disable SSL verification warnings.
-if os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY") or \
-   os.environ.get("http_proxy") or os.environ.get("https_proxy"):
-    _SSL_VERIFY = False
-    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-else:
-    _SSL_VERIFY = True
+# TLS verification stays enabled by default even when proxy env vars exist.
+_SSL_VERIFY = True
+
+
+def institutional_ssl_verify(
+    config: dict | None = None,
+    *,
+    label: str = "institutional gateway",
+) -> bool:
+    """Return TLS verify flag for campus/institutional gateways.
+
+    Verification is enabled by default. Self-signed certificates are only
+    permitted when explicitly opted in via ``institutional_allow_self_signed=True``
+    in config or the ``LITLOOP_ALLOW_SELF_SIGNED=1`` environment variable.
+    """
+    env_raw = os.environ.get("LITLOOP_ALLOW_SELF_SIGNED", "").strip()
+    env_allow = env_raw.lower() in ("1", "true", "yes")
+    cfg_allow = bool((config or {}).get("institutional_allow_self_signed", False))
+    if cfg_allow or env_allow:
+        reason = (
+            "institutional_allow_self_signed=True"
+            if cfg_allow
+            else f"LITLOOP_ALLOW_SELF_SIGNED={env_raw}"
+        )
+        logger.warning(
+            "TLS certificate verification disabled for %s (%s). "
+            "Only use this for trusted campus gateways with self-signed certificates.",
+            label,
+            reason,
+        )
+        return False
+    return True
 
 
 def request_with_retry(

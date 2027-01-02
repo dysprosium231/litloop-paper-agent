@@ -933,13 +933,9 @@ def _visible_browser_download(
             except Exception:
                 pass
 
-            # Try fetch from current page context
+            # Try fetch from current page context, preserving full URL host and query params.
             current_url = page.url
-            from urllib.parse import urlparse
-            parsed = urlparse(current_url)
-            # Try absolute fetch
-            abs_paths = [parsed.path]
-            fetch_result2 = _try_browser_fetch_pdf(page, abs_paths)
+            fetch_result2 = _try_browser_fetch_pdf(page, [current_url])
             if fetch_result2:
                 pdf_bytes = fetch_result2
                 output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1885,7 +1881,7 @@ def _get_elsevier_pii(doi: str) -> str | None:
         from ...network import USER_AGENT
         resp = requests.get(
             f"https://api.crossref.org/works/{doi}",
-            timeout=10, verify=False,
+            timeout=10,
             headers={"User-Agent": USER_AGENT},
         )
         if resp.status_code != 200:

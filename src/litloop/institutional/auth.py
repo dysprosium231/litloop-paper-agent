@@ -143,9 +143,8 @@ class WebVPNAuth:
                     "Chrome/120.0.0.0 Safari/537.36"
                 )
             })
-            if os.environ.get("HTTP_PROXY") or os.environ.get("HTTPS_PROXY") or \
-               os.environ.get("http_proxy") or os.environ.get("https_proxy"):
-                self._session.verify = False
+            from ..http_utils import institutional_ssl_verify
+            self._session.verify = institutional_ssl_verify(self.config, label="WebVPN session")
             proxy = self.config.get("network_proxy", "")
             if proxy:
                 self._session.proxies = {

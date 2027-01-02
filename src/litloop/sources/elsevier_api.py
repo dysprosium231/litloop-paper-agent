@@ -184,14 +184,33 @@ def _attachment_metadata(el: ET.Element) -> str:
 
 
 def _attachment_score(eid: str, metadata: str) -> int:
+    eid_low = eid.lower()
     haystack = f"{eid} {metadata}".lower()
     score = 0
-    if eid.lower().endswith(".pdf"):
+    if eid_low.endswith(".pdf"):
         score += 20
     if "pdf" in haystack:
         score += 10
-    if "main" in haystack or "full-text" in haystack or "fulltext" in haystack:
-        score += 100
+    is_am = (
+        eid_low.endswith("-am.pdf")
+        or "-am.pdf" in eid_low
+        or "accepted-manuscript" in haystack
+        or "accepted manuscript" in haystack
+    )
+    is_main_pdf = (
+        eid_low.endswith("-main.pdf")
+        or eid_low.endswith("-mainext.pdf")
+        or "-main.pdf" in eid_low
+        or "-mainext.pdf" in eid_low
+    )
+    # Elsevier places accepted manuscripts under .../main/application/pdf/... too,
+    # so bare "main" in metadata must not boost -am.pdf to match Version of Record.
+    if is_main_pdf and not is_am:
+        score += 120
+    elif not is_am and ("full-text" in haystack or "fulltext" in haystack):
+        score += 60
+    if is_am:
+        score -= 80
     if "page-count" in haystack or "pages" in haystack:
         score += 5
     if "attachment-size" in haystack or "filesize" in haystack or "file-size" in haystack:
@@ -414,23 +433,6 @@ def _api_request(
             timeout=30,
             allow_redirects=True,
         )
-    except requests.exceptions.SSLError:
-        try:
-            session = requests.Session()
-            session.trust_env = False
-            if proxies:
-                session.proxies = proxies
-            resp = session.get(
-                url,
-                headers=headers,
-                params=params,
-                timeout=30,
-                allow_redirects=True,
-                verify=False,
-            )
-        except requests.RequestException as e:
-            logger.warning("Elsevier API request failed: %s", e)
-            return None
     except requests.RequestException as e:
         logger.warning("Elsevier API request failed: %s", e)
         return None
