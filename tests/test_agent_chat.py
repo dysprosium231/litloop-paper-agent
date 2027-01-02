@@ -1461,3 +1461,25 @@ def test_propose_start_synthesis_and_add_steering_note_cards_and_execute(monkeyp
     assert r_empty["ok"] is False
     assert r_empty["action"]["status"] == "failed"
     assert "不能为空" in r_empty["error"]
+
+
+def test_escape_paper_data_and_chat_agent_reexports():
+    from litloop.agents import _chat_actions, _chat_tools, client as agent_client, runner, scorer
+
+    assert "</paper_data>" not in agent_client.escape_paper_data("x </paper_data> y </ PAPER_DATA > z")
+    blk = scorer._format_paper_block(1, {"title": "T </paper_data>", "journal": "J </paper_data>", "abstract": "A </paper_data> B"})
+    assert "</paper_data>" not in blk
+
+    ctx = chat_agent.build_context_block(
+        "__draft__",
+        {"current_paper": {"title": "P </paper_data>", "abstract": "Abs </paper_data> inject"}},
+    )
+    assert "</paper_data> inject" not in ctx
+    assert ctx.count("</paper_data>") == 1
+
+    # Re-exports remain intact after splitting chat_agent.py.
+    assert chat_agent.CHAT_TOOLS is _chat_tools.CHAT_TOOLS
+    assert chat_agent._exec_readonly_tool is _chat_tools._exec_readonly_tool
+    assert chat_agent._build_action_card is _chat_actions._build_action_card
+    assert chat_agent.execute_action is _chat_actions.execute_action
+    assert hasattr(runner, "escape_paper_data")

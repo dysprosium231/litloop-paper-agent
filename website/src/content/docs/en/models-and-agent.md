@@ -13,7 +13,7 @@ LitLoop uses its built-in agent by default so you can run the workflow without i
 - **Conversational planner (`Ctrl+L`)**: discusses criteria, plans queries, answers questions about focused papers, and proposes editable confirmation cards for state-changing actions.
 - **Concurrent scoring pipeline**: scores abstracts in chunks of 5 papers (3 workers for cloud APIs, 1 worker for local Ollama), saves each chunk immediately, and retries missing items.
 
-## 9 provider presets
+## 10 provider presets
 
 Configure presets under **Settings → Built-in Agent**. Presets fill in the endpoint URL and recommended models without overwriting a saved API key:
 
@@ -26,14 +26,15 @@ Configure presets under **Settings → Built-in Agent**. Presets fill in the end
 | SiliconFlow | OpenAI-compatible | Hosted open-weight models such as DeepSeek-V3 and R1 |
 | OpenAI | OpenAI-compatible | `gpt-4.1` and `gpt-4.1-mini` |
 | Anthropic (Claude) | Native Messages API | `claude-sonnet-4-5` and `claude-haiku-4-5` |
+| Google Gemini | OpenAI-compatible | `gemini-2.5-flash` and `gemini-2.5-pro`; generous free tier (proxy or overseas network may be required) |
 | OpenRouter | OpenAI-compatible | Single key across multiple model families |
 | Local Ollama | OpenAI-compatible | Runs locally without an API key; data stays on your machine |
 
-## Single-paper PDF Q&A and literature synthesis
+## Full-text Q&A, synthesis, and review drafting
 
-- **In-drawer full-text grounding (`read_paper_pdf`)**: query any PDF downloaded for the active session (via the desktop app, MCP, or CLI into your save folder) directly in the `Ctrl+L` drawer. The built-in agent locates the most relevant pages and cites `[p.N]` page anchors.
-- **Comparison matrix and citation auditing**: the Stage 3 **Synthesis** table extractor (including Supporting Information and figure or table captions) and Layer 2 **Citation checker** claim-support auditor reuse your primary model (`plan_model` or `model`).
+- **Single- and cross-paper grounding**: query PDF text, figure/table captions, and Supporting Information (`read_paper_pdf`), search across downloaded PDFs in the active session (`search_session_pdfs`), or run single-paper citation snowballing (`find_related_papers`) directly inside the `Ctrl+L` drawer with `[p.N]` or `[Author Year, p.N]` anchors.
+- **Comparison matrix to citation check**: generate a traceable comparison summary or Related Work draft (with `[N]` citations and `[p.N]` coordinates) from the Stage 3 **Synthesis** table and hand it off to the **Citation checker** in one click.
 
-## Reasoning controls and cost transparency
+## Reasoning controls, caching, and cost transparency
 
-Switch active chat models and reasoning effort (`off`, `low`, `medium`, or `high`) directly inside the `Ctrl+L` drawer. Batch abstract scoring forces reasoning off for higher throughput and lower cost. LitLoop tracks input tokens, output tokens, and estimated reference costs for each run.
+Switch active chat models and reasoning effort (`off`, `low`, `medium`, or `high`) directly inside the `Ctrl+L` drawer. Planning and batch scoring use native JSON mode and prompt prefix caching (`cache_read_tokens`) to cut retries and token spend. LitLoop tracks input tokens, output tokens, cache hits, and estimated reference costs for each run.

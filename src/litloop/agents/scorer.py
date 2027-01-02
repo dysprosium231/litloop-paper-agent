@@ -11,7 +11,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Any, Callable
 
 from .. import db
-from .client import chat, estimate_cost, model_config, normalize_usage, recommended_concurrency, strip_thinking
+from .client import chat, escape_paper_data, estimate_cost, model_config, normalize_usage, recommended_concurrency, strip_thinking
 
 VALID_RELEVANCE = frozenset({"高", "中", "低", "不相关"})
 
@@ -184,14 +184,14 @@ def _parse_chunk_ratings(raw_text: str, expected_ns: set[int]) -> dict[int, dict
 
 
 def _format_paper_block(n: int, paper: dict[str, Any]) -> str:
-    title = str(paper.get("title") or "").strip() or "（无标题）"
+    title = escape_paper_data(str(paper.get("title") or "").strip() or "（无标题）")
     year = paper.get("year") or "年份未知"
-    journal = str(paper.get("journal") or "").strip() or "期刊未知"
+    journal = escape_paper_data(str(paper.get("journal") or "").strip() or "期刊未知")
     rank = str(paper.get("journal_rank") or "").strip()
     journal_part = f"{journal} [{rank}]" if rank else journal
     abstract = str(paper.get("abstract") or "").strip()
     if abstract:
-        abstract_part = abstract[:1200]
+        abstract_part = escape_paper_data(abstract[:1200])
     else:
         abstract_part = "（无摘要）"
     return f"[{n}] 标题：{title}\n年份：{year} | 期刊：{journal_part}\n摘要：{abstract_part}"
