@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 from ..search import deep, screening
 from ..search.quick import search_papers_v2
+from ..terms import glossary, text as _terms_text
 
 
 def _brief(paper: dict[str, Any]) -> dict[str, Any]:
@@ -35,16 +36,74 @@ def _brief(paper: dict[str, Any]) -> dict[str, Any]:
 
 
 def search(query: str, limit: int = 10, sort: str | None = None,
-           year_from: int | None = None, year_to: int | None = None) -> dict[str, Any]:
+           year_from: int | None = None, year_to: int | None = None,
+           max_cas_zone: int | None = None, max_jcr_quartile: int | None = None,
+           exclude_warning: bool = False) -> dict[str, Any]:
     """Quick search. Returns the papers plus how many were filtered out."""
     stats: dict[str, Any] = {}
     expansions: list[dict[str, Any]] = []
-    papers = search_papers_v2(query, limit=min(int(limit or 10), 50), sort=sort,
-                              year_from=year_from, year_to=year_to,
-                              stats=stats, expansions=expansions)
+    kwargs: dict[str, Any] = {
+        "limit": min(int(limit or 10), 50),
+        "sort": sort,
+        "year_from": year_from,
+        "year_to": year_to,
+        "stats": stats,
+        "expansions": expansions,
+    }
+    if max_cas_zone is not None:
+        kwargs["max_cas_zone"] = max_cas_zone
+    if max_jcr_quartile is not None:
+        kwargs["max_jcr_quartile"] = max_jcr_quartile
+    if exclude_warning:
+        kwargs["exclude_warning"] = True
+    papers = search_papers_v2(query, **kwargs)
     return {"query": query, "count": len(papers), "papers": [_brief(p) for p in papers],
             "filtered": {k: v for k, v in stats.items() if v} or None,
             "glossary": expansions or None}
+
+
+def lookup_glossary(query: str = "") -> dict[str, Any]:
+    """Look up active user glossary entries and enabled built-in element pairs."""
+    all_entries = glossary.in_use()
+    q_raw = str(query or "").strip()
+    q_plain = _terms_text.plain(q_raw)
+    q_low = q_raw.lower()
+
+    user_hits: list[dict[str, Any]] = []
+    builtin_hits: list[dict[str, Any]] = []
+    for entry in all_entries:
+        if not isinstance(entry, dict):
+            continue
+        terms = [str(t).strip() for t in (entry.get("terms") or []) if str(t).strip()]
+        if not terms:
+            continue
+        note = str(entry.get("note") or "").strip()
+        if q_raw:
+            matched = any(
+                q_low in t.lower() or (q_plain and q_plain in _terms_text.plain(t))
+                for t in terms
+            ) or (note and q_low in note.lower())
+            if not matched:
+                continue
+        row: dict[str, Any] = {
+            "id": str(entry.get("id") or ""),
+            "terms": terms,
+            "source": str(entry.get("source") or ""),
+        }
+        if note:
+            row["note"] = note
+        if row["source"] == "builtin":
+            builtin_hits.append(row)
+        else:
+            user_hits.append(row)
+
+    matched_entries = (user_hits + builtin_hits)[:30]
+    return {
+        "query": q_raw,
+        "count": len(matched_entries),
+        "total_in_use": len(all_entries),
+        "entries": matched_entries,
+    }
 
 
 def deep_search_start(question: str, queries: list[str], seeds: list[str],
@@ -105,8 +164,14 @@ TOOLS: list[dict[str, Any]] = [
          "query": {"type": "string", "description": "检索式，可用 | 分隔同义词"},
          "limit": {"type": "integer", "description": "最多返回几篇，默认 10"},
          "sort": {"type": "string", "enum": ["cited", "date"], "description": "按被引或时间排序"},
-         "year_from": {"type": "integer"}, "year_to": {"type": "integer"}},
+         "year_from": {"type": "integer"}, "year_to": {"type": "integer"},
+         "max_cas_zone": {"type": "integer", "description": "仅保留中科院分区 ≤ 此值的期刊"},
+         "max_jcr_quartile": {"type": "integer", "description": "仅保留 JCR 分区 ≤ Q 此值的期刊"},
+         "exclude_warning": {"type": "boolean", "description": "是否排除预警期刊"}},
          "required": ["query"]}},
+    {"name": "lookup_glossary", "description": "查询当前启用的领域词表（用户同义词/缩写与内置化学元素），最多返回 30 条。",
+     "parameters": {"type": "object", "properties": {
+         "query": {"type": "string", "description": "按词条关键词筛选；留空列出前 30 条"}}}},
     {"name": "deep_search_start", "description": "建候选池并给出第一批待筛文献；需要 4–8 条英文检索词和 1–3 篇种子。",
      "parameters": {"type": "object", "properties": {
          "question": {"type": "string", "description": "用户的研究问题"},
@@ -147,6 +212,7 @@ TOOLS: list[dict[str, Any]] = [
 
 FUNCTIONS: dict[str, Callable[..., Any]] = {
     "search": search,
+    "lookup_glossary": lookup_glossary,
     "deep_search_start": deep_search_start,
     "deep_search_rate": deep_search_rate,
     "deep_search_next": deep_search_next,

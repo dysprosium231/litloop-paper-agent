@@ -92,3 +92,43 @@ def test_every_schema_names_a_function_and_stays_short():
     for tool in tools.TOOLS:
         assert len(tool["description"]) <= 200, tool["name"]
         assert tool["parameters"]["type"] == "object"
+
+
+def test_lookup_glossary_filters_and_caps_at_30(monkeypatch):
+    entries = [
+        {"id": "u1", "terms": ["PDC", "polymer-derived ceramic"], "source": "user", "note": "陶瓷前驱体"},
+        *[
+            {"id": f"element:E{i}", "terms": [f"E{i}", f"elem{i}"], "source": "builtin"}
+            for i in range(40)
+        ],
+    ]
+    monkeypatch.setattr(tools.glossary, "in_use", lambda: entries)
+
+    all_out = tools.lookup_glossary("")
+    assert all_out["total_in_use"] == 41
+    assert all_out["count"] == 30
+    assert all_out["entries"][0]["id"] == "u1"
+
+    filtered = tools.lookup_glossary("polymer derived")
+    assert filtered["count"] == 1
+    assert filtered["entries"][0]["terms"] == ["PDC", "polymer-derived ceramic"]
+    assert filtered["entries"][0]["note"] == "陶瓷前驱体"
+
+
+def test_search_forwards_journal_filters_only_when_non_default(monkeypatch):
+    seen_calls: list[dict] = []
+
+    def fake(query, **kwargs):
+        seen_calls.append({"query": query, "kwargs": kwargs})
+        return []
+
+    monkeypatch.setattr(tools, "search_papers_v2", fake)
+    tools.search("SiC")
+    assert "max_cas_zone" not in seen_calls[0]["kwargs"]
+    assert "max_jcr_quartile" not in seen_calls[0]["kwargs"]
+    assert "exclude_warning" not in seen_calls[0]["kwargs"]
+
+    tools.search("SiC", max_cas_zone=2, max_jcr_quartile=1, exclude_warning=True)
+    assert seen_calls[1]["kwargs"]["max_cas_zone"] == 2
+    assert seen_calls[1]["kwargs"]["max_jcr_quartile"] == 1
+    assert seen_calls[1]["kwargs"]["exclude_warning"] is True

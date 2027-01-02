@@ -825,6 +825,18 @@ export default function App() {
       reload()
       const msg = typeof result?.message === "string" && result.message ? result.message : "已更新筛选记录"
       showNotice(msg)
+    } else if (action.kind === "start_synthesis") {
+      const targetSession = (typeof result?.session === "string" && result.session)
+        || (typeof action.params.session === "string" && action.params.session)
+        || ""
+      if (targetSession && targetSession !== sid) {
+        setSid(targetSession)
+      }
+      setSection("synthesis")
+      showNotice(typeof result?.message === "string" && result.message ? result.message : "已开始分析归纳，可在「分析归纳」页查看进度")
+    } else if (action.kind === "add_steering_note") {
+      const msg = typeof result?.message === "string" && result.message ? result.message : "已添加筛选偏好备注"
+      showNotice(msg)
     }
   }, [sid, reload, downloads, zotero, showNotice])
 

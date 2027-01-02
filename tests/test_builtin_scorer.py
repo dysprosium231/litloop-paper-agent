@@ -27,7 +27,7 @@ def test_config_defaults_use_builtin_backend():
 
 
 def test_provider_presets_and_lookup():
-    assert len(PROVIDER_PRESETS) == 9
+    assert len(PROVIDER_PRESETS) == 10
     expected_ids = {
         "deepseek",
         "qwen",
@@ -36,6 +36,7 @@ def test_provider_presets_and_lookup():
         "siliconflow",
         "openai",
         "anthropic",
+        "gemini",
         "openrouter",
         "ollama",
     }
@@ -121,6 +122,7 @@ def test_collect_user_feedback(monkeypatch):
 def test_score_papers_concurrent_retry_and_cancel(monkeypatch):
     cfg = {"builtin_agent_provider": "openai", "builtin_agent_model": "deepseek-chat"}
     prompts: list[str] = []
+    systems: list[str] = []
     lock = threading.Lock()
     first_chunk_calls = 0
 
@@ -130,6 +132,7 @@ def test_score_papers_concurrent_retry_and_cancel(monkeypatch):
         content = messages[0]["content"]
         with lock:
             prompts.append(content)
+            systems.append(system)
         # Chunk 1 has [1] and [2]; fail [2] on the first call to verify single retry for missing only.
         if "[1] 标题：" in content and "[2] 标题：" in content:
             with lock:
@@ -162,7 +165,13 @@ def test_score_papers_concurrent_retry_and_cancel(monkeypatch):
         ["研究界面微结构"],
         papers,
         config=cfg,
-        few_shots=[{"title": "Old", "agent_relevance": "高", "user_relevance": "不相关", "reject_reason": "非渗流"}],
+        few_shots=[{
+            "title": "Old",
+            "agent_relevance": "高",
+            "user_relevance": "不相关",
+            "reject_reason": "非渗流",
+            "abstract_snippet": "This old paper studied casting.",
+        }],
         steering_notes=["排除纯模拟研究"],
         chunk_size=2,
         max_workers=2,
@@ -175,7 +184,15 @@ def test_score_papers_concurrent_retry_and_cancel(monkeypatch):
     assert res["usage"]["input_tokens"] == 230
     assert res["usage"]["output_tokens"] == 45
     assert progress_events[-1][0] == 3 and progress_events[-1][1] == 3
-    assert any("（无摘要）" in p and "排除纯模拟研究" in p and "非渗流" in p for p in prompts)
+    # Static rubric, untrusted boundary, steering notes, and few-shots stay identical in system prompt.
+    assert len(set(systems)) == 1
+    sys_msg = systems[0]
+    assert "不可信" in sys_msg and "排除纯模拟研究" in sys_msg and "非渗流" in sys_msg
+    assert "This old paper studied casting." in sys_msg
+    # User messages hold only <paper_data> for the current chunk.
+    assert all("<paper_data>" in p and "</paper_data>" in p for p in prompts)
+    assert all("排除纯模拟研究" not in p and "非渗流" not in p for p in prompts)
+    assert any("（无摘要）" in p for p in prompts)
     assert any(("X" * 1200) in p and ("X" * 1201) not in p for p in prompts)
 
     # Stop event set before start cancels immediately
@@ -534,3 +551,91 @@ def test_scorer_missing_abstract_prompt_and_think_stripping(monkeypatch):
     )
     assert res["missing"] == []
     assert res["ratings"][0]["relevance"] == "低"
+
+
+def test_collect_user_feedback_balanced_and_prioritizes_reject_reason(monkeypatch):
+    long_abs = "B" * 240
+    monkeypatch.setattr(
+        db,
+        "load_screening",
+        lambda session: {
+            "items": [
+                {"title": "Pos1", "relevance": "低", "user_relevance": "高", "abstract": long_abs},
+                {"title": "NegReason1", "relevance": "高", "user_relevance": "不相关", "reject_reason": "老理由"},
+                {"title": "NegPlain1", "relevance": "高", "user_relevance": "低"},
+                {"title": "NegReason2", "relevance": "中", "decision": "rejected", "reject_reason": "新理由"},
+                {"title": "NegPlain2", "relevance": "高", "user_relevance": "不相关"},
+                {"title": "Pos2", "relevance": "低", "decision": "selected", "abstract": "selected abs"},
+                {"title": "Pos3", "relevance": "低", "user_relevance": "中"},
+            ]
+        },
+    )
+    # limit=4 -> up to 2 most recent positives (Pos2, Pos3) + 2 negatives prioritizing reject_reason (NegReason1, NegReason2)
+    fb = collect_user_feedback("sess-bal", limit=4)
+    assert [x["title"] for x in fb] == ["NegReason1", "NegReason2", "Pos2", "Pos3"]
+    assert fb[2]["abstract_snippet"] == "selected abs"
+
+    # When only 1 positive exists, backfill remaining slots from negatives.
+    monkeypatch.setattr(
+        db,
+        "load_screening",
+        lambda session: {
+            "items": [
+                {"title": "OnlyPos", "relevance": "低", "user_relevance": "高", "abstract": long_abs},
+                {"title": "N1", "relevance": "高", "user_relevance": "不相关"},
+                {"title": "N2", "relevance": "高", "user_relevance": "低"},
+                {"title": "N3", "relevance": "中", "user_relevance": "不相关", "reject_reason": "主题不符"},
+            ]
+        },
+    )
+    fb2 = collect_user_feedback("sess-bf", limit=4)
+    assert [x["title"] for x in fb2] == ["OnlyPos", "N1", "N2", "N3"]
+    assert len(fb2[0]["abstract_snippet"]) == 180
+
+
+def test_parse_chunk_ratings_english_aliases():
+    raw = json.dumps({
+        "ratings": [
+            {"n": 1, "relevance": "High", "reason": "r1"},
+            {"n": 2, "relevance": "medium", "reason": "r2"},
+            {"n": 3, "relevance": "MED", "reason": "r3"},
+            {"n": 4, "relevance": "low", "reason": "r4"},
+            {"n": 5, "relevance": "Irrelevant", "reason": "r5"},
+            {"n": 6, "relevance": "none", "reason": "r6"},
+            {"n": 7, "relevance": "not_relevant", "reason": "r7"},
+            {"n": 8, "relevance": "Not Relevant", "reason": "r8"},
+            {"n": 9, "relevance": "unknown", "reason": "r9"},
+        ]
+    })
+    parsed = scorer._parse_chunk_ratings(raw, set(range(1, 10)))
+    assert parsed[1]["relevance"] == "高"
+    assert parsed[2]["relevance"] == "中"
+    assert parsed[3]["relevance"] == "中"
+    assert parsed[4]["relevance"] == "低"
+    assert parsed[5]["relevance"] == "不相关"
+    assert parsed[6]["relevance"] == "不相关"
+    assert parsed[7]["relevance"] == "不相关"
+    assert parsed[8]["relevance"] == "不相关"
+    assert 9 not in parsed
+
+
+def test_scorer_passes_json_mode_and_cache_control_when_supported(monkeypatch):
+    seen_kwargs: dict[str, Any] = {}
+
+    def kw_chat(messages, tools=None, **kwargs):
+        seen_kwargs.update(kwargs)
+        return {"text": '{"ratings": [{"n": 1, "relevance": "高", "reason": "ok"}]}', "usage": {}}
+
+    monkeypatch.setattr(scorer, "chat", kw_chat)
+    res = score_papers(
+        "q",
+        ["c1"],
+        [{"title": "T1", "abstract": "A1"}],
+        config={"builtin_agent_provider": "openai", "builtin_agent_model": "deepseek-chat"},
+    )
+    assert res["missing"] == []
+    assert seen_kwargs["json_mode"] is True
+    assert seen_kwargs["cache_control"] is True
+
+    prompt = scorer._build_user_prompt("q", ["c1"], [(1, {"title": "T1", "abstract": "A1"})], None, None)
+    assert "研究问题：q" in prompt and "<paper_data>" in prompt and "</paper_data>" in prompt

@@ -45,6 +45,13 @@ interface BatchScreenItem {
   note?: string
 }
 
+interface SynthesisSchemaCol {
+  key: string
+  label?: string
+  unit?: string
+  description?: string
+}
+
 function decisionLabel(d?: string | null): string {
   if (d === "selected") return "入选"
   if (d === "rejected") return "排除"
@@ -108,6 +115,9 @@ export function ActionCardView({
     if (action.kind === "batch_screen") {
       return { ...params, items: batchItems.filter((it) => selectedNos.has(it.n)) }
     }
+    if (action.kind === "add_steering_note") {
+      return { ...params, note: String(params.note ?? "").trim() }
+    }
     if (action.kind !== "add_glossary") return params
     const items = glossaryInput
       .split(/[,，\n]+/)
@@ -155,6 +165,19 @@ export function ActionCardView({
       setBusy(null)
     }
   }
+
+  const schemaCols = React.useMemo<SynthesisSchemaCol[]>(
+    () => (action.kind === "start_synthesis" && Array.isArray(action.params.schema)
+      ? (action.params.schema as SynthesisSchemaCol[]).filter((c) => c && typeof c === "object")
+      : []),
+    [action.kind, action.params.schema],
+  )
+  const synthesisPdfCount = typeof params.pdf_count === "number"
+    ? params.pdf_count
+    : Array.isArray(params.dois)
+      ? params.dois.length
+      : null
+  const noteEmpty = action.kind === "add_steering_note" && !String(params.note ?? "").trim()
 
   const downloadCount = Array.isArray(params.dois)
     ? params.dois.length
@@ -399,6 +422,51 @@ export function ActionCardView({
               </div>
             </div>
           )}
+
+          {action.kind === "start_synthesis" && (
+            <div className="space-y-2">
+              {synthesisPdfCount !== null && (
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span>目标 PDF</span>
+                  <span className="font-medium text-foreground">{synthesisPdfCount} 篇</span>
+                </div>
+              )}
+              {schemaCols.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-muted-foreground">抽取列（{schemaCols.length}）</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {schemaCols.map((col, ci) => {
+                      const label = col.label || col.key
+                      const unit = typeof col.unit === "string" ? col.unit.trim() : ""
+                      return (
+                        <span
+                          key={`${col.key || label}-${ci}`}
+                          title={col.description || undefined}
+                          className="rounded-md border bg-background/70 px-2 py-0.5 text-[11px] text-foreground"
+                        >
+                          {label}
+                          {unit && <span className="ml-1 text-muted-foreground">{unit}</span>}
+                        </span>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {action.kind === "add_steering_note" && (
+            <label className="block space-y-1">
+              <span className="text-muted-foreground">筛选偏好备注</span>
+              <textarea
+                rows={3}
+                value={String(params.note ?? "")}
+                onChange={(e) => setField("note", e.target.value)}
+                placeholder="例如：侧重实验验证，排除综述"
+                className="w-full resize-y rounded-md border bg-background px-2.5 py-1.5 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+            </label>
+          )}
         </div>
       )}
 
@@ -410,6 +478,8 @@ export function ActionCardView({
         <div className="mt-3 flex items-center justify-between gap-2">
           {!canAct ? (
             <span className="text-[11px] text-muted-foreground">正在生成，完成后可操作</span>
+          ) : noteEmpty ? (
+            <span className="text-[11px] text-muted-foreground">填写筛选偏好备注后确认</span>
           ) : (
             <span />
           )}
@@ -426,7 +496,8 @@ export function ActionCardView({
             <Button
               size="sm"
               className="h-7 px-3 text-xs"
-              disabled={!canAct || busy !== null}
+              disabled={!canAct || busy !== null || noteEmpty}
+              title={noteEmpty ? "填写筛选偏好备注后确认" : undefined}
               onClick={() => void handleConfirm()}
             >
               {busy === "confirm" ? <LoaderIcon className="size-3 animate-spin" /> : "确认执行"}

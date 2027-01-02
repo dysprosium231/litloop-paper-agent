@@ -55,6 +55,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "model": "qwen-plus",
         "plan_model": "qwen-max",
         "rate_model": "qwen-turbo",
+        "extra_models": ["qwen-max", "qwen-turbo", "qwen-long"],
         "needs_key": True,
         "note": "阿里云百炼 OpenAI 兼容接口，国内直连快",
         "link": "https://bailian.console.aliyun.com/",
@@ -67,6 +68,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "model": "moonshot-v1-32k",
         "plan_model": "moonshot-v1-32k",
         "rate_model": "moonshot-v1-8k",
+        "extra_models": ["moonshot-v1-8k", "moonshot-v1-128k"],
         "needs_key": True,
         "note": "月之暗面长文本模型，适合带大量摘要的筛选",
         "link": "https://platform.moonshot.cn/console/api-keys",
@@ -79,6 +81,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "model": "glm-4-plus",
         "plan_model": "glm-4-plus",
         "rate_model": "glm-4-flash",
+        "extra_models": ["glm-4-flash", "glm-4-air"],
         "needs_key": True,
         "note": "glm-4-flash 免费/极低价，适合批量评分",
         "link": "https://open.bigmodel.cn/usercenter/apikeys",
@@ -120,6 +123,19 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "link": "https://console.anthropic.com/settings/keys",
     },
     {
+        "id": "gemini",
+        "label": "Google Gemini",
+        "protocol": "openai",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-2.5-flash",
+        "plan_model": "gemini-2.5-pro",
+        "rate_model": "gemini-2.5-flash",
+        "extra_models": ["gemini-2.5-pro", "gemini-2.5-flash-lite"],
+        "needs_key": True,
+        "note": "Google AI Studio OpenAI 兼容接口，支持免费额度，需代理或海外网络",
+        "link": "https://aistudio.google.com/apikey",
+    },
+    {
         "id": "openrouter",
         "label": "OpenRouter",
         "protocol": "openai",
@@ -139,6 +155,7 @@ PROVIDER_PRESETS: list[dict[str, Any]] = [
         "model": "qwen2.5:14b",
         "plan_model": "qwen2.5:14b",
         "rate_model": "qwen2.5:7b",
+        "extra_models": ["qwen2.5:7b", "qwen2.5:32b", "llama3.1:8b"],
         "max_workers": 1,
         "needs_key": False,
         "note": "本机运行，无需 API Key，数据不出本地",
@@ -167,6 +184,8 @@ _MODEL_PRICING: dict[str, tuple[str, float, float]] = {
     "gpt-4.1-mini": ("USD", 0.4, 1.6),
     "claude-sonnet-4-5": ("USD", 3.0, 15.0),
     "claude-haiku-4-5": ("USD", 0.8, 4.0),
+    "gemini-2.5-flash": ("USD", 0.30, 2.50),
+    "gemini-2.5-pro": ("USD", 1.25, 10.00),
     "deepseek/deepseek-chat-v3-0324": ("USD", 0.27, 1.1),
     "anthropic/claude-sonnet-4": ("USD", 3.0, 15.0),
     "openai/gpt-4.1-mini": ("USD", 0.4, 1.6),
@@ -196,7 +215,18 @@ def normalize_usage(usage: dict[str, Any] | None) -> dict[str, int]:
     tot = _int(usage.get("total_tokens"))
     if tot == 0 and (inp or out):
         tot = inp + out
-    return {"input_tokens": inp, "output_tokens": out, "total_tokens": tot}
+    details = usage.get("prompt_tokens_details")
+    raw_cached = (
+        usage.get("cache_read_tokens")
+        or usage.get("cache_read_input_tokens")
+        or usage.get("prompt_cache_hit_tokens")
+        or (details.get("cached_tokens") if isinstance(details, dict) else 0)
+    )
+    cached = _int(raw_cached)
+    result = {"input_tokens": inp, "output_tokens": out, "total_tokens": tot}
+    if cached > 0:
+        result["cache_read_tokens"] = cached
+    return result
 
 
 def estimate_cost(usage_by_model: dict[str, dict[str, int]]) -> dict[str, Any]:
@@ -204,6 +234,7 @@ def estimate_cost(usage_by_model: dict[str, dict[str, int]]) -> dict[str, Any]:
     total_in = 0
     total_out = 0
     total_all = 0
+    total_cached = 0
     by_model: dict[str, dict[str, int]] = {}
     currencies: set[str] = set()
     unknown = False
@@ -218,6 +249,7 @@ def estimate_cost(usage_by_model: dict[str, dict[str, int]]) -> dict[str, Any]:
         total_in += norm["input_tokens"]
         total_out += norm["output_tokens"]
         total_all += norm["total_tokens"]
+        total_cached += norm.get("cache_read_tokens", 0)
 
         pricing = _MODEL_PRICING.get(model)
         if pricing is None:
@@ -240,7 +272,7 @@ def estimate_cost(usage_by_model: dict[str, dict[str, int]]) -> dict[str, Any]:
         else:
             cost_text = f"约 {symbol}{estimated:.2f}"
 
-    return {
+    summary: dict[str, Any] = {
         "input_tokens": total_in,
         "output_tokens": total_out,
         "total_tokens": total_all,
@@ -249,6 +281,9 @@ def estimate_cost(usage_by_model: dict[str, dict[str, int]]) -> dict[str, Any]:
         "estimated": estimated,
         "cost_text": cost_text,
     }
+    if total_cached > 0:
+        summary["cache_read_tokens"] = total_cached
+    return summary
 
 ANTHROPIC_VERSION = "2023-06-01"
 REASONING_EFFORTS = ("off", "low", "medium", "high")
@@ -324,17 +359,23 @@ def _headers(cfg: dict[str, str]) -> dict[str, str]:
 
 
 def _payload(cfg: dict[str, str], messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None,
-             max_tokens: int, system: str) -> dict[str, Any]:
+             max_tokens: int, system: str, json_mode: bool = False,
+             cache_control: bool = False) -> dict[str, Any]:
     body: dict[str, Any] = {"model": cfg["model"], "max_tokens": max_tokens}
     effort = (cfg.get("reasoning_effort") or "off").strip().lower()
     if cfg["protocol"] == "anthropic":
         body["messages"] = [m for m in messages if m.get("role") != "system"]
         if system:
-            body["system"] = system
+            if cache_control:
+                body["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+            else:
+                body["system"] = system
         if tools:
             body["tools"] = [{"name": t["name"], "description": t.get("description", ""),
                               "input_schema": t.get("parameters") or {"type": "object", "properties": {}}}
                              for t in tools]
+            if cache_control:
+                body["tools"][-1]["cache_control"] = {"type": "ephemeral"}
         if effort in _ANTHROPIC_THINKING_BUDGET:
             budget = _ANTHROPIC_THINKING_BUDGET[effort]
             body["thinking"] = {"type": "enabled", "budget_tokens": budget}
@@ -346,6 +387,8 @@ def _payload(cfg: dict[str, str], messages: list[dict[str, Any]], tools: list[di
                           "function": {"name": t["name"], "description": t.get("description", ""),
                                        "parameters": t.get("parameters") or {"type": "object", "properties": {}}}}
                          for t in tools]
+    elif json_mode:
+        body["response_format"] = {"type": "json_object"}
     host = (urlparse(cfg["base_url"]).hostname or "").lower()
     is_deepseek = host == "deepseek.com" or host.endswith(".deepseek.com")
     if effort in ("low", "medium", "high"):
@@ -389,12 +432,14 @@ def _parse(cfg: dict[str, str], data: dict[str, Any]) -> dict[str, Any]:
         for call in message.get("tool_calls") or []:
             fn = call.get("function") or {}
             raw = fn.get("arguments") or "{}"
+            tc: dict[str, Any] = {"id": call.get("id", ""), "name": fn.get("name", ""), "arguments": {}}
             try:
                 args = json.loads(raw) if isinstance(raw, str) else dict(raw)
-            except ValueError:
-                args = {}
-            out["tool_calls"].append({"id": call.get("id", ""), "name": fn.get("name", ""),
-                                      "arguments": args})
+                tc["arguments"] = args
+            except ValueError as exc:
+                tc["arguments_error"] = str(exc)
+                tc["raw_arguments"] = str(raw)[:300]
+            out["tool_calls"].append(tc)
         out["stop"] = choice.get("finish_reason") or ""
     if reasoning_parts:
         out["reasoning"] = "".join(reasoning_parts)
@@ -521,7 +566,8 @@ def _post(url: str, headers: dict[str, str], body: dict[str, Any], config: dict[
 
 def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None, *,
          config: dict[str, Any] | None = None, system: str = "", max_tokens: int = 2048,
-         timeout: float = 120, task: str = "default", reasoning_effort: str | None = None) -> dict[str, Any]:
+         timeout: float = 120, task: str = "default", reasoning_effort: str | None = None,
+         json_mode: bool = False, cache_control: bool = False) -> dict[str, Any]:
     """One round trip. ``tools`` are ``{"name", "description", "parameters"}``."""
     cfg = model_config(config, task=task)
     if reasoning_effort and reasoning_effort.strip().lower() in REASONING_EFFORTS:
@@ -533,8 +579,21 @@ def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = No
     if not system:  # a system message passed in the list works too
         system = "\n".join(m.get("content") or "" for m in messages
                            if m.get("role") == "system").strip()
-    body = _payload(cfg, messages, tools, max_tokens, system)
-    data = _post(_endpoint(cfg), _headers(cfg), body, config or {}, timeout)
+    body = _payload(cfg, messages, tools, max_tokens, system,
+                    json_mode=json_mode, cache_control=cache_control)
+    url = _endpoint(cfg)
+    headers = _headers(cfg)
+    try:
+        data = _post(url, headers, body, config or {}, timeout)
+    except RuntimeError as exc:
+        msg = str(exc).lower()
+        if (json_mode and "response_format" in body and "http 400" in msg
+                and ("response_format" in msg or "json_object" in msg)):
+            retry_body = dict(body)
+            retry_body.pop("response_format", None)
+            data = _post(url, headers, retry_body, config or {}, timeout)
+        else:
+            raise
     return _parse(cfg, data)
 
 
@@ -596,13 +655,15 @@ def _parse_openai_sse(
     for idx in sorted(tool_buf):
         entry = tool_buf[idx]
         raw_args = entry["arguments"] or "{}"
+        tc: dict[str, Any] = {"id": entry["id"], "name": entry["name"], "arguments": {}}
         try:
             args = json.loads(raw_args)
-        except ValueError:
-            args = {}
-        if not isinstance(args, dict):
-            args = {}
-        tool_calls.append({"id": entry["id"], "name": entry["name"], "arguments": args})
+            if isinstance(args, dict):
+                tc["arguments"] = args
+        except ValueError as exc:
+            tc["arguments_error"] = str(exc)
+            tc["raw_arguments"] = raw_args[:300]
+        tool_calls.append(tc)
 
     out: dict[str, Any] = {"text": "".join(text_parts), "tool_calls": tool_calls, "stop": stop, "usage": usage}
     if reasoning_parts:
@@ -627,13 +688,15 @@ def _parse_anthropic_sse(
         if blk.get("type") != "tool_use":
             return
         raw_in = blk.get("input_json") or "{}"
+        tc: dict[str, Any] = {"id": blk.get("id", ""), "name": blk.get("name", ""), "arguments": {}}
         try:
             args = json.loads(raw_in)
-        except ValueError:
-            args = {}
-        if not isinstance(args, dict):
-            args = {}
-        tool_calls.append({"id": blk.get("id", ""), "name": blk.get("name", ""), "arguments": args})
+            if isinstance(args, dict):
+                tc["arguments"] = args
+        except ValueError as exc:
+            tc["arguments_error"] = str(exc)
+            tc["raw_arguments"] = raw_in[:300]
+        tool_calls.append(tc)
 
     for raw_line in lines:
         line = (raw_line or "").strip()
@@ -983,6 +1046,7 @@ def chat_stream(
     timeout: float = 120,
     task: str = "default",
     reasoning_effort: str | None = None,
+    cache_control: bool = False,
     on_delta: Callable[[str], None] | None = None,
     on_reasoning: Callable[[str], None] | None = None,
     cancel_event: threading.Event | None = None,
@@ -999,7 +1063,7 @@ def chat_stream(
         system = "\n".join(
             m.get("content") or "" for m in messages if m.get("role") == "system"
         ).strip()
-    body = _payload(cfg, messages, tools, max_tokens, system)
+    body = _payload(cfg, messages, tools, max_tokens, system, cache_control=cache_control)
     body["stream"] = True
     if cfg["protocol"] == "openai":
         body["stream_options"] = {"include_usage": True}

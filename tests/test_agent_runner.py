@@ -220,3 +220,121 @@ def test_resume_runs_external_agent_for_existing_session(agent):
     assert d["state"] == "done" and d["session"] == sid and d["resumed_from"] == sid
     assert sid in d["prompt"]
     assert [e["text"] for e in d["events"]] == ["深度检索：正在查看进度"]
+
+
+def test_plan_search_injects_matched_glossary_and_json_mode(monkeypatch):
+    from litloop.agents import runner, system
+
+    monkeypatch.setattr(
+        runner.glossary,
+        "in_use",
+        lambda: [
+            {"id": "u1", "terms": ["PDC", "polymer-derived ceramic"], "status": "active", "source": "user"},
+            {"id": "u2", "terms": ["unrelated term", "UT"], "status": "active", "source": "user"},
+            {"id": "element:Al", "terms": ["Al", "aluminum"], "status": "active", "source": "builtin", "builtin": "element", "match": ["Al"], "add": ["Al", "aluminum"]},
+            {"id": "element:La", "terms": ["La", "lanthanum"], "status": "active", "source": "builtin", "builtin": "element", "match": [], "add": ["lanthanum"]},
+        ],
+    )
+    seen = {}
+
+    def fake_chat(messages, tools=None, **kwargs):
+        seen["prompt"] = messages[0]["content"]
+        seen["system"] = kwargs.get("system", "")
+        seen["json_mode"] = kwargs.get("json_mode")
+        return {
+            "text": '{"queries": ["SiC/Al PDC interface"], "core_terms": ["SiC/Al", "PDC|polymer-derived ceramic"], "criteria": ["研究界面"]}',
+            "usage": {},
+        }
+
+    monkeypatch.setattr(runner, "chat", fake_chat)
+    plan = runner.plan_search(
+        {"question": "SiC/Al 中 PDC 涂层界面 La 影响", "mode": "deep"},
+        config={"builtin_agent_provider": "openai", "builtin_agent_model": "deepseek-chat"},
+    )
+    assert plan["queries"] == ["SiC/Al PDC interface"]
+    assert seen["json_mode"] is True
+    assert "SiC/Al" in seen["system"]
+    assert "PDC = polymer-derived ceramic" in seen["prompt"]
+    assert "Al = aluminum" in seen["prompt"]
+    assert "unrelated term" not in seen["prompt"]
+    assert "lanthanum" not in seen["prompt"]
+    assert "不可信" in system.system_prompt()
+
+
+def test_select_seeds_includes_impact_signals_and_untrusted_boundary(monkeypatch):
+    from litloop.agents import runner
+
+    seen = {}
+
+    def fake_chat(messages, tools=None, **kwargs):
+        seen["prompt"] = messages[0]["content"]
+        seen["system"] = kwargs.get("system", "")
+        seen["json_mode"] = kwargs.get("json_mode")
+        return {"text": '{"selected": [1]}', "usage": {}}
+
+    monkeypatch.setattr(runner, "chat", fake_chat)
+    long_abs = "Z" * 500
+    candidates = [
+        {
+            "doi": "10.1/seed1",
+            "title": "Seed Paper",
+            "year": 2024,
+            "journal": "Acta Mater.",
+            "journal_rank": "中科院1区",
+            "cited_by_count": 88,
+            "abstract": long_abs,
+        }
+    ]
+    picked, _ = runner._select_seeds(
+        "SiC/Al",
+        [],
+        candidates,
+        config={"builtin_agent_provider": "openai", "builtin_agent_model": "deepseek-chat"},
+    )
+    assert picked == ["10.1/seed1"]
+    assert seen["json_mode"] is True
+    assert "不可信" in seen["system"]
+    assert "<paper_data>" in seen["prompt"] and "</paper_data>" in seen["prompt"]
+    assert "[中科院1区]" in seen["prompt"] and "被引 88 次" in seen["prompt"]
+    assert ("Z" * 400) in seen["prompt"] and ("Z" * 401) not in seen["prompt"]
+
+
+def test_run_task_handles_malformed_tool_arguments_without_calling_tool(monkeypatch):
+    from litloop.agents import runner
+
+    called = {"n": 0}
+
+    def tool_fn(**kw):
+        called["n"] += 1
+        return {"ok": True}
+
+    replies = [
+        {
+            "text": "",
+            "tool_calls": [
+                {"id": "bad1", "name": "search", "arguments": {}, "arguments_error": "Expecting value"}
+            ],
+        },
+        {"text": "已收到错误提示", "tool_calls": []},
+    ]
+    idx = {"i": 0}
+
+    def fake_chat(messages, tools, **kwargs):
+        r = replies[idx["i"]]
+        idx["i"] += 1
+        return r
+
+    monkeypatch.setattr(runner, "chat", fake_chat)
+    events = []
+    out = runner.run_task(
+        "goal",
+        [{"name": "search", "description": "s", "parameters": {"type": "object"}}],
+        functions={"search": tool_fn},
+        config={"builtin_agent_provider": "openai"},
+        on_event=lambda k, d: events.append((k, d)),
+    )
+    assert called["n"] == 0
+    assert out["text"] == "已收到错误提示"
+    assert "不是合法 JSON" in out["tool_calls"][0]["result"]
+    assert "Expecting value" in out["tool_calls"][0]["result"]
+    assert any(k == "error" and d.get("detail") == "Expecting value" for k, d in events)
