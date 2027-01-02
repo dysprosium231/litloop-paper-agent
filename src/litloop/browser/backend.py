@@ -1,18 +1,20 @@
-"""Unified browser backend: patchright (default), CloakBrowser, or Camoufox.
+"""Unified browser backend: patchright (default), ego-lite (CDP), Camoufox, or CloakBrowser (deprecated).
 
 patchright is the Apache-2.0 open-source Playwright fork that patches the
 detectable automation fingerprints (``--enable-automation`` removal,
 ``Runtime.enable`` leak, ``navigator.webdriver``, ...). Its documented best
 practice is ``channel="chrome"`` + ``headless=False`` — i.e. driving the local
-Google Chrome, whose kernel auto-updates. CloakBrowser's free tier is pinned
-to Chromium 146 (newer 148/150 kernels are Pro-only), so it is kept as an
-opt-in fallback. Camoufox is the last-resort fallback: an open-source
-anti-detect Firefox (kernel Firefox 152), with a clean headless UA — no
-``HeadlessChrome``/``HeadlessFirefox`` leak, verified at runtime.
+Google Chrome, whose kernel auto-updates. ``ego-lite`` attaches to an existing
+EGO Lite desktop browser over CDP (zero new Python dependencies; reuses an
+installed ``patchright`` or ``playwright`` client). CloakBrowser's free tier is
+pinned to Chromium 146 (newer 148/150 kernels are Pro-only), so it is deprecated
+and falls back to patchright when requested. Camoufox is the last-resort
+fallback: an open-source anti-detect Firefox (kernel Firefox 152), with a clean
+headless UA — no ``HeadlessChrome``/``HeadlessFirefox`` leak, verified at runtime.
 
 All backends expose the same Playwright sync API surface (``launch``,
 ``launch_persistent_context``); the CloakBrowser-only ``humanize`` flag is
-accepted everywhere and ignored on patchright.
+accepted everywhere and ignored on patchright and ego-lite.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import os
 import re
 import shutil
 import subprocess
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +33,25 @@ logger = logging.getLogger(__name__)
 BACKEND_PATCHRIGHT = "patchright"
 BACKEND_CLOAKBROWSER = "cloakbrowser"
 BACKEND_CAMOUFOX = "camoufox"
+BACKEND_EGO_LITE = "ego-lite"
 DEFAULT_BACKEND = BACKEND_PATCHRIGHT
+_KNOWN_BACKENDS = (
+    BACKEND_PATCHRIGHT,
+    BACKEND_CLOAKBROWSER,
+    BACKEND_CAMOUFOX,
+    BACKEND_EGO_LITE,
+)
+
+
+def _warn_cloakbrowser_deprecated(reason: str = "") -> None:
+    """Emit a deprecation warning whenever the deprecated cloakbrowser backend is selected."""
+    suffix = f" ({reason})" if reason else ""
+    msg = (
+        "browser_backend 'cloakbrowser' is deprecated (free tier pinned to Chromium 146)"
+        f"{suffix}; migrate to 'patchright' (default) or 'ego-lite' (CDP)."
+    )
+    warnings.warn(msg, DeprecationWarning, stacklevel=3)
+    logger.warning("%s", msg)
 
 
 # ---------------------------------------------------------------------------
@@ -51,6 +72,9 @@ def is_available(name: str | None = None) -> bool:
         if name == BACKEND_CAMOUFOX:
             import camoufox  # noqa: F401
             return True
+        if name == BACKEND_EGO_LITE:
+            from .ego_lite import is_ego_lite_client_available
+            return is_ego_lite_client_available()
     except ImportError:
         return False
     return False
@@ -60,16 +84,42 @@ def resolve_backend(config: dict[str, Any] | None = None) -> str:
     """Resolve the effective backend from config, falling back gracefully.
 
     ``browser_backend`` config key (default "patchright"); an unknown value
-    warns and resets to the default. Fallback chain:
-    patchright → cloakbrowser → camoufox (last resort). A missing patchright
-    falls to cloakbrowser; a missing — or below the kernel floor — cloakbrowser
-    falls to camoufox when that is installed.
+    warns and resets to the default. ``ego-lite`` attaches over CDP and stays
+    selected so missing Playwright clients fail loudly rather than silently
+    switching browsers. Requesting the deprecated ``cloakbrowser`` backend
+    emits a DeprecationWarning and falls back to ``patchright`` when available
+    (preserving the existing stale-kernel redirect to ``camoufox``).
+    Fallback chain for default/missing backends:
+    patchright → cloakbrowser → camoufox (last resort).
     """
     cfg = config or {}
     requested = str(cfg.get("browser_backend", DEFAULT_BACKEND) or DEFAULT_BACKEND).strip().lower()
-    if requested not in (BACKEND_PATCHRIGHT, BACKEND_CLOAKBROWSER, BACKEND_CAMOUFOX):
+    if requested not in _KNOWN_BACKENDS:
         logger.warning("browser_backend: unknown backend '%s', using %s", requested, DEFAULT_BACKEND)
         requested = DEFAULT_BACKEND
+    if requested == BACKEND_EGO_LITE:
+        if not is_available(BACKEND_EGO_LITE):
+            logger.warning(
+                "browser_backend: ego-lite requires 'patchright' or 'playwright' client. "
+                "Run: pip install patchright"
+            )
+        return BACKEND_EGO_LITE
+    if requested == BACKEND_CLOAKBROWSER:
+        _warn_cloakbrowser_deprecated("explicitly configured")
+        if is_available(BACKEND_CAMOUFOX):
+            v = _cloakbrowser_dist_version()
+            if v is not None and v < CLOAKBROWSER_REQUIRED_MIN and not os.environ.get("LITLOOP_ALLOW_OLD_CLOAKBROWSER"):
+                logger.warning(
+                    "browser_backend: cloakbrowser %s below required floor %s, using camoufox",
+                    ".".join(str(x) for x in v), ".".join(str(x) for x in CLOAKBROWSER_REQUIRED_MIN),
+                )
+                return BACKEND_CAMOUFOX
+        if is_available(BACKEND_PATCHRIGHT):
+            logger.warning(
+                "browser_backend: redirecting deprecated cloakbrowser to %s",
+                BACKEND_PATCHRIGHT,
+            )
+            return BACKEND_PATCHRIGHT
     if requested == BACKEND_PATCHRIGHT and not is_available(BACKEND_PATCHRIGHT):
         logger.warning(
             "browser_backend: patchright not installed, falling back to cloakbrowser. "
@@ -485,6 +535,7 @@ def _launch_cloakbrowser(
     humanize: bool,
     **kwargs: Any,
 ) -> Any:
+    _warn_cloakbrowser_deprecated("launch")
     _enforce_cloakbrowser_floor()
     _use_stable_cloak_binary()
     from cloakbrowser import launch
@@ -500,6 +551,7 @@ def _launch_cloakbrowser_persistent(
     humanize: bool,
     **kwargs: Any,
 ) -> Any:
+    _warn_cloakbrowser_deprecated("launch_persistent_context")
     _enforce_cloakbrowser_floor()
     _use_stable_cloak_binary()
     from cloakbrowser import launch_persistent_context
@@ -702,6 +754,9 @@ def _launch_unregistered(
     """
     config = _resolve_launch_config(config)
     backend = resolve_backend(config)
+    if backend == BACKEND_EGO_LITE:
+        from .ego_lite import attach_ego_lite
+        return attach_ego_lite(config, args=args)
     if backend == BACKEND_CAMOUFOX and proxy is None:
         proxy = _proxy_from_config(config)
     args = _direct_args(backend, proxy, args, config)
@@ -730,6 +785,9 @@ def _launch_persistent_unregistered(
     """
     config = _resolve_launch_config(config)
     backend = resolve_backend(config)
+    if backend == BACKEND_EGO_LITE:
+        from .ego_lite import attach_ego_lite_context
+        return attach_ego_lite_context(config, args=args)
     if backend == BACKEND_CAMOUFOX and proxy is None:
         proxy = _proxy_from_config(config)
     args = _direct_args(backend, proxy, args, config)
@@ -760,6 +818,15 @@ def browser_info(config: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = config or {}
     backend = resolve_backend(cfg)
     info: dict[str, Any] = {"backend": backend, "binary": "", "version": ""}
+    if backend == BACKEND_EGO_LITE:
+        from .ego_lite import ego_lite_status
+        status = ego_lite_status(cfg)
+        info["binary"] = status.executable or status.cdp_url
+        info["version"] = status.browser or ("unreachable" if not status.reachable else "cdp")
+        info["cdp_url"] = status.cdp_url
+        info["reachable"] = status.reachable
+        info["error"] = status.error
+        return info
     if backend == BACKEND_PATCHRIGHT:
         binary = ""
         explicit = str(cfg.get("browser_executable", "") or "").strip()
